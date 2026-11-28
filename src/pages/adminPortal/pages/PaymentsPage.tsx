@@ -8,6 +8,7 @@ import { downloadFinanceCsv, getFlaggedPayments, getPaymentDiagnostics, getPayme
 import { clock, day, paymentMethod, percent, rupees, service } from "../format";
 import { PaymentChecks } from "../PaymentChecks";
 import { Btn, Cell, Empty, ErrorState, Icon, Kpis, Loading, Note, Panel, Pill, PillTabs, Row, SearchBox, Strip, Table, Timeline, UnderTabs, usePortalHeader, type Tone } from "../ui";
+import type { RecordId } from "@/lib/recordId";
 
 // Every rupee in, matched to its request and its technician, with the old Payment Logs checks and refunds.
 
@@ -42,9 +43,9 @@ export default function PaymentsPage() {
   const openRequest = params.get("refund") || params.get("request");
   const openTab = params.get("refund") ? "refund" : "checks";
 
-  const flags = useMemo(() => new Map((flagged.data || []).map((row) => [Number(row.payment_id), row.flag_reason])), [flagged.data]);
+  const flags = useMemo(() => new Map((flagged.data || []).map((row) => [String(row.payment_id), row.flag_reason])), [flagged.data]);
   const records = overview.data?.records || [];
-  const needsLook = (row: PaymentRecord) => !row.checks.request_paid_consistent || !row.checks.payment_method_consistent || flags.has(Number(row.payment_id));
+  const needsLook = (row: PaymentRecord) => !row.checks.request_paid_consistent || !row.checks.payment_method_consistent || flags.has(String(row.payment_id));
   const q = text.trim().toLowerCase().replace(/^#/, "");
   const shown = records.filter((row) => (tab === "all" || (tab === "cash" ? isCash(row) : tab === "online" ? !isCash(row) : needsLook(row)))
     && (!q || [row.service_request_id, row.payment_id, row.customer_name, row.technician_name, row.razorpay_payment_id, row.razorpay_order_id].some((value) => String(value ?? "").toLowerCase().includes(q))));
@@ -83,7 +84,7 @@ export default function PaymentsPage() {
         ]} />
       ) : today.isError ? <ErrorState error={today.error} /> : <Loading height={96} />}
       {look.length ? (
-        <div className="mn-banner"><Icon name="warning" /><span><b>{look.length} payment{look.length === 1 ? " needs" : "s need"} a look:</b> {look.slice(0, 3).map((row) => `#${row.service_request_id} ${!row.checks.request_paid_consistent ? "paid but not marked paid" : !row.checks.payment_method_consistent ? "method does not match" : (FLAG[flags.get(Number(row.payment_id)) || ""] || "flagged").toLowerCase()}`).join(" · ")}</span>
+        <div className="mn-banner"><Icon name="warning" /><span><b>{look.length} payment{look.length === 1 ? " needs" : "s need"} a look:</b> {look.slice(0, 3).map((row) => `#${row.service_request_id} ${!row.checks.request_paid_consistent ? "paid but not marked paid" : !row.checks.payment_method_consistent ? "method does not match" : (FLAG[flags.get(String(row.payment_id)) || ""] || "flagged").toLowerCase()}`).join(" · ")}</span>
           <Btn size="sm" onClick={() => setTab("look")}>Review</Btn></div>
       ) : null}
       <div className="ap-bar">
@@ -129,7 +130,7 @@ export default function PaymentsPage() {
   );
 }
 
-function PaymentPanel({ requestId, initialTab, onClose }: { requestId: number; initialTab: "checks" | "refund"; onClose: () => void }) {
+function PaymentPanel({ requestId, initialTab, onClose }: { requestId: RecordId; initialTab: "checks" | "refund"; onClose: () => void }) {
   const [tab, setTab] = useState<"checks" | "refund">(initialTab);
   const diagnostics = useQuery({ queryKey: ["portal", "payment-checks", requestId], queryFn: () => getPaymentDiagnostics(requestId) });
   const payment = diagnostics.data?.payments[0] || null;
@@ -151,12 +152,12 @@ function PaymentPanel({ requestId, initialTab, onClose }: { requestId: number; i
       </>}>
       {tab === "checks" ? <PaymentChecks requestId={requestId} /> : diagnostics.isLoading ? <div className="ap-pcol"><Loading height={200} /></div>
         : !payment ? <div className="ap-pcol"><Empty icon="payments" title="No payment for this request" /></div>
-        : <Refund paymentId={Number(payment.id)} online={Boolean(online)} technicianShare={num(payment.technician_amount)} amount={amount} />}
+        : <Refund paymentId={payment.id} online={Boolean(online)} technicianShare={num(payment.technician_amount)} amount={amount} />}
     </Panel>
   );
 }
 
-function Refund({ paymentId, online, technicianShare, amount }: { paymentId: number; online: boolean; technicianShare: number | null; amount: number | null }) {
+function Refund({ paymentId, online, technicianShare, amount }: { paymentId: RecordId; online: boolean; technicianShare: number | null; amount: number | null }) {
   const queryClient = useQueryClient();
   const history = useQuery({ queryKey: ["portal", "refunds", paymentId], queryFn: () => getRefundHistory(paymentId) });
   const remaining = history.data?.remainingRefundable ?? amount ?? 0;

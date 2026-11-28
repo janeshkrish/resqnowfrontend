@@ -9,6 +9,7 @@ import {
   TABS, attentionOf, chipOf, dayAndTime, inTab, initials, liveLine, money, service, servicePicture, stepClasses, type TabKey,
 } from "./monitorFormat";
 import RequestMonitorPanel from "./RequestMonitorPanel";
+import type { RecordId } from "@/lib/recordId";
 
 const LIVE_KEY = ["admin", "monitor", "live"] as const;
 
@@ -93,12 +94,12 @@ function Row({ request, now, pinned, selected, onPin, onOpen }: { request: Monit
   );
 }
 
-export default function LiveRequestsBoard({ initialOpenId = null }: { initialOpenId?: number | null } = {}) {
+export default function LiveRequestsBoard({ initialOpenId = null }: { initialOpenId?: RecordId | null } = {}) {
   const queryClient = useQueryClient();
   const now = useNow(1000);
   const [tab, setTab] = useState<TabKey>("all");
   const [search, setSearch] = useState("");
-  const [openId, setOpenId] = useState<number | null>(initialOpenId);
+  const [openId, setOpenId] = useState<RecordId | null>(initialOpenId);
   const watch = useWatchList();
 
   const live = useQuery({ queryKey: LIVE_KEY, queryFn: getLiveRequests, refetchInterval: 15_000, refetchIntervalInBackground: true });
@@ -110,7 +111,7 @@ export default function LiveRequestsBoard({ initialOpenId = null }: { initialOpe
   const counts = Object.fromEntries(TABS.map((t) => [t.key, requests.filter((r) => inTab(r, t.key, now)).length])) as Record<TabKey, number>;
   const k = live.data?.kpis;
 
-  const pin = (id: number) => {
+  const pin = (id: RecordId) => {
     const result = watch.toggle(id);
     if (result.full) toast.error(`The watch list holds ${WATCH_LIMIT}. Unpin one first.`);
     else toast.success(result.pinned ? `#${id} pinned to the watch list` : `#${id} removed from the watch list`);
@@ -158,7 +159,7 @@ export default function LiveRequestsBoard({ initialOpenId = null }: { initialOpe
           <p className="am-empty">{requests.length === 0 ? "No live requests right now." : "Nothing here in this view."}</p>
         ) : null}
         {shown.map((request) => (
-          <Row key={request.id} request={request} now={now} pinned={watch.list.includes(request.id)} selected={openId === request.id} onPin={() => pin(request.id)} onOpen={() => setOpenId(request.id)} />
+          <Row key={request.id} request={request} now={now} pinned={watch.includes(request.id)} selected={openId != null && String(openId) === String(request.id)} onPin={() => pin(request.id)} onOpen={() => setOpenId(request.id)} />
         ))}
       </div>
 

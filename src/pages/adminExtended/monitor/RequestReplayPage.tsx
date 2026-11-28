@@ -1,3 +1,4 @@
+import { recordId, type RecordId } from "@/lib/recordId";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -10,8 +11,8 @@ import { clock, money, service } from "./monitorFormat";
 
 export default function RequestReplayPage() {
   const params = useParams();
-  const requestId = Number(params.requestId);
-  const replay = useQuery({ queryKey: ["admin", "monitor", "replay", requestId], queryFn: () => getRequestReplay(requestId), enabled: Number.isInteger(requestId) && requestId > 0 });
+  const requestId = recordId(params.requestId);
+  const replay = useQuery({ queryKey: ["admin", "monitor", "replay", requestId], queryFn: () => getRequestReplay(requestId as RecordId), enabled: requestId != null });
   const data = replay.data;
   const trail = useMemo(() => data?.trail ?? [], [data]);
   const [index, setIndex] = useState(0);

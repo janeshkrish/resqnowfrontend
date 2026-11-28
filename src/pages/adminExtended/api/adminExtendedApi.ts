@@ -59,7 +59,7 @@ export type DashboardMetrics = {
 };
 
 export type AdminRequestRow = {
-  requestId: number;
+  requestId: RecordId;
   user: string;
   issueType: string;
   location: string;
@@ -90,7 +90,7 @@ export type AdminRequestRow = {
 };
 
 export type CommandCenterReason = {
-  id: number;
+  id: RecordId;
   code: string;
   text: string;
   riskLevel: "yellow" | "red" | "green" | string;
@@ -98,8 +98,8 @@ export type CommandCenterReason = {
 };
 
 export type CommandCenterJob = {
-  requestId: number;
-  jobId: number;
+  requestId: RecordId;
+  jobId: RecordId;
   serviceType: string;
   status: string;
   customerLocation: {
@@ -108,7 +108,7 @@ export type CommandCenterJob = {
     lng: number | null;
   };
   technician: {
-    id: number;
+    id: RecordId;
     name: string;
     phone: string;
     rating: number | null;
@@ -149,7 +149,7 @@ export type CommandCenterMonitorRunResponse = {
 };
 
 export type TechnicianRow = {
-  technicianId: number;
+  technicianId: RecordId;
   name: string;
   status: "Online" | "Offline";
   loginStatus: "Logged In" | "Logged Out" | string;
@@ -168,7 +168,7 @@ export type TechnicianRow = {
 };
 
 export type BroadcastTechnician = {
-  id: number;
+  id: RecordId;
   category?: string;
   categories?: string[];
   region?: string;
@@ -182,7 +182,7 @@ export type BroadcastTechnicianFilters = {
 };
 
 export type TechnicianLoginActivityDetails = {
-  technicianId: number;
+  technicianId: RecordId;
   name: string;
   email: string;
   approvalStatus: string;
@@ -201,7 +201,7 @@ export type TechnicianLoginActivityDetails = {
 };
 
 export type TechnicianLoginSessionRow = {
-  sessionId: number;
+  sessionId: RecordId;
   loginAt: string | null;
   lastSeenAt: string | null;
   logoutAt: string | null;
@@ -216,7 +216,7 @@ export type TechnicianLoginSessionRow = {
 };
 
 export type TechnicianLoginAlertRow = {
-  alertId: number;
+  alertId: RecordId;
   alertType: string;
   status: string;
   message: string;
@@ -239,8 +239,8 @@ export type FinanceSummary = {
 };
 
 export type FinanceTransactionRow = {
-  transactionId: number;
-  requestId?: number | null;
+  transactionId: RecordId;
+  requestId?: RecordId | null;
   user: string;
   technician: string;
   upiId?: string | null;
@@ -255,8 +255,8 @@ export type FinanceTransactionRow = {
 };
 
 export type PayoutQueueRow = {
-  walletId: number;
-  technicianId: number;
+  walletId: RecordId;
+  technicianId: RecordId;
   technicianName: string;
   technicianEmail: string;
   upiId?: string | null;
@@ -268,8 +268,8 @@ export type PayoutQueueRow = {
 };
 
 export type TechnicianWalletBalanceRow = {
-  walletId: number;
-  technicianId: number;
+  walletId: RecordId;
+  technicianId: RecordId;
   technicianName: string;
   technicianEmail: string;
   upiId?: string | null;
@@ -283,10 +283,10 @@ export type TechnicianWalletBalanceRow = {
 };
 
 export type PayoutHistoryRow = {
-  id: number;
+  id: RecordId;
   payoutReference: string;
   idempotencyKey?: string | null;
-  technicianId: number;
+  technicianId: RecordId;
   technicianName: string;
   upiId?: string | null;
   amount: number;
@@ -312,7 +312,7 @@ export type AnalyticsPayload = {
   peakHours?: Array<{ hourOfDay: number; requestCount: number }>;
   issueCategoryBreakdown?: Array<{ issueCategory: string; requestCount: number }>;
   technicianUtilization?: Array<{
-    technicianId: number;
+    technicianId: RecordId;
     technicianName: string;
     activeRequests: number;
     totalAssigned: number;
@@ -321,7 +321,7 @@ export type AnalyticsPayload = {
 };
 
 export type AdminNotificationRow = {
-  id: number;
+  id: RecordId;
   type: string;
   title: string;
   message: string;
@@ -330,7 +330,7 @@ export type AdminNotificationRow = {
 };
 
 export type ComplaintRow = {
-  complaintId: number;
+  complaintId: RecordId;
   complaintTitle: string;
   description: string;
   user: string;
@@ -358,30 +358,30 @@ export async function getAdminRequests(params: {
   return data;
 }
 
-export async function assignAdminRequest(payload: { requestId: number; technicianId: number }) {
+export async function assignAdminRequest(payload: { requestId: RecordId; technicianId: RecordId }) {
   const { data } = await adminApi.post(`/requests/${payload.requestId}/assign`, {
     technicianId: payload.technicianId,
   });
   return data;
 }
 
-export async function escalateAdminRequest(payload: { requestId: number; reason?: string; radiusKm?: number }) {
+export async function escalateAdminRequest(payload: { requestId: RecordId; reason?: string; radiusKm?: number }) {
   const { data } = await adminApi.post(`/requests/${payload.requestId}/escalate`, payload);
   return data;
 }
 
-export async function markAdminRequestHighPriority(payload: { requestId: number; note?: string }) {
+export async function markAdminRequestHighPriority(payload: { requestId: RecordId; note?: string }) {
   const { data } = await adminApi.post("/requests/high-priority", payload);
   return data;
 }
 
-export async function closeAdminRequest(payload: { requestId: number; status?: string; reason?: string }) {
+export async function closeAdminRequest(payload: { requestId: RecordId; status?: string; reason?: string }) {
   const { data } = await adminApi.post("/requests/close", payload);
   return data;
 }
 
 export async function overrideAdminRequestPricing(payload: {
-  requestId: number;
+  requestId: RecordId;
   baseAmount: number;
   finalPrice?: number;
   reason?: string;
@@ -395,8 +395,8 @@ export async function getCommandCenterExceptions() {
   return data;
 }
 
-export async function getCommandCenterTrack(requestId: number, limit = 80) {
-  const { data } = await adminApi.get<{ requestId: number; points: Array<{ id: number; lat: number | null; lng: number | null; capturedAt: string }> }>(
+export async function getCommandCenterTrack(requestId: RecordId, limit = 80) {
+  const { data } = await adminApi.get<{ requestId: RecordId; points: Array<{ id: RecordId; lat: number | null; lng: number | null; capturedAt: string }> }>(
     `/command-center/tracks/${requestId}`,
     { params: { limit } }
   );
@@ -408,22 +408,22 @@ export async function runCommandCenterMonitorCycle() {
   return data;
 }
 
-export async function remindCommandCenterTechnician(payload: { requestId: number }) {
+export async function remindCommandCenterTechnician(payload: { requestId: RecordId }) {
   const { data } = await adminApi.post("/command-center/actions/remind-technician", payload);
   return data;
 }
 
-export async function callCommandCenterTechnician(payload: { requestId: number }) {
+export async function callCommandCenterTechnician(payload: { requestId: RecordId }) {
   const { data } = await adminApi.post("/command-center/actions/call-technician", payload);
   return data;
 }
 
-export async function reassignCommandCenterJob(payload: { requestId: number; radiusKm?: number; maxCandidates?: number }) {
+export async function reassignCommandCenterJob(payload: { requestId: RecordId; radiusKm?: number; maxCandidates?: number }) {
   const { data } = await adminApi.post("/command-center/actions/reassign", payload);
   return data;
 }
 
-export async function escalateCommandCenterJob(payload: { requestId: number; radiusKm?: number }) {
+export async function escalateCommandCenterJob(payload: { requestId: RecordId; radiusKm?: number }) {
   const { data } = await adminApi.post("/command-center/actions/escalate", payload);
   return data;
 }
@@ -493,13 +493,13 @@ export async function getFinanceTransactions(params: {
   return data;
 }
 
-export async function markTechnicianPaymentCompleted(transactionId: number) {
+export async function markTechnicianPaymentCompleted(transactionId: RecordId) {
   const { data } = await adminApi.post<{
     success: boolean;
-    transactionId: number;
+    transactionId: RecordId;
     paymentToTechnicianStatus: "completed";
     alreadyCompleted?: boolean;
-    payoutId?: number | null;
+    payoutId?: RecordId | null;
   }>(`/pay-technician/${transactionId}`);
   return data;
 }
@@ -518,7 +518,7 @@ export async function getTechnicianWalletBalances(params: {
 }
 
 export async function triggerWalletPayout(payload: {
-  technicianId: number;
+  technicianId: RecordId;
   amount?: number | null;
   payoutMethod?: string;
   notes?: string;
@@ -527,8 +527,8 @@ export async function triggerWalletPayout(payload: {
 }) {
   const { data } = await adminApi.post<{
     success: boolean;
-    payoutId: number;
-    technicianId: number;
+    payoutId: RecordId;
+    technicianId: RecordId;
     amount: number;
     alreadyProcessed?: boolean;
     idempotencyReused?: boolean;
@@ -587,7 +587,7 @@ export async function getFlaggedPayments(limit = 100) {
 }
 
 export async function getFinanceAuditLogs(limit = 50) {
-  const { data } = await adminApi.get<{ data: Array<{ id: number; action_type: string; created_at: string }> }>(
+  const { data } = await adminApi.get<{ data: Array<{ id: RecordId; action_type: string; created_at: string }> }>(
     "/finance/audit-logs",
     { params: { limit } }
   );
@@ -612,7 +612,7 @@ export async function getComplaints(params: { page: number; limit: number; statu
 }
 
 export async function assignComplaint(payload: {
-  complaintId: number;
+  complaintId: RecordId;
   assignedAdminId: string;
   note?: string;
 }) {
@@ -620,13 +620,13 @@ export async function assignComplaint(payload: {
   return data;
 }
 
-export async function resolveComplaint(payload: { complaintId: number; resolutionNote?: string }) {
+export async function resolveComplaint(payload: { complaintId: RecordId; resolutionNote?: string }) {
   const { data } = await adminApi.post("/complaints/resolve", payload);
   return data;
 }
 
 export async function addComplaintInternalNote(payload: {
-  complaintId: number;
+  complaintId: RecordId;
   note: string;
   metadata?: Record<string, unknown>;
 }) {
@@ -638,7 +638,7 @@ export async function broadcastNotification(payload: {
   type: "system" | "technician" | "emergency";
   title: string;
   message: string;
-  technicianIds?: number[];
+  technicianIds?: RecordId[];
 }) {
   if (payload.type === "technician") {
     const { data } = await adminApi.post("/notifications/technician", payload);
@@ -660,7 +660,7 @@ export async function sendSystemAnnouncement(payload: { title: string; message: 
 export async function sendTechnicianBroadcast(payload: {
   title: string;
   message: string;
-  technicianIds: number[];
+  technicianIds: RecordId[];
 }) {
   const { data } = await adminApi.post("/notifications/technician", payload);
   return data;
@@ -759,7 +759,7 @@ export async function getAdminNotifications(params: { limit?: number; offset?: n
   return data;
 }
 
-export async function deleteAdminNotification(id: number) {
+export async function deleteAdminNotification(id: RecordId) {
   const { data } = await adminApi.delete(`/notifications/${id}`);
   return data;
 }

@@ -86,7 +86,7 @@ export function Overview({ record, go }: { record: TechnicianRecord; go: (tab: T
   );
 }
 
-export function Jobs({ technicianId, onOpen }: { technicianId: RecordId; onOpen: (id: number) => void }) {
+export function Jobs({ technicianId, onOpen }: { technicianId: RecordId; onOpen: (id: RecordId) => void }) {
   const [page, setPage] = useState(1);
   const [days, setDays] = useState<number | null>(30);
   const [status, setStatus] = useState("all");
@@ -149,7 +149,7 @@ export function Jobs({ technicianId, onOpen }: { technicianId: RecordId; onOpen:
   );
 }
 
-export function Reliability({ record, onOpen }: { record: TechnicianRecord; onOpen: (id: number) => void }) {
+export function Reliability({ record, onOpen }: { record: TechnicianRecord; onOpen: (id: RecordId) => void }) {
   const r = record.reliability;
   const sent = r.offers.sent;
   const judged = r.arrivalsJudged;
@@ -258,7 +258,7 @@ export default function TechnicianRecordPage() {
   const technicianId = recordId(params.technicianId) ?? "";
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("overview");
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<RecordId | null>(null);
   const record = useQuery({ queryKey: ["admin", "monitor", "tech", technicianId], queryFn: () => getTechnicianRecord(technicianId), enabled: Boolean(technicianId), refetchInterval: 60_000 });
   // Any request or payment change can move these numbers; refresh at most every 5 seconds.
   useAdminEvents(() => void queryClient.invalidateQueries({ queryKey: ["admin", "monitor", "tech"] }), 5_000);

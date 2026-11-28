@@ -3,6 +3,7 @@ import { io, type Socket } from "socket.io-client";
 
 import { getAdminToken, getRequiredApiBaseUrl } from "@/lib/api";
 import { mergeLiveEta, parseLiveEta, type LiveEta } from "@/lib/liveEta";
+import { recordId, type RecordId } from "@/lib/recordId";
 
 // One socket for the admin monitor screens. It joins the admins room on the server, so it
 // hears every request change, and it can follow any one request's live-tracking feed.
@@ -113,7 +114,7 @@ const finite = (value: unknown) => {
  * One request's live feed — the technician's position and ETA, from the same feed the
  * customer's tracking screen uses — plus a tick whenever its status changes.
  */
-export function useRequestLive(requestId: number | null, technicianId: number | null): RequestLive {
+export function useRequestLive(requestId: RecordId | null, technicianId: RecordId | null): RequestLive {
   const [state, setState] = useState<RequestLive>({ point: null, eta: null, subscribed: false, statusChangedAt: null });
   useEffect(() => {
     setState({ point: null, eta: null, subscribed: false, statusChangedAt: null });
@@ -177,18 +178,30 @@ const WATCH_KEY = "resqnow_admin_watch_list";
 export const WATCH_LIMIT = 4;
 
 /** The pinned requests, kept on this computer for this admin. */
-export function readWatchList(): number[] {
+export function readWatchList(): RecordId[] {
   try {
-    const list = JSON.parse(window.localStorage.getItem(WATCH_KEY) || "[]");
-    return Array.isArray(list) ? list.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, WATCH_LIMIT) : [];
+    const stored = JSON.parse(window.localStorage.getItem(WATCH_KEY) || "[]");
+    if (!Array.isArray(stored)) return [];
+    // Request IDs are UUIDs. The old number-only version saved NaN as null; drop it and duplicates.
+    const seen = new Set<string>();
+    const list: RecordId[] = [];
+    for (const value of stored) {
+      const id = recordId(value);
+      if (id == null || seen.has(String(id))) continue;
+      seen.add(String(id));
+      list.push(id);
+    }
+    return list.slice(0, WATCH_LIMIT);
   } catch {
     return [];
   }
 }
 
+const sameRecord = (a: RecordId, b: RecordId) => String(a).toLowerCase() === String(b).toLowerCase();
+
 export function useWatchList() {
-  const [list, setList] = useState<number[]>(() => readWatchList());
-  const save = (next: number[]) => {
+  const [list, setList] = useState<RecordId[]>(() => readWatchList());
+  const save = (next: RecordId[]) => {
     setList(next);
     try {
       window.localStorage.setItem(WATCH_KEY, JSON.stringify(next));
@@ -196,14 +209,19 @@ export function useWatchList() {
       // Storage refused: the list still works until the page closes.
     }
   };
-  const toggle = (id: number) => {
-    if (list.includes(id)) {
-      save(list.filter((x) => x !== id));
+  const toggle = (id: RecordId) => {
+    if (list.some((x) => sameRecord(x, id))) {
+      save(list.filter((x) => !sameRecord(x, id)));
       return { pinned: false, full: false };
     }
     if (list.length >= WATCH_LIMIT) return { pinned: false, full: true };
     save([...list, id]);
     return { pinned: true, full: false };
   };
-  return { list, toggle, remove: (id: number) => save(list.filter((x) => x !== id)) };
+  return {
+    list,
+    includes: (id: RecordId) => list.some((x) => sameRecord(x, id)),
+    toggle,
+    remove: (id: RecordId) => save(list.filter((x) => !sameRecord(x, id))),
+  };
 }

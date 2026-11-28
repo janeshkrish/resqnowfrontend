@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { getPaymentDiagnostics, type PaymentDiagnostics } from "./api/portalApi";
 import { clock, day, paymentMethod, rupees } from "./format";
 import { Btn, ErrorState, Icon, KV, Loading, Pill } from "./ui";
+import type { RecordId } from "@/lib/recordId";
 
 // The same checks the old Payment Logs page ran for one request. They find problems; fixing them is a job for the tech team.
 
@@ -55,7 +56,7 @@ export function paymentChecks(data: PaymentDiagnostics): Check[] {
   ];
 }
 
-export function PaymentChecks({ requestId }: { requestId: number }) {
+export function PaymentChecks({ requestId }: { requestId: RecordId }) {
   const query = useQuery({ queryKey: ["portal", "payment-checks", requestId], queryFn: () => getPaymentDiagnostics(requestId) });
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (!query.data) return <Loading height={240} label="Running the payment checks" />;

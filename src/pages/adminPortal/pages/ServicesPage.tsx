@@ -10,6 +10,7 @@ import {
 } from "../api/portalApi";
 import { count, rupees } from "../format";
 import { Btn, Card, Cell, Dialog, Empty, ErrorState, Icon, IconBtn, Loading, Note, Pill, Row, Switch, Table, UnderTabs, usePortalHeader } from "../ui";
+import type { RecordId } from "@/lib/recordId";
 
 // The price setup technicians fill in when they sign up: services, vehicle types and sub-types, price fields, tow trucks.
 
@@ -69,13 +70,13 @@ export default function ServicesPage() {
 
 function Services({ services, stats, fields }: { services: Awaited<ReturnType<typeof listServiceMaster>>; stats: Awaited<ReturnType<typeof getServiceStats>>; fields: Awaited<ReturnType<typeof listPricingFields>> }) {
   const change = useChange();
-  const [selectedId, setSelectedId] = useState<number | null>(services[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<RecordId | null>(services[0]?.id ?? null);
   const [adding, setAdding] = useState(false);
-  const [deleting, setDeleting] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<RecordId | null>(null);
   const [fieldLabel, setFieldLabel] = useState("");
   const [fieldRequired, setFieldRequired] = useState(true);
   const selected = services.find((row) => row.id === selectedId) || null;
-  const statOf = (id: number) => stats.find((row) => row.id === id);
+  const statOf = (id: RecordId) => stats.find((row) => row.id === id);
   const own = fields.filter((field) => field.service_id === selectedId).sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
   const cols = "minmax(0,1fr) 96px 130px 96px 52px 20px";
   return (
@@ -146,10 +147,10 @@ function AddService({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Simple({ title, items, add, remove, warn }: { title: string; items: { id: number; name: string; sub: string }[]; add: (name: string) => Promise<unknown>; remove: (id: number) => Promise<unknown>; warn: string }) {
+function Simple({ title, items, add, remove, warn }: { title: string; items: { id: RecordId; name: string; sub: string }[]; add: (name: string) => Promise<unknown>; remove: (id: RecordId) => Promise<unknown>; warn: string }) {
   const change = useChange();
   const [name, setName] = useState("");
-  const [confirming, setConfirming] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<RecordId | null>(null);
   return (
     <Card title={title} aside={`${items.length}`} testId={`setup-${title.toLowerCase().replace(/\s+/g, "-")}`}>
       {items.map((item) => (

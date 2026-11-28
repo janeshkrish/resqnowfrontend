@@ -16,6 +16,7 @@ import {
 import { addRequestNote, getRequestMonitor, type MonitorDetail, type TimelineItem } from "../api/adminMonitorApi";
 import { useAdminEvents, useNow, useRequestLive } from "./adminLive";
 import { ago, attentionOf, chipOf, clock, initials, minutesLabel, money, PHASE_LABEL, runningFor, service } from "./monitorFormat";
+import type { RecordId } from "@/lib/recordId";
 
 const ACTIVE = new Set(["accepted", "on_the_way", "arrived", "working", "towing"]);
 
@@ -38,17 +39,17 @@ function timelineSub(item: TimelineItem) {
   return item.description || (item.source === "stored" ? "From the request's stored times" : "");
 }
 
-function useDetail(requestId: number) {
+function useDetail(requestId: RecordId) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["admin", "monitor", "request", requestId], queryFn: () => getRequestMonitor(requestId), refetchInterval: 30_000 });
   useAdminEvents((_event, data) => {
-    const id = Number((data as { requestId?: unknown } | null)?.requestId);
-    if (!id || id === requestId) void queryClient.invalidateQueries({ queryKey: ["admin", "monitor", "request", requestId] });
+    const id = (data as { requestId?: unknown } | null)?.requestId;
+    if (id == null || String(id) === String(requestId)) void queryClient.invalidateQueries({ queryKey: ["admin", "monitor", "request", requestId] });
   });
   return query;
 }
 
-export default function RequestMonitorPanel({ requestId, onClose }: { requestId: number; onClose: () => void }) {
+export default function RequestMonitorPanel({ requestId, onClose }: { requestId: RecordId; onClose: () => void }) {
   const queryClient = useQueryClient();
   const now = useNow(1000);
   const detail = useDetail(requestId);

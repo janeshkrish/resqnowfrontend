@@ -4,10 +4,11 @@ import { toast } from "sonner";
 
 import { createCustomer, deleteCustomer, updateCustomer } from "./api/portalApi";
 import { Btn, Dialog, Note } from "./ui";
+import type { RecordId } from "@/lib/recordId";
 
 // Adding, editing and deleting customer accounts, as the old portal allowed: name, email and password.
 
-export function AddCustomerDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (id: number) => void }) {
+export function AddCustomerDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (id: RecordId) => void }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -47,7 +48,7 @@ export function AddCustomerDialog({ onClose, onAdded }: { onClose: () => void; o
 }
 
 export function EditCustomerDialog({ customer, onClose, onDeleted }: {
-  customer: { id: number; name: string | null; email: string | null; phoneMasked: string | null; liveRequestId: number | null };
+  customer: { id: RecordId; name: string | null; email: string | null; phoneMasked: string | null; liveRequestId: RecordId | null };
   onClose: () => void; onDeleted: () => void;
 }) {
   const queryClient = useQueryClient();

@@ -40,7 +40,7 @@ export default function TechnicianPage() {
   const [search, setSearch] = useSearchParams();
   const tab: TabKey = TAB_KEYS.includes(search.get("tab") as TabKey) ? (search.get("tab") as TabKey) : "overview";
   const setTab = (next: string) => setSearch((current) => { const copy = new URLSearchParams(current); copy.set("tab", next); return copy; }, { replace: true });
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<RecordId | null>(null);
   const [deleting, setDeleting] = useState(false);
   const visibility = useVisibility();
 

@@ -10,6 +10,7 @@ import {
 } from "../api/portalApi";
 import { ago, clock, count, day, initials, paymentMethod, rupees } from "../format";
 import { Btn, Card, Cell, Dialog, Empty, ErrorState, Icon, IconBtn, Kpis, Loading, Note, Pill, PillTabs, Row, Table, Two, usePortalHeader } from "../ui";
+import type { RecordId } from "@/lib/recordId";
 
 // Pay technicians by UPI, then record the UTR so their app shows it paid.
 
@@ -22,7 +23,7 @@ const copy = async (text: string, what: string) => {
 const upiLink = (upi: string | null, name: string | null, amount: number) => (upi ? `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(name || "ResQNow partner")}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent("ResQNow payout")}` : null);
 const Upi = ({ value }: { value: string | null }) => value ? <span className="mn-upi"><span>{value}</span><button type="button" className="ap-btn is-icon is-sm is-ghost" aria-label={`Copy ${value}`} onClick={(event) => { event.stopPropagation(); void copy(value, "UPI ID"); }}><Icon name="content_copy" /></button></span> : <span className="ap-faint">No UPI ID</span>;
 
-type PayTarget = { kind: "withdrawal"; row: Withdrawal } | { kind: "wallet"; row: Wallet } | { kind: "payment"; id: number; requestId: number | null; technician: string | null; upi: string | null; amount: number };
+type PayTarget = { kind: "withdrawal"; row: Withdrawal } | { kind: "wallet"; row: Wallet } | { kind: "payment"; id: RecordId; requestId: RecordId | null; technician: string | null; upi: string | null; amount: number };
 
 export default function PayoutsPage() {
   usePortalHeader("Payouts", "Pay technicians by UPI, then record the UTR so their app shows it paid.");

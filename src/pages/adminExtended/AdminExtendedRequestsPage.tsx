@@ -7,6 +7,7 @@ import RequestDetailsModal from "./components/RequestDetailsModal";
 import { getAdminToken, getRequiredApiBaseUrl } from "@/lib/api";
 import { AdminRequestRow, getAdminRequests } from "./api/adminExtendedApi";
 import LiveRequestsBoard from "./monitor/LiveRequestsBoard";
+import type { RecordId } from "@/lib/recordId";
 
 const PAGE_LIMIT = 10;
 
@@ -55,7 +56,7 @@ export default function AdminExtendedRequestsPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [detailsRequestId, setDetailsRequestId] = useState<number | null>(null);
+  const [detailsRequestId, setDetailsRequestId] = useState<RecordId | null>(null);
   const [view, setView] = useState<"live" | "all">("live");
 
   useEffect(() => {

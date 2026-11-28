@@ -24,7 +24,7 @@ export type MonitorLive = {
 };
 
 export type MonitorRequest = {
-  id: number;
+  id: RecordId;
   createdAt: string | null;
   updatedAt: string | null;
   status: string;
@@ -33,8 +33,8 @@ export type MonitorRequest = {
   serviceType: string | null;
   vehicleType: string | null;
   vehicleModel: string | null;
-  customer: { id: number | null; name: string; phoneMasked: string | null };
-  technician: { id: number; name: string; rating: number | null; serviceType: string | null } | null;
+  customer: { id: RecordId | null; name: string; phoneMasked: string | null };
+  technician: { id: RecordId; name: string; rating: number | null; serviceType: string | null } | null;
   address: string | null;
   location: { lat: number | null; lng: number | null };
   drop: { lat: number | null; lng: number | null; address: string | null } | null;
@@ -83,7 +83,7 @@ export type MonitorDetail = MonitorRequest & {
   bill: { total: number | null; base: number | null; platformFee: number | null; paymentMethod: string | null; paymentStatus: string | null };
   cancellationReason: string | null;
   timeline: TimelineItem[];
-  offers: Array<{ technicianId: number; name: string; result: string; sentAt: string | null }>;
+  offers: Array<{ technicianId: RecordId; name: string; result: string; sentAt: string | null }>;
   trail: Array<{ lat: number; lng: number; at: string | null }>;
 };
 
@@ -110,7 +110,7 @@ export type TechnicianRecord = {
     status: string | null;
     onDuty: boolean;
     available: boolean;
-    currentRequestId: number | null;
+    currentRequestId: RecordId | null;
     place: string | null;
     joinedAt: string | null;
     lastSeenAt: string | null;
@@ -138,11 +138,11 @@ export type TechnicianRecord = {
   flags: Array<{ kind: "late" | "review" | "expired"; title: string; text: string; at?: string; tab: "reliability" | "reviews" }>;
   reliability: {
     offers: { sent: number; accepted: number; declined: number; expired: number; pending: number };
-    removedByAdmin: Array<{ requestId: number; at: string | null }>;
-    customerCancelled: Array<{ requestId: number; at: string | null; reason: string | null; serviceType: string | null }>;
+    removedByAdmin: Array<{ requestId: RecordId; at: string | null }>;
+    customerCancelled: Array<{ requestId: RecordId; at: string | null; reason: string | null; serviceType: string | null }>;
     arrivals: { onTime: number; late1to5: number; late6to10: number; lateOver10: number };
     arrivalsJudged: number;
-    late: Array<{ requestId: number; serviceType: string | null; promisedAt: string | null; arrivedAt: string | null; lateMinutes: number | null }>;
+    late: Array<{ requestId: RecordId; serviceType: string | null; promisedAt: string | null; arrivedAt: string | null; lateMinutes: number | null }>;
     alerts: Array<{ code: string; label: string; count: number }>;
     alertsSince: string;
   };
@@ -152,7 +152,7 @@ export type TechnicianRecord = {
 export type Paged<T> = { data: T[]; pagination: { page: number; limit: number; total: number; totalPages: number } };
 
 export type TechnicianJob = {
-  id: number;
+  id: RecordId;
   createdAt: string | null;
   status: string;
   phase: MonitorPhase;
@@ -169,24 +169,24 @@ export type TechnicianJob = {
   rating: number | null;
 };
 
-export type TechnicianReview = { id: number; requestId: number | null; rating: number | null; comment: string | null; createdAt: string | null; customer: string; serviceType: string | null };
+export type TechnicianReview = { id: RecordId; requestId: RecordId | null; rating: number | null; comment: string | null; createdAt: string | null; customer: string; serviceType: string | null };
 
 export async function getLiveRequests() {
   const { data } = await adminApi.get<LiveRequestsResponse>("/monitor/live");
   return data;
 }
 
-export async function getRequestMonitor(requestId: number) {
+export async function getRequestMonitor(requestId: RecordId) {
   const { data } = await adminApi.get<MonitorDetail>(`/monitor/requests/${requestId}`);
   return data;
 }
 
-export async function getRequestReplay(requestId: number) {
+export async function getRequestReplay(requestId: RecordId) {
   const { data } = await adminApi.get<ReplayDetail>(`/monitor/requests/${requestId}/replay`);
   return data;
 }
 
-export async function addRequestNote(requestId: number, note: string) {
+export async function addRequestNote(requestId: RecordId, note: string) {
   const { data } = await adminApi.post(`/monitor/requests/${requestId}/notes`, { note });
   return data;
 }

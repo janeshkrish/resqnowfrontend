@@ -10,12 +10,13 @@ import { CityMap, type CityPin } from "../CityMap";
 import { ago, count, rupees, service } from "../format";
 import { PORTAL_EVENTS } from "../AdminPortalLayout";
 import { Btn, Columns, ErrorState, HBars, Icon, Kpis, KV, Loading, usePortalHeader } from "../ui";
+import type { RecordId } from "@/lib/recordId";
 
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const india = (ms: number) => new Date(ms + 330 * 60_000);
 const hourLabel = (hour: number) => (hour === 0 ? "12 am" : hour < 12 ? `${hour} am` : hour === 12 ? "12 pm" : `${hour - 12} pm`);
 
-function pinFor(request: MonitorRequest, now: number, open: (id: number) => void): CityPin | null {
+function pinFor(request: MonitorRequest, now: number, open: (id: RecordId) => void): CityPin | null {
   const lat = request.live?.lat ?? request.location.lat;
   const lng = request.live?.lng ?? request.location.lng;
   if (lat == null || lng == null) return null;

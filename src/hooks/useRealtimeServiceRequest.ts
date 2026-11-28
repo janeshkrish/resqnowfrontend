@@ -21,6 +21,8 @@ interface RequestData {
   isTowing: boolean;
   user_id: string; // Added for feedback submission
   status: string;
+  /** Set when dispatch ran out of technicians; the status stays "pending". */
+  dispatch_exhausted_at?: string | null;
   service_type: string;
   serviceType?: string;
   technician?: Record<string, unknown> | null;

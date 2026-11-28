@@ -252,6 +252,51 @@ describe("RequestTracking live metrics", () => {
       expect(within(card).getByRole("button", { name: "Cancel request" })).toBeInTheDocument();
     });
 
+    // Fix #10: dispatch ran out of technicians. The request is still "pending" but stamped.
+    it("says no technician is free instead of searching forever, and offers Try again and Cancel", async () => {
+      viewportHarness.isMobile = true;
+      search({ dispatch_exhausted_at: "2026-11-28T10:00:00.000Z" });
+      await renderTracking();
+
+      const card = screen.getByTestId("tracking-card");
+      expect(card).toHaveAttribute("data-phase", "search");
+      expect(screen.getByTestId("tracking-big")).toHaveTextContent("No technician free right now");
+      expect(screen.queryByTestId("tracking-finding-bar")).toBeNull();
+      expect(within(card).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Cancel request" })).toBeInTheDocument();
+    });
+
+    it("Try again asks the server to search again and reloads the request", async () => {
+      search({ dispatch_exhausted_at: "2026-11-28T10:00:00.000Z" });
+      paymentHarness.apiFetch.mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }));
+      await renderTracking();
+
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
+      await waitFor(() => expect(paymentHarness.apiFetch).toHaveBeenCalledWith(
+        "/api/service-requests/request-1/retry-dispatch", expect.objectContaining({ method: "POST" })));
+      await waitFor(() => expect(trackingHarness.refresh).toHaveBeenCalled());
+      expect(paymentHarness.success).toHaveBeenCalledWith("Searching for a technician again");
+    });
+
+    it("if the request moved on in the meantime, Try again explains and reloads", async () => {
+      search({ dispatch_exhausted_at: "2026-11-28T10:00:00.000Z" });
+      paymentHarness.apiFetch.mockResolvedValue(new Response(
+        JSON.stringify({ error: "This request is no longer waiting for a technician." }), { status: 409 }));
+      await renderTracking();
+
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
+      await waitFor(() => expect(paymentHarness.error).toHaveBeenCalledWith("This request is no longer waiting for a technician."));
+      expect(trackingHarness.refresh).toHaveBeenCalled();
+    });
+
+    it("keeps the normal searching card while the search is still running", async () => {
+      search({ dispatch_exhausted_at: null });
+      await renderTracking();
+      expect(screen.getByTestId("tracking-big")).not.toHaveTextContent("No technician free");
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(screen.getByTestId("tracking-finding-bar")).toBeInTheDocument();
+    });
+
     it.each(["pending", "assigned", "technician_assigned"])("hides request-specific prices before acceptance in %s", async (status) => {
       search({ status, technician_id: 21, amount: 1200, base_amount: 1200, final_amount: 1322 });
       await renderTracking();

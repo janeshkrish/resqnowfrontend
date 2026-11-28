@@ -7,8 +7,10 @@ import { listAudit, listTechnicians, sendAnnouncement, sendToTechnicians, sendUr
 import { actionWords, clock, day, initials, service } from "../format";
 import { Btn, Card, Cell, Check, Empty, ErrorState, Icon, Loading, Note, Radio, Row, SearchBox, Select, Table, Two, usePortalHeader } from "../ui";
 
-// Technician IDs are UUIDs; find them in pasted text.
-const UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+// Pasted technician IDs: UUIDs, or older numeric IDs, separated by spaces, commas or new lines.
+const pastedTechnicianIds = (text: string): RecordId[] => [
+  ...new Set(text.split(/[\s,;]+/).map((token) => recordId(token.replace(/^#/, ""))).filter((id): id is RecordId => id != null)),
+];
 
 // Tell technicians something. Urgent ones also make a sound. Every message is saved in the audit log.
 
@@ -51,8 +53,7 @@ export default function MessagesPage() {
   useEffect(() => { if (kind === "urgent") setWho("all"); }, [kind]);
   useEffect(() => { setConfirm(false); }, [who, kind, title, message, picked, state, serviceKey]);
 
-  // Technician IDs are UUIDs: pick them out of whatever was pasted (commas, spaces, new lines).
-  const pastedIds = useMemo(() => [...new Set((pasted.match(UUID_IN_TEXT) || []).map((id) => recordId(id)).filter((id): id is RecordId => id != null))], [pasted]);
+  const pastedIds = useMemo(() => pastedTechnicianIds(pasted), [pasted]);
   const pickIds = [...new Set([...picked, ...pastedIds])];
   const targets = who === "all" ? null : who === "filter" ? (filtered.data || []).map((row) => row.id) : pickIds;
   const reach = who === "all" ? everyone.data?.length ?? null : targets?.length ?? 0;

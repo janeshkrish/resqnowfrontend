@@ -65,6 +65,13 @@ import {
 
 type MapLocation = { lat: number; lng: number };
 
+// Shown when dispatch ran out of technicians (the request is still "pending").
+const NO_TECHNICIAN_TITLE = "No technician free right now";
+const NO_TECHNICIAN_LINES: [string, string] = [
+  "Everyone nearby is busy or offline.",
+  "Try again, or cancel this request.",
+];
+
 const normalizeMapCoordinate = (value: unknown): number | null => {
   if (value == null) return null;
   if (typeof value === "string" && value.trim() === "") return null;
@@ -888,6 +895,27 @@ const RequestTracking = () => {
   // While a technician is being found: the words for this service, and who is nearby and available for it.
   const finding = findingCopy(requestServiceType);
   const isSearching = Boolean(request) && phase === "search";
+  // The search ran out of technicians: the request is still "pending" but the server
+  // stopped looking. Say so and offer to search again (launch checklist #10).
+  const noTechnicianFree = isSearching && Boolean(request?.dispatch_exhausted_at);
+  const [isRetryingDispatch, setIsRetryingDispatch] = useState(false);
+  const retryDispatch = async () => {
+    setIsRetryingDispatch(true);
+    try {
+      const res = await apiFetch(`/api/service-requests/${requestId}/retry-dispatch`, { method: "POST" });
+      if (res.ok) {
+        toast.success("Searching for a technician again");
+      } else {
+        const body = await res.json().catch(() => ({}));
+        toast.error(body?.error || "Could not search again. Please try once more.");
+      }
+      refresh();
+    } catch {
+      toast.error("Could not reach ResQNow. Check your connection and try again.");
+    } finally {
+      setIsRetryingDispatch(false);
+    }
+  };
   const nearbyTechnicians = useNearbySearchTechnicians({
     enabled: isSearching,
     location: requestMapLocation,
@@ -981,10 +1009,11 @@ const RequestTracking = () => {
         }
       : null,
   );
-  const findingText = findingLines(finding);
+  const findingTitle = noTechnicianFree ? NO_TECHNICIAN_TITLE : finding.title;
+  const findingText: [string, string] = noTechnicianFree ? NO_TECHNICIAN_LINES : findingLines(finding);
   const stripHeadline =
     phase === "search"
-      ? { ...trackingStripHeadline({ ...headlineInput, freshness: effectiveTrackingFreshness }), big: finding.title, sub: findingText[0] }
+      ? { ...trackingStripHeadline({ ...headlineInput, freshness: effectiveTrackingFreshness }), big: findingTitle, sub: findingText[0] }
       : trackingStripHeadline({ ...headlineInput, freshness: effectiveTrackingFreshness });
   const steps = trackingSteps(phase, isTowingRequest);
   // The technician's marker carries the same minutes as the card, on a tow as well.
@@ -1115,8 +1144,9 @@ const RequestTracking = () => {
   };
   if (phase === "search") {
     cardProps.finding = {
-      title: finding.title,
+      title: findingTitle,
       lines: findingText,
+      noTechnician: noTechnicianFree ? { onRetry: () => void retryDispatch(), retrying: isRetryingDispatch } : undefined,
       // Beside the map on a wide screen the details are always open and already say where help is going.
       place: isMobile
         ? { pickupLabel: detailsProps.place.pickupLabel, address: detailsProps.place.address, drop: detailsProps.place.drop }

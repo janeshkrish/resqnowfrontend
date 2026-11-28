@@ -38,6 +38,8 @@ export type TrackingFinding = {
   lines: [string, string];
   /** Left out where the details beside the card already say where help is going. */
   place?: { pickupLabel: string; address: string; drop: { label: string; address: string } | null };
+  /** The search ran out of technicians: it has stopped, so offer to search again. */
+  noTechnician?: { onRetry: () => void; retrying: boolean };
 };
 
 /** Pointer handlers that let the top of the card be dragged like the handle. */
@@ -218,11 +220,14 @@ export function TrackingCard({
             <span>{finding.lines[1]}</span>
           </p>
           <p className="sr-only" aria-live="polite">
-            {finding.lines[0]}
+            {finding.noTechnician ? `${finding.title}. ${finding.lines[1]}` : finding.lines[0]}
           </p>
-          <div className="lt-find-bar" aria-hidden="true">
-            <i />
-          </div>
+          {/* The moving bar says "still looking"; it goes once the search has stopped. */}
+          {finding.noTechnician ? null : (
+            <div className="lt-find-bar" aria-hidden="true" data-testid="tracking-finding-bar">
+              <i />
+            </div>
+          )}
         </div>
 
         {finding.place ? (
@@ -252,6 +257,18 @@ export function TrackingCard({
         ) : null}
 
         {requestBlock}
+
+        {finding.noTechnician ? (
+          <button
+            type="button"
+            className="lt-cta is-dark lt-press"
+            onClick={finding.noTechnician.onRetry}
+            disabled={finding.noTechnician.retrying}
+            aria-busy={finding.noTechnician.retrying}
+          >
+            {finding.noTechnician.retrying ? "Searching again…" : "Try again"}
+          </button>
+        ) : null}
 
         {onCancel ? (
           <button type="button" className="lt-ghost is-danger is-soft lt-press" onClick={onCancel}>

@@ -9,6 +9,7 @@ import { getRequestMonitor } from "../api/adminMonitorApi";
 import { useAdminEvents, useNow, useRequestLive, useWatchList, WATCH_LIMIT } from "./adminLive";
 import { ago, attentionOf, chipOf, clock, liveLine, minutesLabel, service } from "./monitorFormat";
 import RequestMonitorPanel from "./RequestMonitorPanel";
+import type { RecordId } from "@/lib/recordId";
 
 const SOUND_KEY = "resqnow_admin_watch_sound";
 
@@ -31,7 +32,7 @@ function beep() {
   }
 }
 
-function WatchCard({ requestId, now, onOpen, onRemove }: { requestId: number; now: number; onOpen: () => void; onRemove: () => void }) {
+function WatchCard({ requestId, now, onOpen, onRemove }: { requestId: RecordId; now: number; onOpen: () => void; onRemove: () => void }) {
   const detail = useQuery({ queryKey: ["admin", "monitor", "request", requestId], queryFn: () => getRequestMonitor(requestId), refetchInterval: 30_000 });
   const data = detail.data;
   const live = useRequestLive(requestId, data?.technician?.id ?? null);
@@ -102,7 +103,7 @@ export default function WatchListPage() {
   const now = useNow(1000);
   const queryClient = useQueryClient();
   const watch = useWatchList();
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<RecordId | null>(null);
   const [sound, setSound] = useState(() => {
     try {
       return window.localStorage.getItem(SOUND_KEY) === "on";
@@ -116,8 +117,8 @@ export default function WatchListPage() {
   soundRef.current = sound;
 
   useAdminEvents((event, data) => {
-    const id = Number((data as { requestId?: unknown } | null)?.requestId);
-    if (id && listRef.current.includes(id)) {
+    const id = (data as { requestId?: unknown } | null)?.requestId;
+    if (id != null && listRef.current.some((x) => String(x) === String(id))) {
       void queryClient.invalidateQueries({ queryKey: ["admin", "monitor", "request", id] });
       if (soundRef.current && event === "admin:command_center_alert") beep();
     }

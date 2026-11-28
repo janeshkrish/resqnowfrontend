@@ -1,3 +1,4 @@
+import { recordId } from "@/lib/recordId";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -46,7 +47,7 @@ export default function RequestsPage() {
   const params = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const openId = params.requestId ? Number(params.requestId) : null;
+  const openId = params.requestId ? recordId(params.requestId) : null;
   const [tab, setTab] = useState<RequestTab>("all");
   const [days, setDays] = useState("7");
   const [serviceFilter, setServiceFilter] = useState("");
@@ -126,7 +127,7 @@ export default function RequestsPage() {
             const state = statusOf(row.phase, row.status);
             const pay = paymentPill(row);
             return (
-              <Row key={row.id} cols={COLS} selected={openId === row.id} label={`Request ${row.id}`} onClick={() => navigate(`/admin/requests/${row.id}`)}>
+              <Row key={row.id} cols={COLS} selected={openId != null && String(openId) === String(row.id)} label={`Request ${row.id}`} onClick={() => navigate(`/admin/requests/${row.id}`)}>
                 <Cell><span className="ap-two"><b>#{row.id}{row.priority === "high" ? <span className="ap-pill is-hot" style={{ height: 18, padding: "0 6px", fontSize: 10.5, marginLeft: 6 }}>High</span> : null}</b><span>{dayAndTime(row.createdAt)}</span></span></Cell>
                 <Cell><span className="rq-cust"><span className="ap-thumb"><img src={vehiclePicture(row.vehicleType)} alt="" /></span><div><b>{row.customer?.name || "—"}</b><span>{row.vehicleModel || row.vehicleType || "—"}</span></div></span></Cell>
                 <Cell><Two top={service(row.service)} bottom={row.area || "—"} /></Cell>

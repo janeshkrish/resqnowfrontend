@@ -15,6 +15,7 @@ import {
   markAdminRequestHighPriority,
   overrideAdminRequestPricing,
 } from "../api/adminExtendedApi";
+import type { RecordId } from "@/lib/recordId";
 
 type ActionType = "escalate" | "priority" | "pricing" | "close" | null;
 
@@ -46,7 +47,7 @@ export default function RequestDetailsModal({
   open,
   onClose,
 }: {
-  requestId: number | null;
+  requestId: RecordId | null;
   open: boolean;
   onClose: () => void;
 }) {

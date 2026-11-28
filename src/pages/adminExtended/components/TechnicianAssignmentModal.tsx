@@ -1,3 +1,4 @@
+import type { RecordId } from "@/lib/recordId";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MapPin, Search, Star, Truck, UserRoundCheck } from "lucide-react";
@@ -13,7 +14,7 @@ export default function TechnicianAssignmentModal({
   onAssigned,
 }: {
   open: boolean;
-  requestId: number | null;
+  requestId: RecordId | null;
   onClose: () => void;
   onAssigned: () => void;
 }) {
@@ -33,7 +34,7 @@ export default function TechnicianAssignmentModal({
   });
 
   const assignMutation = useMutation({
-    mutationFn: (technicianId: number) => assignAdminRequest({ requestId: requestId!, technicianId }),
+    mutationFn: (technicianId: RecordId) => assignAdminRequest({ requestId: requestId!, technicianId }),
     onSuccess: async () => {
       toast.success("Technician assigned successfully.");
       await Promise.all([

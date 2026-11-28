@@ -7,18 +7,19 @@ import { addRequestNote } from "@/pages/adminExtended/api/adminMonitorApi";
 import { getDispatchAudit } from "./api/portalApi";
 import { dispatchReason, initials, service } from "./format";
 import { Btn, Dialog, Empty, Icon, Loading, Note, Radio } from "./ui";
+import type { RecordId } from "@/lib/recordId";
 
 // Moving a job: either send it out again to the nearest who can take it (as a new search), or give it straight to one technician.
 
 type Mode = "offer" | "assign";
-export type AssignTarget = { id: number; service: string | null; customer: string | null; address: string | null; technicianId: number | null; technicianName: string | null };
+export type AssignTarget = { id: RecordId; service: string | null; customer: string | null; address: string | null; technicianId: RecordId | null; technicianName: string | null };
 const RADII = [5, 10, 15, 35];
 
 export function AssignDialog({ request, onClose, initialMode = "offer" }: { request: AssignTarget; onClose: () => void; initialMode?: Mode }) {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [radius, setRadius] = useState(10);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<RecordId | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

@@ -12,6 +12,7 @@ import { AssignDialog } from "./AssignDialog";
 import { clock, dayAndTime, dispatchReason, duration, initials, paymentMethod, rupees, service } from "./format";
 import { PaymentChecks } from "./PaymentChecks";
 import { Btn, Dialog, ErrorState, Icon, KV, Loading, Note, Panel, Pill, Radio, Strip, Timeline, UnderTabs, type TimelineItem, type Tone } from "./ui";
+import type { RecordId } from "@/lib/recordId";
 
 // One request, start to end: what happened, who dispatch could offer it to, and its payment checks.
 
@@ -47,7 +48,7 @@ function fareLines(breakdown: Record<string, unknown>) {
     .map(([key, value]) => [key.replace(/_/g, " ").replace(/^\w/, (letter) => letter.toUpperCase()), rupees(value as number)] as [string, string]);
 }
 
-export default function RequestPanel({ requestId, onClose, initialTab = "story" }: { requestId: number; onClose: () => void; initialTab?: Tab }) {
+export default function RequestPanel({ requestId, onClose, initialTab = "story" }: { requestId: RecordId; onClose: () => void; initialTab?: Tab }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -56,8 +57,8 @@ export default function RequestPanel({ requestId, onClose, initialTab = "story" 
   const details = useQuery({ queryKey: ["portal", "request", requestId, "details"], queryFn: () => getRequestDetails(requestId) });
   const audit = useQuery({ queryKey: ["portal", "dispatch", requestId], queryFn: () => getDispatchAudit(requestId), enabled: tab === "dispatch" });
   useAdminEvents((_event, payload) => {
-    const data = payload as { requestId?: number | string } | null;
-    if (data && data.requestId != null && Number(data.requestId) !== requestId) return;
+    const data = payload as { requestId?: RecordId | string } | null;
+    if (data && data.requestId != null && String(data.requestId) !== String(requestId)) return;
     void queryClient.invalidateQueries({ queryKey: ["portal", "request", requestId] });
   }, 1_500);
 
@@ -256,7 +257,7 @@ function Dispatch({ audit, loading, error, live, onAssign, onWiden }: { audit: D
   );
 }
 
-function useAction(requestId: number, onClose: () => void) {
+function useAction(requestId: RecordId, onClose: () => void) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -278,7 +279,7 @@ function useAction(requestId: number, onClose: () => void) {
   return { busy, error, run, requestId };
 }
 
-function FareDialog({ requestId, fare, onClose }: { requestId: number; fare: number | null; onClose: () => void }) {
+function FareDialog({ requestId, fare, onClose }: { requestId: RecordId; fare: number | null; onClose: () => void }) {
   const action = useAction(requestId, onClose);
   const [amount, setAmount] = useState(fare != null ? String(fare) : "");
   const [reason, setReason] = useState("");
@@ -294,7 +295,7 @@ function FareDialog({ requestId, fare, onClose }: { requestId: number; fare: num
   );
 }
 
-function CloseDialog({ requestId, onClose }: { requestId: number; onClose: () => void }) {
+function CloseDialog({ requestId, onClose }: { requestId: RecordId; onClose: () => void }) {
   const action = useAction(requestId, onClose);
   const [status, setStatus] = useState<"cancelled" | "completed">("cancelled");
   const [reason, setReason] = useState("");
@@ -309,7 +310,7 @@ function CloseDialog({ requestId, onClose }: { requestId: number; onClose: () =>
   );
 }
 
-function EscalateDialog({ requestId, onClose }: { requestId: number; onClose: () => void }) {
+function EscalateDialog({ requestId, onClose }: { requestId: RecordId; onClose: () => void }) {
   const action = useAction(requestId, onClose);
   const [reason, setReason] = useState("");
   return (

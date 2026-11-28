@@ -7,6 +7,7 @@ import { useAdminAuth } from "@/contexts/AdminAuthContext";
 import { addComplaintNote, assignComplaintTo, createComplaintEntry, getComplaint, getRequestDetails, listComplaints, resolveComplaintWith, type Complaint } from "../api/portalApi";
 import { ago, clock, day, dayAndTime, rupees, service } from "../format";
 import { Btn, Dialog, Empty, ErrorState, Icon, Loading, Note, Pill, Timeline, usePortalHeader, type Tone } from "../ui";
+import { recordId, type RecordId } from "@/lib/recordId";
 
 // Problems from customers and technicians, and who is looking after each one.
 
@@ -32,7 +33,7 @@ export default function ComplaintsPage() {
   const open = all.filter((row) => row.status !== "resolved");
   const shown = (filter === "resolved" ? all.filter((row) => row.status === "resolved") : filter === "mine" ? open.filter((row) => row.assigned_admin_id === me) : open)
     .sort((a, b) => (filter === "resolved" ? Date.parse(b.updated_at || "") - Date.parse(a.updated_at || "") : Date.parse(a.created_at || "") - Date.parse(b.created_at || "")));
-  const selectedId = params.complaintId ? Number(params.complaintId) : shown[0]?.id ?? null;
+  const selectedId = params.complaintId ? recordId(params.complaintId) : shown[0]?.id ?? null;
   if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   if (!list.data) return <Loading height={420} label="Loading complaints" />;
   return (
@@ -65,7 +66,7 @@ export default function ComplaintsPage() {
   );
 }
 
-function Detail({ id, me }: { id: number; me: string }) {
+function Detail({ id, me }: { id: RecordId; me: string }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["portal", "complaint", id], queryFn: () => getComplaint(id) });
   const [note, setNote] = useState("");
@@ -172,7 +173,7 @@ function Detail({ id, me }: { id: number; me: string }) {
   );
 }
 
-function NewComplaint({ onClose, onAdded }: { onClose: () => void; onAdded: (id: number) => void }) {
+function NewComplaint({ onClose, onAdded }: { onClose: () => void; onAdded: (id: RecordId) => void }) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");

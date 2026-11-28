@@ -8,20 +8,21 @@ import { EditCustomerDialog } from "../CustomerDialogs";
 import { clock, dateLong, day, initials, paymentMethod, planName, rupees, service, vehicleLabel, vehiclePicture } from "../format";
 import RequestPanel, { statusOf } from "../RequestPanel";
 import { Btn, Card, Cell, Empty, ErrorState, Icon, Kpis, Loading, Pill, Row, Table, Two, UnderTabs, usePortalHeader } from "../ui";
+import { recordId, type RecordId } from "@/lib/recordId";
 
 type Tab = "overview" | "requests" | "payments" | "vehicles" | "notes";
 const SIGN_IN: Record<CustomerDetail["signsInWith"], string> = { phone: "signs in with a phone code", email: "signs in with email and password", google: "signs in with Google" };
 
 export default function CustomerPage() {
   const params = useParams();
-  const id = Number(params.customerId);
+  const id = recordId(params.customerId);
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("overview");
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<RecordId | null>(null);
   const [editing, setEditing] = useState(false);
-  const query = useQuery({ queryKey: ["portal", "customer", id], queryFn: () => getCustomer(id), enabled: id > 0, refetchInterval: 60_000 });
+  const query = useQuery({ queryKey: ["portal", "customer", id], queryFn: () => getCustomer(id as RecordId), enabled: id != null, refetchInterval: 60_000 });
   usePortalHeader("Customers", "Everyone who uses ResQNow.");
-  if (!(id > 0)) return <Empty icon="error" title="That customer does not exist" />;
+  if (id == null) return <Empty icon="error" title="That customer does not exist" />;
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const c = query.data;
   if (!c) return <Loading height={360} label="Loading the customer" />;
@@ -82,7 +83,7 @@ export default function CustomerPage() {
   );
 }
 
-function Requests({ c, onOpen, limit }: { c: CustomerDetail; onOpen: (id: number) => void; limit?: number }) {
+function Requests({ c, onOpen, limit }: { c: CustomerDetail; onOpen: (id: RecordId) => void; limit?: number }) {
   const rows = limit ? c.requests.slice(0, limit) : c.requests;
   const cols = "110px minmax(0,1fr) minmax(0,1fr) 80px 120px";
   if (!rows.length) return <Empty icon="receipt_long" title="No requests yet" />;

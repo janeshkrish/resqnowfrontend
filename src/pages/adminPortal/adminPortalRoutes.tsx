@@ -13,6 +13,8 @@ const ReplayPage = lazyWithReload(() => import("./pages/ReplayPage"));
 const AlertsPage = lazyWithReload(() => import("./pages/AlertsPage"));
 const WatchPage = lazyWithReload(() => import("./pages/WatchPage"));
 const TechniciansPage = lazyWithReload(() => import("./pages/TechniciansPage"));
+const CoveragePage = lazyWithReload(() => import("./pages/CoveragePage"));
+const ProspectsPage = lazyWithReload(() => import("./pages/ProspectsPage"));
 const TechnicianPage = lazyWithReload(() => import("./pages/TechnicianPage"));
 const TechnicianFormPage = lazyWithReload(() => import("./pages/TechnicianFormPage"));
 const ApplicationsPage = lazyWithReload(() => import("./pages/ApplicationsPage"));
@@ -50,6 +52,8 @@ export const adminPortalRoutes = [
     <Route path="alerts" element={lazy(<AlertsPage />)} />
     <Route path="watch" element={lazy(<WatchPage />)} />
     <Route path="technicians" element={lazy(<TechniciansPage />)} />
+    <Route path="coverage" element={lazy(<CoveragePage />)} />
+    <Route path="prospects/:prospectId?" element={lazy(<ProspectsPage />)} />
     <Route path="technicians/new" element={lazy(<TechnicianFormPage mode="add" />)} />
     <Route path="technicians/:technicianId" element={lazy(<TechnicianPage />)} />
     <Route path="technicians/:technicianId/edit" element={lazy(<TechnicianFormPage mode="edit" />)} />

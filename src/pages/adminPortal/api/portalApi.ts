@@ -21,7 +21,7 @@ rootApi.interceptors.response.use((response) => response, (error) => {
 
 export type Paged<T> = { rows: T[]; total: number; page: number; limit: number; totalPages: number };
 
-export type NavCounts = { live: number; alerts: number; applications: number; payouts: number; complaints: number };
+export type NavCounts = { live: number; alerts: number; applications: number; payouts: number; complaints: number; prospects?: number };
 export const getNavCounts = async () => (await adminApi.get<NavCounts>("/portal/nav-counts")).data;
 
 export type TodayAlert = { requestId: RecordId; code: string; text: string; level: string; since: string | null; service: string | null; customer: string | null; technician: string | null };
@@ -76,10 +76,13 @@ export type TechnicianRow = {
     | { state: "free" } | { state: "offline"; lastSeenAt: string | null };
   hidden: boolean; jobs30: number; onTimeRate: number | null; rating: number | null; reviews: number; acceptRate: number | null; offers30: number;
   onDutyTodayMinutes: number; dues: number; joinedAt: string | null; needsLook: boolean;
+  place?: { state: string; district: string; area: string }; baseSource?: "admin" | "signup" | "last_seen" | "none"; radiusKm?: number | null;
 };
+export type Facet = { value: string; count: number };
+export type TechnicianFacets = { states: Facet[]; districts: Facet[]; areas: Facet[]; services: Facet[]; totals: { states: number; districts: number; areas: number; services: number } };
 export type TechnicianTab = "all" | "on_duty" | "on_job" | "offline" | "hidden" | "needs_look";
-export type TechnicianList = Paged<TechnicianRow> & { counts: Record<TechnicianTab, number> };
-export const listTechnicians = async (params: { tab?: TechnicianTab; search?: string; service?: string; page?: number; limit?: number }) =>
+export type TechnicianList = Paged<TechnicianRow> & { counts: Record<TechnicianTab, number>; facets?: TechnicianFacets };
+export const listTechnicians = async (params: { tab?: TechnicianTab; search?: string; service?: string; state?: string; district?: string; area?: string; page?: number; limit?: number }) =>
   (await adminApi.get<TechnicianList>("/portal/technicians", { params })).data;
 
 export type TechnicianPayouts = {

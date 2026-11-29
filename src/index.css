@@ -9198,6 +9198,82 @@ fieldset.tp-field { min-width: 0; padding: 0; border: 0; }
 }
 
 /* ------------------------------------------------------------------ */
+/* Technician log in: the customer page's parts on a dark picture, with */
+/* bigger type and fewer things, in the technician's language.          */
+/* ------------------------------------------------------------------ */
+.lg.is-partner { font-family: "Manrope", "Noto Sans Tamil", "Noto Sans Devanagari", "Inter", system-ui, sans-serif; }
+.lg.is-partner h1 { font-family: "Plus Jakarta Sans", "Noto Sans Tamil", "Noto Sans Devanagari", "Manrope", system-ui, sans-serif; }
+.lg.is-partner .lg-art { background: #1C253D; }
+.lg.is-partner .lg-art-in { display: flex; flex-direction: column; aspect-ratio: 390 / 318; padding-top: 0; }
+.lgp-top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 17px 16px 0 0; }
+.lg.is-partner .lg-logo img { filter: brightness(0) invert(1); }
+.lgp-lang { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px 0 11px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 999px; background: rgba(28, 37, 61, 0.6); color: #FFFFFF; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.lgp-lang .rq-symbol { font-size: 19px; }
+.lgp-tag { position: relative; z-index: 2; margin: 2px 24px 0; color: rgba(255, 255, 255, 0.72); font-size: 12px; line-height: 18px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
+.lg.is-partner:lang(ta) .lgp-tag,
+.lg.is-partner:lang(hi) .lgp-tag { letter-spacing: 0; font-size: 13px; }
+.lg.is-partner .lg-pic { position: absolute; right: 0; bottom: -6px; left: 0; width: 100%; margin: 0; -webkit-mask-image: none; mask-image: none; }
+.lg.is-partner .lg-panel { position: relative; z-index: 3; margin-top: -24px; border-radius: 24px 24px 0 0; }
+.lg.is-partner .lg-panel-in { padding-top: 26px; }
+.lgp-title { margin: 0 0 18px; color: var(--lg-ink); font-size: 26px; line-height: 34px; font-weight: 800; letter-spacing: -0.02em; }
+.lg.is-partner:lang(ta) .lgp-title,
+.lg.is-partner:lang(hi) .lgp-title { letter-spacing: 0; }
+.lg.is-partner .lgp-banner { margin: 0 0 14px; }
+.lgp-banner .rq-symbol { flex-shrink: 0; }
+.lgp-banner b { display: block; font-size: 15.5px; line-height: 22px; font-weight: 800; }
+.lgp-banner span:not(.rq-symbol) { display: block; font-size: 14.5px; line-height: 21px; font-weight: 600; }
+.lg.is-partner .lg-field { height: 62px; }
+.lg.is-partner .lg-label { color: #667085; font-size: 17px; line-height: 24px; }
+.lg.is-partner .lg-field:focus-within .lg-label,
+.lg.is-partner .lg-field.has-value .lg-label { top: 8px; font-size: 13px; line-height: 18px; }
+.lg.is-partner .lg-field.is-bad .lg-label { color: var(--lg-bad); }
+.lg.is-partner .lg-fill input { padding-top: 25px; font-size: 18px; }
+.lg.is-partner .lg-show { font-size: 15px; }
+.lgp-forgot { margin: 4px 0 0; text-align: right; }
+.lgp-forgot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; color: var(--lg-ink); font-size: 15px; font-weight: 700; }
+.lg.is-partner .lg-go { min-height: 60px; height: auto; margin-top: 4px; padding: 8px 16px; font-size: 18px; }
+.lgp-help { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 14px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--lg-hair); }
+.lgp-help a { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; color: var(--lg-ink); font-size: 15px; font-weight: 700; }
+.lgp-help a + a { color: var(--lg-brand); font-weight: 800; }
+.lgp-help .rq-symbol { color: var(--lg-brand); font-size: 20px; }
+.lgp-lang:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+.lgp-forgot a:focus-visible,
+.lgp-help a:focus-visible,
+.lg.is-partner .lg-show:focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 2px; border-radius: 8px; }
+
+/* A tablet held upright: the picture fills the width. */
+@media (min-width: 481px) and (max-width: 959px) {
+  .lg.is-partner .lg-art-in { max-width: none; aspect-ratio: auto; height: 420px; }
+  .lg.is-partner .lg-pic { bottom: 0; height: 100%; object-fit: cover; object-position: center 75%; }
+}
+
+/* Typing on a phone: a slim bar takes the picture's place, so the button stays above the keyboard. */
+@media (max-width: 959px) {
+  .lg.is-partner.is-typing .lg-art-in { aspect-ratio: auto; height: 58px; justify-content: center; }
+  .lg.is-partner.is-typing .lgp-top { padding-top: 0; }
+  .lg.is-partner.is-typing .lg-logo img { height: 28px; }
+  .lg.is-partner.is-typing .lg-pic,
+  .lg.is-partner.is-typing .lgp-tag,
+  .lg.is-partner.is-typing .lgp-lang,
+  .lg.is-partner.is-typing .lgp-forgot,
+  .lg.is-partner.is-typing .lgp-help { display: none; }
+  .lg.is-partner.is-typing .lg-panel { margin-top: 0; border-radius: 0; }
+  .lg.is-partner.is-typing .lg-panel-in { padding-top: 14px; }
+  .lg.is-partner.is-typing .lgp-title { margin-bottom: 12px; }
+  .lg.is-partner.is-typing .lg-go { margin-top: 14px; }
+}
+
+@media (min-width: 960px) {
+  .lg.is-partner .lg-art-in { aspect-ratio: auto; }
+  .lgp-top { padding: 40px 40px 0 0; }
+  .lgp-tag { margin: 14px 56px 0; font-size: 14px; }
+  .lg.is-partner .lg-pic { max-height: none; height: 78%; bottom: 0; object-position: 78% bottom; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18%); mask-image: linear-gradient(to bottom, transparent 0, #000 18%); }
+  .lg.is-partner .lg-panel { margin-top: 0; border-radius: 0; }
+  .lg.is-partner .lg-panel-in { max-width: 420px; padding: 0; }
+  .lgp-title { font-size: 32px; line-height: 40px; }
+}
+
+/* ------------------------------------------------------------------ */
 /* Admin: live requests, the Monitor panel, Watch list, Replay and the */
 /* technician record. Light, on the ResQNow tokens.                    */
 /* ------------------------------------------------------------------ */

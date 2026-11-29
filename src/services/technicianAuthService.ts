@@ -88,6 +88,16 @@ function mapTechnicianData(data: Record<string, unknown>): Technician {
   };
 }
 
+export type TechnicianLoginProblem = "wrong" | "pending" | "rejected" | "wait" | "offline" | "failed";
+
+/** Why a log in failed, so the page can say it in the technician's language. */
+export function technicianLoginProblem(error: unknown): TechnicianLoginProblem {
+  const problem = (error as { problem?: TechnicianLoginProblem } | null)?.problem;
+  if (problem) return problem;
+  // fetch reports an unreachable server as a TypeError.
+  return error instanceof TypeError || navigator.onLine === false ? "offline" : "failed";
+}
+
 export const technicianAuthService = {
   fetchTechnicianProfile: async (email: string, options?: { signal?: AbortSignal }): Promise<Technician> => {
     const res = await apiFetch(`${BASE}/me`, { method: "GET", technician: true, signal: options?.signal });
@@ -135,7 +145,12 @@ export const technicianAuthService = {
       if (!msg) {
         msg = "Login failed.";
       }
-      throw new Error(msg);
+      const problem: TechnicianLoginProblem =
+        res.status === 401 || res.status === 404 ? "wrong"
+          : res.status === 403 && responseStatus === "pending_approval" ? "pending"
+            : res.status === 403 && responseStatus === "rejected" ? "rejected"
+              : res.status === 429 ? "wait" : "failed";
+      throw Object.assign(new Error(msg), { problem });
     }
     const { token, technician } = await res.json();
     setTechnicianToken(token);

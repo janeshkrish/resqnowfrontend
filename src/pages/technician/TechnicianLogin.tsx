@@ -1,194 +1,225 @@
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 
-import React, { useState, useEffect, useRef } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { useForm } from "react-hook-form";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import MaterialSymbol from "@/components/home/MaterialSymbol";
+import { TechLanguageSheet } from "@/components/technician/app/TechUi";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
-import { toast } from "@/hooks/use-toast";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { LogIn, User } from "lucide-react";
+import { TECH_SUPPORT_PHONE } from "@/lib/technicianApp";
+import { useTechText } from "@/lib/technicianLanguage";
+import { TECH_LANGUAGES, type TechTextKey } from "@/lib/technicianText";
+import { cn } from "@/lib/utils";
+import { technicianLoginProblem, type TechnicianLoginProblem } from "@/services/technicianAuthService";
 
-type LoginFormValues = {
-  email: string;
-  password: string;
+type Problem = TechnicianLoginProblem | "empty";
+
+const PROBLEM_TEXT: Record<Problem, [TechTextKey, TechTextKey]> = {
+  empty: ["login.empty", "login.emptySub"],
+  wrong: ["login.wrong", "login.wrongSub"],
+  pending: ["login.pending", "login.pendingSub"],
+  rejected: ["login.rejected", "login.rejectedSub"],
+  wait: ["login.wait", "login.waitSub"],
+  offline: ["login.offline", "login.offlineSub"],
+  failed: ["login.failed", "login.failedSub"],
 };
+
+/** Where a technician goes after logging in: the page or the job that asked them to log in, else Home. */
+function takePostLoginPath() {
+  const technicianReturnUrl = sessionStorage.getItem("technicianReturnUrl");
+  if (technicianReturnUrl) {
+    sessionStorage.removeItem("technicianReturnUrl");
+    return technicianReturnUrl;
+  }
+
+  const pendingJobId = sessionStorage.getItem("resqnow_pending_job_deeplink");
+  if (pendingJobId) {
+    const pendingAlertAction = String(sessionStorage.getItem("resqnow_pending_job_alert_action") || "").trim();
+    const pendingOfferId = sessionStorage.getItem("resqnow_pending_job_offer_id");
+    sessionStorage.removeItem("resqnow_pending_job_deeplink");
+    sessionStorage.removeItem("resqnow_pending_job_alert_action");
+    sessionStorage.removeItem("resqnow_pending_job_offer_id");
+    const pendingParams = new URLSearchParams();
+    pendingParams.set("jobId", pendingJobId);
+    if (pendingOfferId) pendingParams.set("offerId", pendingOfferId);
+    if (pendingAlertAction) pendingParams.set("alertAction", pendingAlertAction);
+    return `/technician/dashboard?${pendingParams.toString()}`;
+  }
+  return "/technician/dashboard";
+}
 
 const TechnicianLogin = () => {
   const { login, isAuthenticated } = useTechnicianAuth();
+  const { lang, t } = useTechText();
   const navigate = useNavigate();
-  const [isLoading, setIsLoading] = useState(false);
-  const isMounted = useRef(true);
-  const loginController = useRef<AbortController | null>(null);
 
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [typing, setTyping] = useState(false);
+  const [choosingLanguage, setChoosingLanguage] = useState(false);
+
+  const emailId = useId();
+  const passwordId = useId();
+  const emailInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const settle = useRef<number>();
+
+  useEffect(() => () => {
+    request.current?.abort();
+    window.clearTimeout(settle.current);
+  }, []);
+
+  // Also covers opening this page while already logged in.
   useEffect(() => {
-    isMounted.current = true;
-    return () => {
-      isMounted.current = false;
-      if (loginController.current) {
-        loginController.current.abort();
-      }
-    };
-  }, []);
+    if (isAuthenticated) navigate(takePostLoginPath(), { replace: true });
+  }, [isAuthenticated, navigate]);
 
-  const resolvePostLoginPath = React.useCallback(() => {
-    const technicianReturnUrl = sessionStorage.getItem("technicianReturnUrl");
-    if (technicianReturnUrl) {
-      sessionStorage.removeItem("technicianReturnUrl");
-      return technicianReturnUrl;
-    }
-
-    const pendingJobId = sessionStorage.getItem("resqnow_pending_job_deeplink");
-    if (pendingJobId) {
-      const pendingAlertAction = String(
-        sessionStorage.getItem("resqnow_pending_job_alert_action") || ""
-      ).trim();
-      const pendingOfferId = sessionStorage.getItem("resqnow_pending_job_offer_id");
-      sessionStorage.removeItem("resqnow_pending_job_deeplink");
-      sessionStorage.removeItem("resqnow_pending_job_alert_action");
-      sessionStorage.removeItem("resqnow_pending_job_offer_id");
-      const pendingParams = new URLSearchParams();
-      pendingParams.set("jobId", pendingJobId);
-      if (pendingOfferId) pendingParams.set("offerId", pendingOfferId);
-      if (pendingAlertAction) {
-        pendingParams.set("alertAction", pendingAlertAction);
-      }
-      return `/technician/dashboard?${pendingParams.toString()}`;
-    }
-    return "/technician/dashboard";
-  }, []);
-
-  // Auto-redirect if already logged in
-  React.useEffect(() => {
-    if (isAuthenticated) {
-      navigate(resolvePostLoginPath(), { replace: true });
-    }
-  }, [isAuthenticated, navigate, resolvePostLoginPath]);
-
-  const form = useForm<LoginFormValues>({
-    defaultValues: {
-      email: "",
-      password: "",
-    },
-  });
-
-  const onSubmit = async (data: LoginFormValues) => {
-    setIsLoading(true);
-    loginController.current = new AbortController();
-    try {
-      await login(data.email, data.password, { signal: loginController.current.signal });
-      toast({
-        title: "Login successful!",
-        description: "Welcome to the ResQNow technician portal",
-      });
-      navigate(resolvePostLoginPath());
-    } catch (error: unknown) {
-      if ((error as any)?.name === 'AbortError') {
-        console.warn("Technician login aborted");
-        return;
-      }
-      const message = error instanceof Error ? error.message : "Invalid email or password. Please try again.";
-      toast({
-        title: "Login failed",
-        description: message,
-        variant: "destructive",
-      });
-    } finally {
-      if (isMounted.current) {
-        setIsLoading(false);
-      }
-    }
+  // While typing on a phone the picture steps aside, so Log in stays above the keyboard. It comes back
+  // a moment after leaving the form: a tap on a button must land before anything moves.
+  const onFocus = (event: FocusEvent) => {
+    window.clearTimeout(settle.current);
+    if (event.target instanceof HTMLInputElement) setTyping(true);
+  };
+  const onBlur = (event: FocusEvent<HTMLFormElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget)) return;
+    window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => setTyping(false), 250);
   };
 
+  const submit = useCallback(async (event: FormEvent) => {
+    event.preventDefault();
+    if (request.current) return;
+    if (!email.trim() || !password) {
+      setProblem("empty");
+      (email.trim() ? passwordInput : emailInput).current?.focus();
+      return;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    setProblem(null);
+    setBusy(true);
+    try {
+      await login(email, password, { signal: controller.signal });
+    } catch (error) {
+      if (!controller.signal.aborted) setProblem(technicianLoginProblem(error));
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }, [email, login, password]);
+
+  const missingEmail = problem === "empty" && !email.trim();
+  const badPassword = problem === "wrong" || (problem === "empty" && !password);
+
   return (
-    <div className="container py-20 flex flex-col items-center">
-      <div className="max-w-lg w-full">
-
-        <div className="mb-8 text-center">
-          <h2 className="text-2xl font-bold">Technician Portal</h2>
-          <p className="text-muted-foreground mt-2">Login to your technician account</p>
-        </div>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          <div className="hidden md:flex flex-col justify-center items-center bg-muted p-6 rounded-lg">
-            <User size={64} className="text-primary mb-4" />
-            <h3 className="text-lg font-medium mb-2">Join Our Network</h3>
-            <p className="text-sm text-center text-muted-foreground">
-              Become a ResQNow technician and grow your business while helping drivers in need.
-            </p>
-            <Button variant="link" asChild className="mt-4">
-              <Link to="/technician/register">Sign up as a technician</Link>
-            </Button>
+    <div className={cn("lg is-partner", typing && "is-typing")} lang={lang} data-testid="technician-login">
+      <div className="lg-art">
+        <div className="lg-art-in">
+          <div className="lgp-top">
+            <Link to="/" className="lg-logo" aria-label={t("login.homeLink")}>
+              <img src="/images/resqnow-wordmark.png" alt="ResQNow" draggable={false} />
+            </Link>
+            <button type="button" className="lgp-lang" aria-label={t("lang.change")} onClick={() => setChoosingLanguage(true)}>
+              <MaterialSymbol name="translate" />
+              {TECH_LANGUAGES.find((language) => language.code === lang)?.name}
+            </button>
           </div>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Technician Login</CardTitle>
-              <CardDescription>Enter your credentials to access your account</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                  <FormField
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Email</FormLabel>
-                        <FormControl>
-                          <Input placeholder="tech@example.com" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Password</FormLabel>
-                        <FormControl>
-                          <Input type="password" placeholder="••••••••" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <Link to='/technician/forgot-password' className='block text-sm text-primary underline'>Forgot password?</Link>
-                  <Button type="submit" className="w-full" disabled={isLoading}>
-                    {isLoading ? (
-                      <span className="flex items-center justify-center">
-                        <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        Logging in...
-                      </span>
-                    ) : (
-                      <span className="flex items-center justify-center">
-                        <LogIn className="mr-2 h-4 w-4" /> Login
-                      </span>
-                    )}
-                  </Button>
-                </form>
-              </Form>
-
-              <div className="mt-6 text-center md:hidden">
-                <p className="text-sm text-muted-foreground">
-                  Don't have an account?{" "}
-                  <Link to="/technician/register" className="text-primary font-medium">
-                    Sign up
-                  </Link>
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+          <p className="lgp-tag">{t("login.tag")}</p>
+          <img className="lg-pic" src="/images/login/technician.webp" width={1170} height={975} alt="" draggable={false} />
         </div>
       </div>
+
+      <main className="lg-panel">
+        <div className="lg-panel-in">
+          <h1 className="lgp-title">{t("login.title")}</h1>
+          {problem ? (
+            <div className="lg-banner lgp-banner" role="alert" data-problem={problem}>
+              <MaterialSymbol name="error" />
+              <div>
+                <b>{t(PROBLEM_TEXT[problem][0])}</b>
+                <span>{t(PROBLEM_TEXT[problem][1])}</span>
+              </div>
+            </div>
+          ) : null}
+
+          <form noValidate onSubmit={submit} onFocus={onFocus} onBlur={onBlur}>
+            <div className={cn("lg-field", email && "has-value", missingEmail && "is-bad")}>
+              <div className="lg-fill">
+                <label className="lg-label" htmlFor={emailId}>{t("login.email")}</label>
+                <input
+                  ref={emailInput}
+                  id={emailId}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  value={email}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    setProblem(null);
+                  }}
+                  aria-invalid={missingEmail || undefined}
+                  disabled={busy}
+                />
+              </div>
+            </div>
+            <div className={cn("lg-field", password && "has-value", badPassword && "is-bad")}>
+              <div className="lg-fill">
+                <label className="lg-label" htmlFor={passwordId}>{t("login.password")}</label>
+                <input
+                  ref={passwordInput}
+                  id={passwordId}
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  value={password}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setProblem(null);
+                  }}
+                  aria-invalid={badPassword || undefined}
+                  disabled={busy}
+                />
+              </div>
+              <button
+                type="button"
+                className="lg-show"
+                aria-label={t(showPassword ? "login.hidePassword" : "login.showPassword")}
+                onClick={() => setShowPassword((value) => !value)}
+              >
+                {t(showPassword ? "login.hide" : "login.show")}
+              </button>
+            </div>
+            <p className="lgp-forgot">
+              <Link to="/technician/forgot-password">{t("login.forgot")}</Link>
+            </p>
+            <button type="submit" className={cn("lg-go", busy && "is-busy")} disabled={busy}>
+              {busy ? (
+                <>
+                  <i aria-hidden="true" />
+                  {t("login.busy")}
+                </>
+              ) : t("login.go")}
+            </button>
+          </form>
+
+          <div className="lgp-help">
+            <a href={`tel:${TECH_SUPPORT_PHONE}`}>
+              <MaterialSymbol name="call" />
+              {t("login.help")}
+            </a>
+            <Link to="/technician/register">{t("login.join")}</Link>
+          </div>
+        </div>
+      </main>
+
+      <TechLanguageSheet open={choosingLanguage} onClose={() => setChoosingLanguage(false)} />
     </div>
   );
 };

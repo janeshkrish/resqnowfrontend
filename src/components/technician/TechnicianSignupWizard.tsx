@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import LocationDetector, { type LocationState } from "./LocationDetector";
 import DynamicPricingStep, { type PricingTemplate } from "./DynamicPricingStep";
-import { technicianAuthService, technicianSchema, technicianWithShopPinSchema, type TechnicianFormValues, type TechnicianFormInput } from "@/services/technicianAuthService";
+import { technicianAuthService, technicianSignupSchema, technicianWithShopPinSchema, type TechnicianFormValues, type TechnicianFormInput } from "@/services/technicianAuthService";
 import { technicianAdminService } from "@/services/technicianAdminService";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -237,7 +237,7 @@ const TechnicianSignupWizard = ({ variant = "public" }: { variant?: "public" | "
     const navigate = useNavigate();
 
     const form = useForm<TechnicianFormInput, unknown, TechnicianFormValues>({
-        resolver: zodResolver(isAdmin ? technicianWithShopPinSchema : technicianSchema),
+        resolver: zodResolver(isAdmin ? technicianWithShopPinSchema : technicianSignupSchema),
         mode: "onChange",
         defaultValues: {
             name: "", proprietor_name: "", phone: "", alternate_phone: "", email: "", password: "", confirmPassword: "",
@@ -379,7 +379,7 @@ const TechnicianSignupWizard = ({ variant = "public" }: { variant?: "public" | "
                                 <div className="bg-card dark:bg-slate-900 rounded-[1.5rem] shadow-sm border border-border/60 p-5 space-y-4">
                                     <div className="pb-2 border-b border-border/50">
                                         <h3 className="font-bold text-lg">Personal & contact details</h3>
-                                        <p className="text-xs text-muted-foreground">Email and password are optional. If you add an email, a password is required.</p>
+                                        <p className="text-xs text-muted-foreground">{isAdmin ? "Email and password are optional. If you add an email, a password is required." : "Email is optional. You need a password to log in."}</p>
                                     </div>
                                     <div className="space-y-4">
                                         <FormField control={control} name="proprietor_name" render={({ field }) => (
@@ -390,7 +390,7 @@ const TechnicianSignupWizard = ({ variant = "public" }: { variant?: "public" | "
                                         )} />
                                         <div className="grid grid-cols-2 gap-3">
                                             <FormField control={control} name="phone" render={({ field }) => (
-                                                <FormItem><FormLabel className="text-[11px] uppercase text-muted-foreground/80 font-bold tracking-wider">Mobile Number *</FormLabel><FormControl><Input {...field} type="tel" className="h-12 rounded-xl bg-muted/50 border-transparent focus:border-primary focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all" /></FormControl><FormMessage /></FormItem>
+                                                <FormItem><FormLabel className="text-[11px] uppercase text-muted-foreground/80 font-bold tracking-wider">Mobile Number *</FormLabel><FormControl><Input {...field} type="tel" className="h-12 rounded-xl bg-muted/50 border-transparent focus:border-primary focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all" /></FormControl><FormMessage /><p className="text-xs text-muted-foreground">{isAdmin ? "The technician logs in with this number and a password." : "You log in with this number and your password."}</p></FormItem>
                                             )} />
                                             <FormField control={control} name="alternate_phone" render={({ field }) => (
                                                 <FormItem><FormLabel className="text-[11px] uppercase text-muted-foreground/80 font-bold tracking-wider">Alt Mobile (Opt)</FormLabel><FormControl><Input {...field} type="tel" className="h-12 rounded-xl bg-muted/50 border-transparent focus:border-primary focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all" /></FormControl><FormMessage /></FormItem>
@@ -401,10 +401,10 @@ const TechnicianSignupWizard = ({ variant = "public" }: { variant?: "public" | "
                                         )} />
                                         <div className="grid grid-cols-2 gap-3">
                                             <FormField control={control} name="password" render={({ field }) => (
-                                                <FormItem><FormLabel className="text-[11px] uppercase text-muted-foreground/80 font-bold tracking-wider">Password {emailEntered ? "*" : <span className="rq-optional">Optional</span>}</FormLabel><FormControl><Input {...field} type="password" autoComplete="new-password" placeholder="At least 8 characters" className="h-12 rounded-xl bg-muted/50 border-transparent focus:border-primary focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all" /></FormControl><FormMessage /></FormItem>
+                                                <FormItem><FormLabel className="text-[11px] uppercase text-muted-foreground/80 font-bold tracking-wider">Password {!isAdmin || emailEntered ? "*" : <span className="rq-optional">Optional</span>}</FormLabel><FormControl><Input {...field} type="password" autoComplete="new-password" placeholder="At least 8 characters" className="h-12 rounded-xl bg-muted/50 border-transparent focus:border-primary focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all" /></FormControl><FormMessage /></FormItem>
                                             )} />
                                             <FormField control={control} name="confirmPassword" render={({ field }) => (
-                                                <FormItem><FormLabel className="text-[11px] uppercase text-muted-foreground/80 font-bold tracking-wider">Confirm Password {watch("password") ? "*" : <span className="rq-optional">Optional</span>}</FormLabel><FormControl><Input {...field} type="password" className="h-12 rounded-xl bg-muted/50 border-transparent focus:border-primary focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all" /></FormControl><FormMessage /></FormItem>
+                                                <FormItem><FormLabel className="text-[11px] uppercase text-muted-foreground/80 font-bold tracking-wider">Confirm Password {!isAdmin || watch("password") ? "*" : <span className="rq-optional">Optional</span>}</FormLabel><FormControl><Input {...field} type="password" className="h-12 rounded-xl bg-muted/50 border-transparent focus:border-primary focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all" /></FormControl><FormMessage /></FormItem>
                                             )} />
                                         </div>
                                     </div>

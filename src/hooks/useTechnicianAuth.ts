@@ -87,8 +87,8 @@ export const useTechnicianAuth = () => {
     };
   }, [technician?.id]);
 
-  const login = async (email: string, password: string, options?: { signal?: AbortSignal }) => {
-    const technicianData = await technicianAuthService.login(email, password, options);
+  const login = async (phone: string, password: string, options?: { signal?: AbortSignal }) => {
+    const technicianData = await technicianAuthService.login(phone, password, options);
     setTechnician(technicianData);
     localStorage.setItem("resqnow_technician", JSON.stringify(technicianData));
     return technicianData;

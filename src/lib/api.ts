@@ -1270,7 +1270,7 @@ const mockApi = (url: URL, method: string, body: AnyRecord, requestHeaders = new
   if (path === "/api/technicians/login" && method === "POST") {
     const technicians = getTechnicians();
     const found =
-      technicians.find((item) => String(item.email || "").toLowerCase() === String(body.email || "").toLowerCase()) ||
+      technicians.find((item) => String(item.phone || "").replace(/\D/g, "").slice(-10) === String(body.phone || "")) ||
       technicians[0];
     if (!found) return json({ error: "Not found" }, 404);
     const updated = technicians.map((item) =>

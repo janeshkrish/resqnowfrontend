@@ -177,7 +177,8 @@ const TechnicianProfile = () => {
                 }
                 toast.success("Profile updated");
             } else {
-                toast.error("Failed to update profile");
+                const { code } = await res.json().catch(() => ({ code: "" }));
+                toast.error(code === "phone_taken" ? t("details.phoneTaken") : code === "phone_invalid" ? t("details.phoneBad") : "Failed to update profile");
             }
         } catch (error) {
             toast.error("An error occurred");
@@ -365,6 +366,7 @@ const TechnicianProfile = () => {
                                 <input name="phone" type="tel" value={formData.phone} onChange={handleProfileChange} autoComplete="tel" />
                             </span>
                         </label>
+                        <p className="tp-hint">{t("details.phoneNote")}</p>
                         <label className="tp-field">
                             <small>{t("details.address")}</small>
                             <span className="tp-input">

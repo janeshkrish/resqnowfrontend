@@ -237,6 +237,10 @@ describe('technician application preview', () => {
     fireEvent.change(screen.getByLabelText(/Shop Name/), { target: { value: 'Arun Auto Care' } });
     fireEvent.change(screen.getByLabelText(/Mobile Number/), { target: { value: '9876543210' } });
     const next = () => fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    if (variant !== 'admin') {
+      fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'road-side-9' } });
+      fireEvent.change(screen.getByLabelText(/Confirm Password/), { target: { value: 'road-side-9' } });
+    }
     const address = screen.getByLabelText(/Full Address/);
     const city = screen.getByLabelText('City/Town');
     const state = screen.getByLabelText(/State/);

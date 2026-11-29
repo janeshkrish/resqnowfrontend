@@ -117,8 +117,9 @@ export const technicianAuthService = {
     return { verification_status: data.verification_status };
   },
 
+  /** `phone` is the primary mobile number from the sign-up form. */
   login: async (
-    email: string,
+    phone: string,
     password: string,
     options?: { signal?: AbortSignal }
   ): Promise<Technician> => {
@@ -126,7 +127,7 @@ export const technicianAuthService = {
       `${BASE}/login`,
       {
         method: "POST",
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        body: JSON.stringify({ phone: phone.trim(), password }),
         signal: options?.signal,
         technician: true,
       }
@@ -135,10 +136,10 @@ export const technicianAuthService = {
       const body = await res.json().catch(() => ({} as Record<string, unknown>));
       const responseStatus = String(body.status || "").trim().toLowerCase();
       let msg = String(body.error || "").trim();
-      // One message for unknown email and wrong password: the server no longer
-      // reveals which technician emails exist. 429 keeps the server's wait message.
+      // One message for unknown number and wrong password: the server does not
+      // reveal which technicians exist. 429 keeps the server's wait message.
       if (res.status === 401 || res.status === 404) {
-        msg = "Incorrect email or password. Please try again.";
+        msg = "Incorrect mobile number or password. Please try again.";
       } else if (res.status === 403 && responseStatus === "pending_approval") {
         msg = "Your account is pending admin approval.";
       }
@@ -230,7 +231,7 @@ export const technicianAuthService = {
 };
 
 
-export const technicianSchema = z.object({
+const technicianFields = z.object({
     // Step 0: Personal
     proprietor_name: z.string().min(2, "Name required"),
     name: z.string().min(2, "Shop Name required"),
@@ -298,7 +299,9 @@ export const technicianSchema = z.object({
     consent: z.object({
         agreed: z.boolean().refine(val => val === true, "Required"),
     }),
-}).superRefine((data, ctx) => {
+});
+
+const technicianRules = (data: z.infer<typeof technicianFields>, ctx: z.RefinementCtx) => {
     if (data.email && !data.password) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: "A password is required when you enter an email", path: ["password"] });
     }
@@ -310,7 +313,7 @@ export const technicianSchema = z.object({
     if (data.password !== data.confirmPassword) {
         ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: "Mismatch",
+            message: "The passwords do not match",
             path: ["confirmPassword"],
         });
     }
@@ -322,7 +325,15 @@ export const technicianSchema = z.object({
             path: ["towing_fleet_types"],
         });
     }
-});
+};
+
+/** The admin's form: a technician can be added without a password, which is set later. */
+export const technicianSchema = technicianFields.superRefine(technicianRules);
+
+/** Sign-up: technicians log in with their mobile number and password, so they must set one. */
+export const technicianSignupSchema = technicianFields.extend({
+    password: z.string().min(1, "Set a password. You need it to log in.").min(8, "Use at least 8 characters"),
+}).superRefine(technicianRules);
 
 export const technicianWithShopPinSchema = technicianSchema.refine(
     ({ location }) => location.latitude !== null && location.longitude !== null,

@@ -4,16 +4,18 @@ import { Link, useNavigate } from "react-router-dom";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { TechLanguageSheet } from "@/components/technician/app/TechUi";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
+import { formatIndianMobile, isIndianMobile, nextMobileDigits } from "@/lib/phoneLogin";
 import { TECH_SUPPORT_PHONE } from "@/lib/technicianApp";
 import { useTechText } from "@/lib/technicianLanguage";
 import { TECH_LANGUAGES, type TechTextKey } from "@/lib/technicianText";
 import { cn } from "@/lib/utils";
 import { technicianLoginProblem, type TechnicianLoginProblem } from "@/services/technicianAuthService";
 
-type Problem = TechnicianLoginProblem | "empty";
+type Problem = TechnicianLoginProblem | "empty" | "number";
 
 const PROBLEM_TEXT: Record<Problem, [TechTextKey, TechTextKey]> = {
   empty: ["login.empty", "login.emptySub"],
+  number: ["login.number", "login.numberSub"],
   wrong: ["login.wrong", "login.wrongSub"],
   pending: ["login.pending", "login.pendingSub"],
   rejected: ["login.rejected", "login.rejectedSub"],
@@ -51,7 +53,7 @@ const TechnicianLogin = () => {
   const { lang, t } = useTechText();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState("");
+  const [digits, setDigits] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,9 +61,9 @@ const TechnicianLogin = () => {
   const [typing, setTyping] = useState(false);
   const [choosingLanguage, setChoosingLanguage] = useState(false);
 
-  const emailId = useId();
+  const phoneId = useId();
   const passwordId = useId();
-  const emailInput = useRef<HTMLInputElement>(null);
+  const phoneInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const settle = useRef<number>();
@@ -91,9 +93,14 @@ const TechnicianLogin = () => {
   const submit = useCallback(async (event: FormEvent) => {
     event.preventDefault();
     if (request.current) return;
-    if (!email.trim() || !password) {
+    if (!digits || !password) {
       setProblem("empty");
-      (email.trim() ? passwordInput : emailInput).current?.focus();
+      (digits ? passwordInput : phoneInput).current?.focus();
+      return;
+    }
+    if (!isIndianMobile(digits)) {
+      setProblem("number");
+      phoneInput.current?.focus();
       return;
     }
     const controller = new AbortController();
@@ -101,16 +108,16 @@ const TechnicianLogin = () => {
     setProblem(null);
     setBusy(true);
     try {
-      await login(email, password, { signal: controller.signal });
+      await login(digits, password, { signal: controller.signal });
     } catch (error) {
       if (!controller.signal.aborted) setProblem(technicianLoginProblem(error));
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setBusy(false);
     }
-  }, [email, login, password]);
+  }, [digits, login, password]);
 
-  const missingEmail = problem === "empty" && !email.trim();
+  const badPhone = problem === "number" || (problem === "empty" && !digits);
   const badPassword = problem === "wrong" || (problem === "empty" && !password);
 
   return (
@@ -145,24 +152,23 @@ const TechnicianLogin = () => {
           ) : null}
 
           <form noValidate onSubmit={submit} onFocus={onFocus} onBlur={onBlur}>
-            <div className={cn("lg-field", email && "has-value", missingEmail && "is-bad")}>
+            <div className={cn("lg-field lg-phone", digits && "has-value", badPhone && "is-bad")}>
+              <span className="lg-cc">+91</span>
               <div className="lg-fill">
-                <label className="lg-label" htmlFor={emailId}>{t("login.email")}</label>
+                <label className="lg-label" htmlFor={phoneId}>{t("login.phone")}</label>
                 <input
-                  ref={emailInput}
-                  id={emailId}
-                  type="email"
-                  inputMode="email"
+                  ref={phoneInput}
+                  id={phoneId}
+                  type="tel"
+                  inputMode="numeric"
                   autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
                   enterKeyHint="next"
-                  value={email}
+                  value={formatIndianMobile(digits)}
                   onChange={(event) => {
-                    setEmail(event.target.value);
+                    setDigits((previous) => nextMobileDigits(previous, event.target.value));
                     setProblem(null);
                   }}
-                  aria-invalid={missingEmail || undefined}
+                  aria-invalid={badPhone || undefined}
                   disabled={busy}
                 />
               </div>

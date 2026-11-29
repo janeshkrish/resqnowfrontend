@@ -6,7 +6,7 @@ import { TECHNICIAN, fakeSocketServer } from "./fixtures/technicianPortal";
 // shaped as resqnowbackend/routes/technicians.js sends it.
 
 const SHOTS = process.env.LOGIN_SHOTS_DIR;
-const EMAIL = "arun@example.test";
+const PHONE = "9876500000";
 const PASSWORD = "e2e-right-password";
 
 type Answer = { status: number; body: Record<string, unknown> } | "unreachable" | "slow";
@@ -53,14 +53,14 @@ async function openLogin(page: Page, { answer, path = "/technician/login", sessi
   return { errors, logins, answerWith: (next?: Answer) => { state.answer = next; } };
 }
 
-const email = (page: Page) => page.locator('.lg input[autocomplete="username"]');
+const phone = (page: Page) => page.locator('.lg input[autocomplete="username"]');
 const password = (page: Page) => page.locator('.lg input[autocomplete="current-password"]');
 const go = (page: Page) => page.locator(".lg-go");
 const banner = (page: Page) => page.getByRole("alert").filter({ has: page.locator("b") });
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 960;
 
 async function fill(page: Page, secret = PASSWORD) {
-  await email(page).fill(EMAIL);
+  await phone(page).fill(PHONE);
   await password(page).fill(secret);
 }
 
@@ -75,7 +75,7 @@ const sidewaysScroll = (page: Page) => page.evaluate(() => document.documentElem
 test("shows the picture, two boxes and one button, without the site header or footer", async ({ page }) => {
   const { errors } = await openLogin(page);
   await expect(page.getByRole("heading", { level: 1, name: "Log in" })).toBeVisible();
-  await expect(page.getByLabel("Email address")).toBeVisible();
+  await expect(page.getByLabel("Mobile number")).toBeVisible();
   await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "password");
   await expect(page.locator(".lg input")).toHaveCount(2);
   await expect(go(page)).toHaveText("Log in");
@@ -103,11 +103,12 @@ test("call for help, join, forgot password and the logo go where they say", asyn
 
 test("logs in and opens the technician's Home", async ({ page }) => {
   const { errors, logins } = await openLogin(page);
-  await email(page).fill("  Arun@Example.TEST ");
+  await phone(page).fill(" +91 98765-00000 ");
+  await expect(phone(page)).toHaveValue("98765 00000");
   await password(page).fill(PASSWORD);
   await go(page).click();
   await expect(page).toHaveURL(/\/technician\/dashboard$/);
-  expect(logins).toEqual([{ email: EMAIL, password: PASSWORD }]);
+  expect(logins).toEqual([{ phone: PHONE, password: PASSWORD }]);
   expect(errors).toEqual([]);
 });
 
@@ -174,7 +175,7 @@ for (const [name, answer, kind, title] of PROBLEMS) {
     await expect(banner(page)).toContainText(title);
     await expect(page).toHaveURL(/\/technician\/login$/);
     // Nothing typed is lost, and only a wrong password blames the password box.
-    await expect(email(page)).toHaveValue(EMAIL);
+    await expect(phone(page)).toHaveValue("98765 00000");
     await expect(password(page)).toHaveValue("not-it");
     await expect(page.locator(".lg-field.is-bad")).toHaveCount(kind === "wrong" ? 1 : 0);
     expect(errors).toEqual([]);
@@ -198,14 +199,96 @@ test("after wrong details the right ones log in", async ({ page }) => {
 test("an empty box is pointed at, and nothing is sent", async ({ page }) => {
   const { logins } = await openLogin(page);
   await go(page).click();
-  await expect(banner(page)).toContainText("Enter your email and password.");
-  await expect(email(page)).toBeFocused();
-  await email(page).fill(EMAIL);
+  await expect(banner(page)).toContainText("Enter your mobile number and password.");
+  await expect(phone(page)).toBeFocused();
+  await phone(page).fill(PHONE);
   await go(page).click();
   await expect(banner(page)).toHaveAttribute("data-problem", "empty");
   await expect(password(page)).toBeFocused();
   expect(logins).toEqual([]);
 });
+
+for (const [name, typed] of [["too short", "98765"], ["not a mobile number", "1234567890"]]) {
+  test(`a number that is ${name} is pointed at, and nothing is sent`, async ({ page }) => {
+    const { logins } = await openLogin(page);
+    await phone(page).fill(typed);
+    await password(page).fill(PASSWORD);
+    await go(page).click();
+    await expect(banner(page)).toContainText("It must have 10 digits.");
+    await expect(phone(page)).toBeFocused();
+    await phone(page).fill(PHONE);
+    await go(page).click();
+    await expect(page).toHaveURL(/\/technician\/dashboard$/);
+    expect(logins).toHaveLength(1);
+  });
+}
+
+test("only digits stay in the number box, and an email is not accepted", async ({ page }) => {
+  const { logins } = await openLogin(page);
+  await phone(page).pressSequentially("arun@example.test");
+  await expect(phone(page)).toHaveValue("");
+  await phone(page).pressSequentially("98765000001234");
+  await expect(phone(page)).toHaveValue("98765 00000");
+  await phone(page).press("Backspace");
+  await expect(phone(page)).toHaveValue("98765 0000");
+  await password(page).fill(PASSWORD);
+  await go(page).click();
+  await expect(banner(page)).toHaveAttribute("data-problem", "number");
+  expect(logins).toEqual([]);
+});
+
+test("the sign-up form says which number is for logging in", async ({ page }) => {
+  await openLogin(page);
+  await page.getByRole("link", { name: "Join as a partner" }).click();
+  const note = page.getByText("You log in with this number and your password.");
+  await expect(note).toHaveCount(1);
+  await expect(note).toBeVisible();
+  await shot(page, "7-sign-up");
+});
+
+test("signing up asks for a password before anything else can be filled in", async ({ page }) => {
+  await openLogin(page, { path: "/technician/login" });
+  await page.getByRole("link", { name: "Join as a partner" }).click();
+  await page.getByLabel(/Your Name/).fill("Arun Kumar");
+  await page.getByLabel(/Shop Name/).fill("Arun Auto Care");
+  await page.getByLabel(/Mobile Number/).fill("9876500000");
+  await page.getByLabel(/Full Address/).fill("14 Avinashi Road");
+  await page.getByLabel(/^State/).fill("Tamil Nadu");
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  const services = page.getByRole("heading", { name: "What do you work on?" });
+  await next.click();
+  await expect(page.getByText("Set a password. You need it to log in.")).toBeVisible();
+  await page.getByLabel(/^Password/).fill("short");
+  await next.click();
+  await expect(page.getByText("Use at least 8 characters")).toBeVisible();
+  await page.getByLabel(/^Password/).fill("road-side-9");
+  await page.getByLabel(/Confirm Password/).fill("road-side-8");
+  await next.click();
+  await expect(page.getByText("The passwords do not match", { exact: true })).toBeVisible();
+  await expect(services).toHaveCount(0);
+  await page.getByLabel(/Confirm Password/).fill("road-side-9");
+  await next.click();
+  await expect(services).toBeVisible();
+});
+
+for (const [status, code, message] of [
+  [409, "phone_taken", "Another technician already uses this number."],
+  [400, "phone_invalid", "Check your phone number. It must have 10 digits."],
+] as const) {
+  test(`changing the number in My details says when it can not be used: ${code}`, async ({ page }) => {
+    await openLogin(page);
+    await page.route(/\/api\/technicians\/me\/profile/, (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ code, error: "x" }) }));
+    await fill(page);
+    await go(page).click();
+    await expect(page).toHaveURL(/\/technician\/dashboard$/);
+    await page.goto("/technician/profile");
+    await page.getByText("My details").first().click();
+    await expect(page.getByText("You log in with this number.")).toBeVisible();
+    await page.locator("input[name=phone]").fill("9777777777");
+    await page.locator("form").filter({ has: page.locator("input[name=phone]") }).locator("button[type=submit]").click();
+    await expect(page.getByText(message)).toBeVisible();
+  });
+}
 
 test("the password can be shown and hidden, keeping what was typed", async ({ page }) => {
   await openLogin(page);
@@ -220,7 +303,7 @@ test("the password can be shown and hidden, keeping what was typed", async ({ pa
 test("while typing on a phone the button stays above the keyboard", async ({ page }) => {
   await openLogin(page);
   const picture = page.locator(".lg-pic");
-  await email(page).click();
+  await phone(page).click();
   if (!isPhone(page)) {
     await expect(picture).toBeVisible();
     return;

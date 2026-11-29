@@ -69,7 +69,7 @@ export interface TechnicianAuthContextType {
   isAuthenticated: boolean;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, password: string, options?: { signal?: AbortSignal }) => Promise<any>;
+  login: (phone: string, password: string, options?: { signal?: AbortSignal }) => Promise<any>;
   register: (data: any) => Promise<any>;
   approveTechnician: (technicianId: string) => Promise<boolean>;
   rejectTechnician: (technicianId: string) => Promise<boolean>;

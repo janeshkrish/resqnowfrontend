@@ -1,5 +1,5 @@
 import { buildLegacySignupPricingConfig, filterSignupPricing, getSignupPricingError } from "./technicianSignupPricing";
-import { technicianSchema } from "@/services/technicianAuthService";
+import { technicianSchema, technicianSignupSchema } from "@/services/technicianAuthService";
 import type { PricingTemplate, PricingRow } from "@/components/technician/DynamicPricingStep";
 import { describe, expect, it } from "vitest";
 
@@ -154,7 +154,16 @@ const valid = {
   app_readiness: { has_smartphone: false, preferred_language: 'English' }, pricing_config: [], payment_details: { modes: { cash: true } }, consent: { agreed: true },
 };
 describe('technician registration validation', () => {
-  it('accepts an application with no email or password', () => expect(technicianSchema.safeParse(valid).success).toBe(true));
+  it('lets an admin add a technician with no email or password', () => expect(technicianSchema.safeParse(valid).success).toBe(true));
+  it('requires a password to sign up, and no email', () => {
+    for (const password of ['', 'short']) {
+      const result = technicianSignupSchema.safeParse({ ...valid, password, confirmPassword: password });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues.some(issue => issue.path[0] === 'password')).toBe(true);
+    }
+    expect(technicianSignupSchema.safeParse({ ...valid, password: '12345678', confirmPassword: '12345678' }).success).toBe(true);
+    expect(technicianSignupSchema.safeParse({ ...valid, password: '12345678', confirmPassword: 'different' }).success).toBe(false);
+  });
   it('requires a password when an email is entered', () => {
     const result = technicianSchema.safeParse({ ...valid, email: 'arun@example.com' });
     expect(result.success).toBe(false);

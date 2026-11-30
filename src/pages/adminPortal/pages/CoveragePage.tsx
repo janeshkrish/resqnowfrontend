@@ -59,7 +59,7 @@ export default function CoveragePage() {
   const client = useQueryClient();
   const navigate = useNavigate();
   const { filters, change } = useFilters();
-  const query = useQuery({ queryKey: ["portal", "coverage"], queryFn: getCoverage, placeholderData: keepPreviousData, refetchInterval: (q) => (q.state.data && !q.state.data.places.length ? 8_000 : 45_000) });
+  const query = useQuery({ queryKey: ["portal", "coverage"], queryFn: getCoverage, placeholderData: keepPreviousData, refetchInterval: (q) => (q.state.data && (!q.state.data.places.length || q.state.data.work.importing) ? 5_000 : 45_000) });
   // Someone came on duty, moved, joined or finished: the map follows.
   useAdminEvents(() => void client.invalidateQueries({ queryKey: ["portal", "coverage"] }), 10_000);
   const data = query.data;
@@ -130,9 +130,12 @@ export default function CoveragePage() {
   ));
   const pick = (key: CoverageStatus) => { setPanel({ kind: "list" }); setTab(key); };
   const kpi = (key: CoverageStatus, label: string, sub: string) => (
-    <button key={key} type="button" aria-pressed={tab === key && panel.kind === "list"} className={cn("ap-kpi cv-k", `is-${key}`, tab === key && panel.kind === "list" && "is-on")} onClick={() => pick(key)}><span>{label}</span><b>{view.totals[key].toLocaleString("en-IN")}</b><small>{sub}</small></button>
+    <button key={key} type="button" aria-pressed={tab === key && panel.kind === "list"} className={cn("ap-kpi cv-k", `is-${key}`, tab === key && panel.kind === "list" && "is-on")} onClick={() => pick(key)}><span>{label}</span><b>{loaded ? view.totals[key].toLocaleString("en-IN") : "—"}</b><small>{sub}</small></button>
   );
   const ready = set.readyMinutes;
+  // Until place names have arrived nothing is known about the land: no number is shown, and never that all is well.
+  const loaded = data.places.length > 0;
+  const problem = data.work.districts.find((item) => item.error)?.error;
   const traffic = data.traffic;
 
   const exportCsv = () => {
@@ -161,21 +164,16 @@ export default function CoveragePage() {
       {filtersOpen ? <div className="cv-sheet">{who}{selects}<div className="cv-toggles">{toggles}</div><Btn variant="dark" onClick={() => setFiltersOpen(false)}>Show {plural(view.scope.length, "area")}</Btn></div> : null}
 
       <div className={cn("cv-kpis", timed && "is-time")}>
-        <div className="ap-kpi"><span>{timed ? `In ${set.targetMinutes} min` : "Reachable"}</span><b>{view.timeKnown ? pct(view.percent) : "—"}</b><small>of {where || "the map"}{timed ? " in time" : ""}</small></div>
+        <div className="ap-kpi"><span>{timed ? `In ${set.targetMinutes} min` : "Reachable"}</span><b>{loaded && view.timeKnown ? pct(view.percent) : "—"}</b><small>of {where || "the map"}{timed ? " in time" : ""}</small></div>
         {kpi("none", "No technician", "areas no one can reach")}
         {timed ? kpi("slow", "Too slow", `after ${set.targetMinutes} min`) : null}
         {kpi("few", timed ? "Too few in time" : "Too few", timed ? "some, but not enough" : `fewer than ${set.enough} can reach it`)}
         {kpi("ok", timed ? "Enough in time" : "Enough", timed ? `kept ${set.goalPercent}% of the time` : `${set.enough} or more can reach it`)}
         {timed
           ? <div className={cn("ap-kpi", view.arrivals > 0 && view.arrivedInTime / view.arrivals < set.goalPercent / 100 && "is-warn")}><span>Really arrived in {set.targetMinutes} min</span><b>{view.arrivals ? pct(view.arrivedInTime / view.arrivals) : "—"}</b><small>{view.arrivals ? `${view.arrivedInTime.toLocaleString("en-IN")} of ${plural(view.arrivals, "job")}, ${data.demand.days} days` : `no arrivals in ${data.demand.days} days`}</small></div>
-          : <><div className="ap-kpi"><span>Technicians based here</span><b>{view.based.toLocaleString("en-IN")}</b><small>{what ? `doing ${what}` : "all services"}</small></div>
-            <div className={cn("ap-kpi", view.none > 0 && "is-warn")}><span>No technician found</span><b>{view.none.toLocaleString("en-IN")}</b><small>requests, last {data.demand.days} days</small></div></>}
+          : <><div className="ap-kpi"><span>Technicians based here</span><b>{loaded ? view.based.toLocaleString("en-IN") : "—"}</b><small>{what ? `doing ${what}` : "all services"}</small></div>
+            <div className={cn("ap-kpi", view.none > 0 && "is-warn")}><span>No technician found</span><b>{loaded ? view.none.toLocaleString("en-IN") : "—"}</b><small>requests, last {data.demand.days} days</small></div></>}
       </div>
-
-      {!data.places.length ? (
-        <Empty icon="map" title={data.work.running || data.work.importing ? "Preparing the map" : "The map has not been prepared yet"}
-          sub={data.work.districts.some((item) => item.error) ? `Place names could not be loaded: ${data.work.districts.find((item) => item.error)?.error}. It is tried again by itself.` : "Place names and borders are being loaded for the districts your technicians and requests are in. This takes a few minutes the first time, and the page shows them as they arrive."} />
-      ) : null}
 
       <div className="cv-body">
         <section className="cv-map" aria-label="Coverage map">
@@ -191,8 +189,9 @@ export default function CoveragePage() {
               <Stepper label="To accept and set off" value={ready == null ? "not known" : `${round(ready)} min`} less="Less time to set off" more="More time to set off" disabled={settings.isPending} onLess={() => settings.mutate({ readyMinutes: whole(round(ready ?? 0) - 1, 0, 30) })} onMore={() => settings.mutate({ readyMinutes: whole(round(ready ?? 0) + 1, 0, 30) })} />
             </div>
           ) : null}
+          {!loaded ? <div className="cv-wait" role="status"><Icon name={problem ? "warning" : "map"} /><div><b>{data.work.running || data.work.importing || !problem ? "Loading place names and borders" : "Place names could not be loaded"}</b><span>{problem ? `${problem}. It is tried again by itself.` : "About ten seconds for each district. The map fills in as they arrive."}</span></div></div> : null}
           <div className="cv-leg">
-            {filters.mode === "density" ? <><span>Technicians within 6 km</span><span><i className="cv-sw" style={{ background: "#FFFFFF", border: "1px solid #D0D5DD" }} />0</span>{DENSITY_STEPS.map((step) => <span key={step.label}><i className="cv-sw" style={{ background: step.color }} />{step.label}</span>)}</> : <>
+            {filters.mode === "density" ? <><span>Technicians within 6 km</span><span><i className="cv-sw" style={{ background: "#DCE1EA" }} />0</span>{DENSITY_STEPS.map((step) => <span key={step.label}><i className="cv-sw" style={{ background: step.color }} />{step.label}</span>)}</> : <>
               <span><i className="cv-sw is-none" />No technician</span>{timed ? <span><i className="cv-sw is-slow" />Too slow</span> : null}<span><i className="cv-sw is-few" />Too few</span><span><i className="cv-sw is-ok" />{timed ? "Promise kept" : "Enough from"}</span>
               {timed
                 ? <span className="cv-step"><button type="button" aria-label="Lower goal" disabled={settings.isPending} onClick={() => settings.mutate({ goalPercent: whole(set.goalPercent - 5, 50, 95) })}>−</button><b>{set.goalPercent}%</b><button type="button" aria-label="Higher goal" disabled={settings.isPending} onClick={() => settings.mutate({ goalPercent: whole(set.goalPercent + 5, 50, 95) })}>+</button></span>
@@ -206,7 +205,7 @@ export default function CoveragePage() {
             <>
               <nav className="ap-utabs" aria-label="Areas">
                 {(["add", "none", ...(timed ? ["slow"] : []), "few", "ok"] as Tab[]).map((key) => (
-                  <button key={key} type="button" aria-pressed={tab === key} className={cn("ap-utab", tab === key && "is-on")} onClick={() => setTab(key)}>{key === "add" ? "Add" : timed ? STATUS[key].tab : key === "few" ? "Too few" : STATUS[key].tab}{key === "add" ? null : <i>{view.totals[key]}</i>}</button>
+                  <button key={key} type="button" aria-pressed={tab === key} className={cn("ap-utab", tab === key && "is-on")} onClick={() => setTab(key)}>{key === "add" ? "Add" : timed ? STATUS[key].tab : key === "few" ? "Too few" : STATUS[key].tab}{key === "add" ? null : <i>{loaded ? view.totals[key] : "—"}</i>}</button>
                 ))}
               </nav>
               <div className="cv-scroll">
@@ -219,7 +218,7 @@ export default function CoveragePage() {
                         <i>{i + 1}</i><div><b>{spot.area.place.name}<small>{spot.area.district.name}</small></b><span>Reaches {spot.places.slice(0, 3).join(", ")}{spot.places.length > 3 ? ` and ${spot.places.length - 3} more` : ""}</span>{spot.none ? <span className="is-hot">{plural(spot.none, "missed request")} in reach</span> : null}</div><Icon name="chevron_right" />
                       </button>
                     ))}
-                    {!view.spots.length ? <Empty icon="check_circle" title="No gaps here" sub={timed ? "Every place in this view can be reached in time by someone." : "Every place in this view can be reached by a technician."} /> : null}
+                    {!loaded ? <Empty icon="map" title="Not known yet" sub="The best places are worked out once the place names have loaded." /> : !view.scope.length ? <Empty icon="info" title="No places in this view" sub="Change or clear the filters." /> : !view.spots.length ? <Empty icon="check_circle" title="No gaps here" sub={timed ? "Every place in this view can be reached in time by someone." : "Every place in this view can be reached by a technician."} /> : null}
                   </>
                 ) : <AreaRows view={view} status={tab} target={set.targetMinutes} days={data.demand.days} onOpen={onArea} />}
               </div>

@@ -21,7 +21,7 @@ export default defineConfig({
     // Keep application fonts unchanged; only this isolated Chrome run resolves
     // the external font hosts locally as unavailable.
     launchOptions: {
-      args: ["--host-resolver-rules=MAP fonts.googleapis.com ~NOTFOUND, MAP fonts.gstatic.com ~NOTFOUND"],
+      args: ["--host-resolver-rules=MAP fonts.googleapis.com ~NOTFOUND, MAP fonts.gstatic.com ~NOTFOUND", "--enable-unsafe-swiftshader"],
     },
     serviceWorkers: "block",
     trace: "retain-on-failure",

@@ -12,7 +12,6 @@ export const placeNamed = (name: string) => {
   if (!place) throw new Error(`No place called ${name} in coimbatore.json`);
   return place;
 };
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64");
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const techId = id;
 
@@ -72,8 +71,13 @@ export type CoverageWorld = ReturnType<typeof coverageWorld>;
 
 const STAGE_OF: Record<string, string> = { no_answer: "called", call_back: "called", interested: "interested", link_sent: "sent", not_interested: "no", do_not_call: "dnc" };
 
-export async function openCoverage(page: Page, path: string, { coverage = coverageWorld(), fail = () => false as boolean | number, also = () => null }: { coverage?: CoverageWorld; fail?: (path: string) => boolean | number; also?: (path: string, url: URL) => unknown } = {}) {
-  await page.route(/tile\.openstreetmap\.org/, (route) => route.fulfill({ contentType: "image/png", body: PNG }));
+export async function openCoverage(page: Page, path: string, { coverage = coverageWorld(), fail = () => false as boolean | number, also = () => null, streets = true }: { coverage?: CoverageWorld; fail?: (path: string) => boolean | number; also?: (path: string, url: URL) => unknown; streets?: boolean } = {}) {
+  // The streets are somebody else's server: a test gets empty ones, unless it is being looked at (COVERAGE_REAL_MAP=1).
+  if (streets && !process.env.COVERAGE_REAL_MAP) await page.route(/tiles\.openfreemap\.org/, (route) => {
+    const headers = { "access-control-allow-origin": "*" };
+    if (new URL(route.request().url()).pathname === "/planet") return route.fulfill({ headers, json: { tilejson: "3.0.0", tiles: ["https://tiles.openfreemap.org/planet/test/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14, attribution: "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" } });
+    return route.fulfill({ status: 200, headers, contentType: "application/x-protobuf", body: "" });
+  });
   const asked: URL[] = [];
   const world = portalWorld();
   const portal = await openPortal(page, path, {

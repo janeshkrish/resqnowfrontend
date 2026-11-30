@@ -31,17 +31,21 @@ async function openRow(page: Page, name: string) {
   }
   throw new Error(`${name} is in no list`);
 }
-/** The colour the map has painted at a place. */
-const painted = (page: Page, name: string) => page.evaluate(([lat, lng]) => {
-  const canvas = document.querySelector<HTMLCanvasElement>(".cv-canvas");
-  return { any: Boolean(canvas?.width && canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data.some((value) => value > 0)), lat, lng };
-}, [placeNamed(name)[3], placeNamed(name)[4]] as const);
+type View = { zoom: number; lng: number; lat: number; moving: boolean; cells: number };
+/** Where the map is looking and what it has drawn, asked of the map itself. */
+const look = (page: Page) => page.evaluate((): View | null => {
+  const map = (document.querySelector(".cv-canvas") as unknown as { coverageMap?: import("maplibre-gl").Map })?.coverageMap;
+  if (!map || !map.isStyleLoaded()) return null;
+  const { lng, lat } = map.getCenter();
+  return { zoom: map.getZoom(), lng, lat, moving: map.isMoving(), cells: map.queryRenderedFeatures({ layers: ["cells"], filter: ["==", ["get", "in"], 1] }).length };
+});
+const drawn = async (page: Page) => { await expect.poll(async () => { const view = await look(page); return Boolean(view && !view.moving && view.cells > 0); }).toBe(true); return (await look(page))!; };
 
 test("the map: land we cannot serve, too few and enough, with the numbers that go with it", async ({ page }, info) => {
   const { errors } = await openCoverage(page, COV);
   await expect(page.getByRole("heading", { name: "Coverage map", level: 1 })).toBeVisible();
   await expect(page.getByTestId("coverage-map")).toBeVisible();
-  await expect.poll(async () => (await painted(page, "Annur")).any).toBe(true);
+  await drawn(page);
   const none = await number(page, /^No technician$/), few = await number(page, /^Too few$/), enough = await number(page, /^Enough$/);
   expect(none).toBeGreaterThan(0);
   expect(few).toBeGreaterThan(0);
@@ -49,7 +53,7 @@ test("the map: land we cannot serve, too few and enough, with the numbers that g
   await expect(kpi(page, "No technician found")).toHaveText("4");
   await expect(kpi(page, "Technicians based here")).toHaveText("7");
   for (const [tab, n] of [["None", none], ["Too few", few], ["Enough", enough]] as const) await expect(side(page).locator(".ap-utab").filter({ hasText: new RegExp(`^${tab}`) }).locator("i")).toHaveText(String(n));
-  await expect(page.getByText("© OpenStreetMap contributors")).toBeVisible();
+  await expect(page.locator(".cv-canvas")).toContainText("OpenStreetMap");
   await shot(page, "coverage", info.project.name);
   expect(await noSideScroll(page)).toBe(true);
   expect(errors).toEqual([]);
@@ -67,7 +71,7 @@ test("every filter choice carries its count, and choosing one changes the whole 
   await expect(list.getByRole("option", { name: /^Lockout/ }).locator("span")).toHaveText("0");
   await list.getByRole("option", { name: /^Towing/ }).click();
   await expect(page).toHaveURL(/service=towing/);
-  expect(await number(page, /^No technician$/)).toBeGreaterThan(before);
+  await expect.poll(() => number(page, /^No technician$/)).toBeGreaterThan(before);
   await expect((await filters(page)).getByRole("button", { name: "Tow truck: Any tow truck" })).toBeVisible();
   await choose(page, "Tow truck", "Flatbed");
   await expect(page).toHaveURL(/truck=flatbed/);
@@ -142,6 +146,7 @@ test("where to add: the best place first, and trying someone there shows what it
   await expect(spots.filter({ hasText: "missed request" }).first()).toBeVisible();
   await spots.first().click();
   const numbers = async () => (await side(page).locator(".cv-from b").allInnerTexts()).map((text) => parseInt(text, 10));
+  await expect.poll(async () => (await numbers()).length).toBe(2);
   const [now, after] = await numbers();
   expect(after).toBeGreaterThan(now);
   await side(page).getByLabel("Service radius in kilometres").fill("30");
@@ -149,8 +154,9 @@ test("where to add: the best place first, and trying someone there shows what it
   await shot(page, "coverage-plan", info.project.name);
   const heading = await side(page).getByRole("heading").innerText();
   await ready(page);
+  await drawn(page);
   const box = (await page.getByTestId("coverage-map").boundingBox())!;
-  await page.getByTestId("coverage-map").click({ position: { x: box.width * 0.5, y: box.height * 0.75 } });
+  await page.getByTestId("coverage-map").click({ position: { x: box.width * 0.5, y: box.height * 0.6 } });
   await expect(side(page).getByRole("heading")).not.toHaveText(heading);
   await side(page).getByRole("button", { name: "Done" }).click();
   await expect(spots.first()).toBeVisible();
@@ -159,12 +165,82 @@ test("where to add: the best place first, and trying someone there shows what it
 test("tapping the map opens the place under the finger", async ({ page }) => {
   await openCoverage(page, `${COV}?state=Tamil+Nadu&district=Coimbatore&area=Annur`);
   await ready(page);
-  await expect.poll(async () => (await painted(page, "Annur")).any).toBe(true);
+  await drawn(page);
   const box = (await page.getByTestId("coverage-map").boundingBox())!;
   await page.getByTestId("coverage-map").click({ position: { x: box.width / 2, y: box.height / 2 } });
   await expect(side(page).locator(".cv-head h2")).toBeVisible();
+});
+
+test("the map glides: to each place chosen, in and out, and back again", async ({ page }) => {
+  await openCoverage(page, COV);
+  const all = await drawn(page);
+  // Record the zoom on every frame: a jump has no steps in between, a glide has many.
+  await page.evaluate(() => {
+    const own = document.querySelector(".cv-canvas") as unknown as { coverageMap: import("maplibre-gl").Map; steps: number[] };
+    own.steps = [];
+    own.coverageMap.on("move", () => own.steps.push(own.coverageMap.getZoom()));
+  });
+  const steps = () => page.evaluate(() => { const own = document.querySelector(".cv-canvas") as unknown as { steps: number[] }, list = own.steps; own.steps = []; return new Set(list.map((zoom) => zoom.toFixed(3))).size; });
+  await choose(page, "Area", "Annur");
+  if (phone(page)) await page.getByRole("button", { name: /^Show \d/ }).click();
+  await expect.poll(async () => (await look(page))?.zoom ?? 0).toBeGreaterThan(all.zoom + 1);
+  const near = await drawn(page);
+  const [, , , lat, lng] = placeNamed("Annur");
+  expect(Math.abs(near.lat - Number(lat))).toBeLessThan(0.15);
+  expect(Math.abs(near.lng - Number(lng))).toBeLessThan(0.15);
+  expect(await steps()).toBeGreaterThan(5);
+
   await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(async () => (await look(page))?.zoom ?? 0).toBeGreaterThan(near.zoom + 0.9);
+  expect(await steps()).toBeGreaterThan(3);
   await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect.poll(async () => Math.abs(((await look(page))?.zoom ?? 0) - near.zoom)).toBeLessThan(0.05);
+  if (!phone(page)) {
+    const box = (await page.getByTestId("coverage-map").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -240);
+    await expect.poll(async () => (await look(page))?.zoom ?? 0).toBeGreaterThan(near.zoom + 0.2);
+  }
+
+  if (phone(page)) await page.locator(".cv-mobile").click();
+  await (await filters(page)).getByRole("button", { name: /^Area: / }).click();
+  await page.getByRole("listbox", { name: "Area" }).getByRole("option", { name: /^All areas/ }).click();
+  await expect.poll(async () => Math.abs(((await look(page))?.zoom ?? 0) - all.zoom)).toBeLessThan(0.3);
+});
+
+test("a technician picked from a list brings the map to their circle, and a refresh of the numbers does not move it", async ({ page }) => {
+  const { asked } = await openCoverage(page, COV);
+  const all = await drawn(page);
+  await openRow(page, "Pollachi");
+  await side(page).locator(".cv-person").first().click();
+  await expect.poll(async () => { const view = await look(page); return Boolean(view && !view.moving && Math.abs(view.zoom - all.zoom) > 0.5); }).toBe(true);
+  const here = (await look(page))!;
+  // Changing what counts as enough loads every number again.
+  const loads = () => asked.filter((url) => url.pathname.endsWith("/map")).length, before = loads();
+  await page.locator(".cv-leg").getByRole("button", { name: "More" }).click();
+  await expect(page.locator(".cv-leg b")).toHaveText("3");
+  expect(loads()).toBeGreaterThan(before);
+  await page.waitForTimeout(1_200);
+  expect((await look(page))!.zoom).toBeCloseTo(here.zoom, 2);
+});
+
+test("without the streets the coverage is still drawn", async ({ page }) => {
+  await page.route(/tiles\.openfreemap\.org/, (route) => route.abort());
+  await openCoverage(page, COV, { streets: false });
+  await drawn(page);
+  await expect(page.getByText("Streets could not be loaded. Coverage is still shown.")).toBeVisible();
+});
+
+test("a browser that cannot draw the map still gives every number and list", async ({ page }) => {
+  await page.addInitScript(() => {
+    const own = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) { return /webgl/.test(kind) ? null : own.call(this, kind as "2d", ...(rest as [])); } as typeof own;
+  });
+  await openCoverage(page, COV);
+  await expect(page.getByText("This browser could not draw the map. The list has the same information.")).toBeVisible();
+  await expect(kpi(page, "Reachable")).toHaveText(/^\d+%$/);
+  await openRow(page, "Annur");
+  await expect(side(page).locator(".cv-head h2")).toHaveText("Annur");
 });
 
 test("right now: only technicians on duty or free, from where they are", async ({ page }) => {
@@ -183,21 +259,20 @@ test("in 25 minutes: reached is not the same as reached in time", async ({ page 
   const reachable = parseInt(await kpi(page, "Reachable").innerText(), 10);
   await page.getByRole("button", { name: "In 25 min" }).click();
   await expect(page).toHaveURL(/view=time/);
-  expect(parseInt(await kpi(page, /^In 25 min$/).innerText(), 10)).toBeLessThan(reachable);
-  expect(await number(page, /^Too slow$/)).toBeGreaterThan(0);
+  await expect.poll(async () => parseInt(await kpi(page, /^In 25 min$/).innerText(), 10)).toBeLessThan(reachable);
+  await expect.poll(() => number(page, /^Too slow$/)).toBeGreaterThan(0);
   await expect(kpi(page, "Really arrived in 25 min")).toHaveText("67%");
   await expect(side(page)).toContainText("Time to accept and set off is measured: 4 min, the middle of 38 jobs.");
   await expect(side(page)).not.toContainText("No live traffic");
   await expect(page.getByText(/Traffic measured .* by TomTom/)).toBeVisible();
   await shot(page, "coverage-time", info.project.name);
   // Nothing painted lies under the controls above the map or the legend below it.
+  await drawn(page);
   const rows = await page.evaluate(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>(".cv-canvas")!, frame = canvas.getBoundingClientRect(), scale = canvas.height / frame.height;
-    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
-    let first = -1, last = -1;
-    for (let i = 3; i < data.length; i += 4) if (data[i] > 60) { const y = Math.floor(i / 4 / canvas.width); if (first < 0) first = y; last = y; }
+    const own = document.querySelector(".cv-canvas")!, map = (own as unknown as { coverageMap: import("maplibre-gl").Map }).coverageMap, top = own.getBoundingClientRect().top;
+    const ys = map.queryRenderedFeatures({ layers: ["cells"], filter: ["==", ["get", "in"], 1] }).flatMap(({ geometry }) => (geometry.type === "Polygon" ? geometry.coordinates[0].map((at) => map.project(at as [number, number]).y) : []));
     const box = (name: string) => document.querySelector(name)!.getBoundingClientRect();
-    return { first: frame.top + first / scale, last: frame.top + last / scale, controls: box(".cv-t2").bottom, legend: box(".cv-leg").top };
+    return { first: top + ys.reduce((min, y) => Math.min(min, y), Infinity), last: top + ys.reduce((max, y) => Math.max(max, y), -Infinity), controls: box(".cv-t2").bottom, legend: box(".cv-leg").top };
   });
   expect(rows.first).toBeGreaterThan(rows.controls - 1);
   expect(rows.last).toBeLessThan(rows.legend + 1);
@@ -254,7 +329,7 @@ test("density: how many technicians are near each place", async ({ page }, info)
   await openCoverage(page, COV);
   await page.getByRole("button", { name: "Density" }).click();
   await expect(page.getByText("Technicians within 6 km")).toBeVisible();
-  await expect.poll(async () => (await painted(page, "Gandhipuram")).any).toBe(true);
+  await drawn(page);
   await shot(page, "coverage-density", info.project.name);
 });
 
@@ -266,7 +341,7 @@ test("a technician without a shop is named, and the shop can be set on the map",
   await side(page).locator(".cv-person", { hasText: "Muthu L" }).getByRole("button", { name: "Set shop" }).click();
   const save = side(page).getByRole("button", { name: "Save this place" });
   await expect(save).toBeDisabled();
-  await ready(page);
+  await drawn(page);
   const box = (await page.getByTestId("coverage-map").boundingBox())!;
   await page.getByTestId("coverage-map").click({ position: { x: box.width / 2, y: box.height / 2 } });
   await save.click();
@@ -282,15 +357,34 @@ test("a technician without a shop is named, and the shop can be set on the map",
   await expect(side(page)).not.toContainText("Muthu L");
 });
 
-test("the first visit says the map is being prepared, and a failed import says why", async ({ page }) => {
-  const coverage = coverageWorld();
-  Object.assign(coverage.map, { places: [], districts: [] });
+test("until place names arrive nothing is claimed: no numbers, no “no gaps”, and the map shows the district and its technicians", async ({ page }) => {
+  const coverage = coverageWorld(), places = coverage.map.places;
+  coverage.map.places = [];
   coverage.map.work = { running: true, importing: true, measuringRoads: false, districts: [] };
-  await openCoverage(page, COV, { coverage });
-  await expect(page.getByText("Preparing the map")).toBeVisible();
-  coverage.map.work = { running: false, importing: false, measuringRoads: false, districts: [{ ref: "1", name: "Coimbatore", state: "Tamil Nadu", status: "failed", error: "OpenStreetMap did not answer (504)", importedAt: null as unknown as string }] };
-  await page.reload();
-  await expect(page.getByText(/Place names could not be loaded: OpenStreetMap did not answer \(504\)/)).toBeVisible();
+  await openCoverage(page, `${COV}?state=Tamil+Nadu&district=Coimbatore`, { coverage });
+  await expect(page.getByText("Loading place names and borders")).toBeVisible();
+  for (const label of ["Reachable", /^No technician$/, /^Too few$/, /^Enough$/, "Technicians based here", "No technician found"]) await expect(kpi(page, label)).toHaveText("—");
+  await expect(side(page)).toContainText("Not known yet");
+  await expect(page.getByText("No gaps here")).toHaveCount(0);
+  await expect.poll(async () => { const view = await look(page); return Boolean(view && !view.moving && view.zoom > 6 && Math.abs(view.lat - 10.8) < 0.7 && Math.abs(view.lng - 77) < 0.5); }).toBe(true);
+  coverage.map.work = { running: false, importing: false, measuringRoads: false, districts: [{ ref: "1", name: "Coimbatore", state: "Tamil Nadu", status: "failed", error: "Nominatim did not answer (503)", importedAt: null as unknown as string }] };
+  await expect(page.getByText("Nominatim did not answer (503). It is tried again by itself.")).toBeVisible({ timeout: 20_000 });
+  // They arrive by themselves: nobody has to reload the page.
+  coverage.map.places = places;
+  await expect(page.locator(".cv-wait")).toHaveCount(0, { timeout: 20_000 });
+  await drawn(page);
+  await expect.poll(() => number(page, /^Enough$/)).toBeGreaterThan(0);
+});
+
+test("the map's library is fetched only by someone who opens the map", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (request) => { if (/maplibre|mapEngine/i.test(request.url())) asked.push(request.url()); });
+  await openCoverage(page, "/admin/technicians");
+  await ready(page);
+  expect(asked).toEqual([]);
+  await page.goto(COV);
+  await drawn(page);
+  expect(asked.length).toBeGreaterThan(0);
 });
 
 test("a server problem shows an error with a way to try again", async ({ page }) => {
@@ -365,7 +459,7 @@ test("one prospect: call, note how it went, and the link is sent from the admin'
   await panel.getByLabel("Note").fill("Wants to know about payment");
   await panel.getByRole("button", { name: "Call back later" }).click();
   await expect.poll(() => coverage.prospects[0].stage).toBe("called");
-  expect(w.calls.at(-1)?.body).toEqual({ outcome: "call_back", note: "Wants to know about payment" });
+  expect(w.calls.filter((call) => call.path.endsWith("/calls")).at(-1)?.body).toEqual({ outcome: "call_back", note: "Wants to know about payment" });
   await expect(panel).toContainText("Asked to call back");
   const link = panel.getByRole("link", { name: "Send sign-up link" });
   const href = new URL((await link.getAttribute("href"))!);

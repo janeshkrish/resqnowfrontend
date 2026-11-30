@@ -101,7 +101,8 @@ export default defineConfig(({ mode, command }) => {
           clientsClaim: true,
           skipWaiting: true,
           // "Hey ResQNow" (about 15 MB) is fetched only by customers who turn it on, never precached for everyone.
-          globIgnores: ["**/firebase-messaging-sw.js", "**/hey-resqnow/**"],
+          // mapEngine is the admin coverage map's library: only an admin who opens that page fetches it.
+          globIgnores: ["**/firebase-messaging-sw.js", "**/hey-resqnow/**", "**/mapEngine-*", "**/maplibre-gl-worker-*"],
           navigateFallback: "/index.html",
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
@@ -212,9 +213,9 @@ export default defineConfig(({ mode, command }) => {
       },
     },
     // The log in page loads Firebase Auth on demand; bundling it up front stops the dev
-    // server reloading the page the first time someone opens it.
+    // server reloading the page the first time someone opens it. The coverage map's library likewise.
     optimizeDeps: {
-      include: ["firebase/auth"],
+      include: ["firebase/auth", "maplibre-gl"],
     },
   };
 });

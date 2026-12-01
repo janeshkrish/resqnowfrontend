@@ -1,5 +1,6 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
 import {
+  deleteToken,
   getMessaging,
   getToken,
   isSupported,
@@ -92,6 +93,20 @@ export async function requestForToken() {
   } catch (error) {
     console.error("[FCM] Failed to get token:", error);
     return null;
+  }
+}
+
+/**
+ * Deletes this browser's push token so it stops receiving the signed-out account's
+ * notifications (launch checklist #15). Never throws; false when there was nothing to delete.
+ */
+export async function deleteFcmToken(): Promise<boolean> {
+  try {
+    const messaging = await getMessagingInstance();
+    if (!messaging) return false;
+    return await deleteToken(messaging);
+  } catch {
+    return false;
   }
 }
 

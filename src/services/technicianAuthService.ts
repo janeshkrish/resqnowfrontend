@@ -2,6 +2,7 @@ import * as z from "zod";
 import { Technician } from "@/types/technician";
 import { apiFetch, setTechnicianToken } from "@/lib/api";
 import { getTechnicianOperationalRole } from "@/utils/technicianRole";
+import { forgetPushDevice } from "@/lib/pushDevice";
 
 const BASE = "/api/technicians";
 
@@ -204,6 +205,8 @@ export const technicianAuthService = {
   },
 
   logout: async () => {
+    // While still signed in: stop this phone ringing for this technician's jobs (checklist #15).
+    await forgetPushDevice("technician");
     try {
       await apiFetch(`${BASE}/logout`, {
         method: "POST",

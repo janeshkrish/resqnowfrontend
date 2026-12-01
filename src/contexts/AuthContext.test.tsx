@@ -50,6 +50,23 @@ describe('request drafts on a shared device', () => {
     expect(localStorage.getItem(draftOf('user-b'))).toBe(saved('Bala'));
   });
 
+  // Fix #15: the phone stops getting this customer's notifications, and the server is told
+  // while the customer is still signed in (afterwards the call would be refused).
+  it('signing out unregisters this device from the customer\'s notifications first', async () => {
+    api.token = 'token-a'; api.fetch.mockResolvedValue(json(profile('basic', 'user-a')));
+    localStorage.setItem('resqnow_push_device', JSON.stringify({ token: 'phone-1', owner: 'user' }));
+    const { result } = renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(result.current.user?.id).toBe('user-a'));
+    const tokenAtUnregister: Array<string | null> = [];
+    api.fetch.mockImplementation(async (path: string) => {
+      if (path === '/api/notifications/unregister-token') tokenAtUnregister.push(api.token);
+      return json({});
+    });
+    await act(async () => { await result.current.logout(); });
+    expect(tokenAtUnregister).toEqual(['token-a']);
+    expect(localStorage.getItem('resqnow_push_device')).toBeNull();
+  });
+
   it('reopening the app as the same customer keeps their draft', async () => {
     api.token = 'token-a'; api.fetch.mockResolvedValue(json(profile('basic', 'user-a')));
     localStorage.setItem(draftOf('user-a'), saved('Asha'));

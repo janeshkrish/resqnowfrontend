@@ -12,6 +12,7 @@ import { PushNotifications, Token, PushNotificationSchema, ActionPerformed } fro
 import { Capacitor } from "@capacitor/core";
 import type { PluginListenerHandle } from "@capacitor/core";
 import { navigateWithinApp } from "@/lib/appNavigation";
+import { rememberPushToken } from "@/lib/pushDevice";
 
 type UseFcmOptions = {
   isUserAuthenticated: boolean;
@@ -155,6 +156,8 @@ export const useFCM = ({ isUserAuthenticated, isTechnicianAuthenticated }: UseFc
                 technician: isTechnicianAuthenticated,
                 body: JSON.stringify({ token: token.value }),
               });
+              // Remembered so signing out can unregister this phone (checklist #15).
+              rememberPushToken(token.value, isTechnicianAuthenticated ? "technician" : "user");
               console.log("[Native Push] token synced with backend");
             } catch (error) {
               console.error("[Native Push] failed to sync token", error);
@@ -230,6 +233,7 @@ export const useFCM = ({ isUserAuthenticated, isTechnicianAuthenticated }: UseFc
               technician: isTechnicianAuthenticated,
               body: JSON.stringify({ token }),
             });
+            rememberPushToken(token, isTechnicianAuthenticated ? "technician" : "user");
             console.log("[Web FCM] token synced with backend");
           } catch (error) {
             console.error("[Web FCM] failed to sync token", error);

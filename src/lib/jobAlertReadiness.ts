@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { apiFetch } from "@/lib/api";
 import { requestForToken } from "@/lib/firebase";
+import { rememberPushToken } from "@/lib/pushDevice";
 
 /** Something on this phone or browser that would keep a job alert from reaching the technician. */
 export type JobAlertIssue = "notifications_off" | "notifications_blocked" | "full_screen_off" | "battery_restricted";
@@ -47,6 +48,7 @@ async function registerPushToken(token: string) {
     technician: true,
     body: JSON.stringify({ token }),
   });
+  rememberPushToken(token, "technician");
 }
 
 /** Fixes the issue, or opens the settings screen where the technician can. */

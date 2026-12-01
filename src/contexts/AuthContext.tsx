@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useRef, useCallb
 import { toast } from "sonner";
 import { apiFetch, setUserToken, setUserProfile, getUserToken, setAdminToken } from "@/lib/api";
 import { clearRequestDrafts } from "@/lib/requestDrafts";
+import { forgetPushDevice } from "@/lib/pushDevice";
 
 interface UserProfile {
   id: string;
@@ -259,6 +260,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    // While still signed in: stop this device getting this customer's notifications (checklist #15).
+    await forgetPushDevice("user");
     clearCustomerSession();
     const version = sessionVersion.current;
     try {

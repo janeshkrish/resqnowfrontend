@@ -4,6 +4,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { apiUrl } from "@/lib/api";
+import { finishGoogleSignIn } from "@/lib/googleSignIn";
+
+// Google sends people here with a one-time code (checklist #11). A login token in the
+// address is never accepted: someone else's link must not sign you in to their account.
+let handledCode: string | null = null;
 
 const AuthSuccess = () => {
     const [searchParams] = useSearchParams();
@@ -11,25 +16,21 @@ const AuthSuccess = () => {
 
     useEffect(() => {
         const handleAuth = async () => {
-            const token = searchParams.get("token");
+            const code = searchParams.get("code");
             const error = searchParams.get("error");
 
-            if (error) {
-                toast.error("Authentication failed");
-                navigate("/login");
+            if (error || !code) {
+                toast.error("Google sign-in did not work. Please try again.");
+                navigate("/login", { replace: true });
                 return;
             }
-
-            if (!token) {
-                toast.error("No token received");
-                navigate("/login");
-                return;
-            }
+            if (handledCode === code) return; // React may run this twice; the code works once.
+            handledCode = code;
+            // Take the code out of the address straight away (history, screenshots, shared links).
+            window.history.replaceState(window.history.state, "", "/auth/success");
 
             try {
-                // Store token first
-                localStorage.setItem("resqnow_user_token", token);
-                localStorage.setItem("isAuthenticated", "true"); // For non-React guards
+                const token = await finishGoogleSignIn(code);
 
                 // Verify token and get user details
                 const response = await fetch(apiUrl("/api/auth/verify"), {
@@ -45,6 +46,8 @@ const AuthSuccess = () => {
                 const data = await response.json();
                 const { user } = data;
 
+                localStorage.setItem("resqnow_user_token", token);
+                localStorage.setItem("isAuthenticated", "true"); // For non-React guards
                 // Store user profile
                 localStorage.setItem("resqnow_user_profile", JSON.stringify(user));
 
@@ -60,9 +63,9 @@ const AuthSuccess = () => {
                 }
 
             } catch (err) {
-                console.error("Auth success processing error:", err);
-                toast.error("Authentication error. Please login again.");
-                navigate("/login");
+                console.error("Google sign-in could not finish:", err instanceof Error ? err.message : err);
+                toast.error(err instanceof Error && err.message ? err.message : "Authentication error. Please login again.");
+                navigate("/login", { replace: true });
             }
         };
 

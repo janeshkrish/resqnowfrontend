@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Capacitor } from "@capacitor/core";
 import type { ConfirmationResult, User } from "firebase/auth";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { GoogleMark } from "@/components/auth/ClientAuthShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/components/ui/sonner";
-import { apiUrl } from "@/lib/api";
+import { startGoogleSignIn } from "@/lib/googleSignIn";
 import {
   NAME_MAX_LENGTH,
   PHONE_CODE_LENGTH,
@@ -110,35 +109,12 @@ const Login = () => {
     };
   }, [loadPhoneAuth]);
 
-  // Google's old callback, email confirmation links and Google errors arrive in the address.
+  // Email confirmation links and Google errors arrive in the address.
   useEffect(() => {
     const confirmed = searchParams.get("confirmed");
     const err = searchParams.get("error");
-    const token = searchParams.get("token");
-    const userDataStr = searchParams.get("user");
-
-    if (token && userDataStr) {
-      try {
-        const userData = JSON.parse(userDataStr);
-        localStorage.setItem("resqnow_user_token", token);
-        localStorage.setItem("resqnow_user_profile", JSON.stringify(userData));
-        localStorage.setItem("isAuthenticated", "true");
-
-        toast.success("Logged in with Google successfully!");
-
-        const returnUrl = sessionStorage.getItem("returnUrl");
-        if (returnUrl) {
-          sessionStorage.removeItem("returnUrl");
-          window.location.href = returnUrl;
-        } else {
-          window.location.href = "/";
-        }
-        return;
-      } catch (parseError) {
-        console.error("Failed to parse user data from url", parseError);
-        toast.error("Login failed: Invalid data");
-      }
-    }
+    // A login token in the address is never accepted (checklist #11): someone else's
+    // link must not sign you in to their account. Google sign-in finishes on /auth/success.
 
     if (confirmed === "1") {
       toast.success("Email confirmed. You can log in now.");
@@ -351,16 +327,7 @@ const Login = () => {
       if (!isMounted.current) return;
       setGoogleBusy(true);
 
-      const isNative = Capacitor.isNativePlatform();
-      const endpoint = isNative ? "/api/auth/google/url?platform=capacitor" : "/api/auth/google/url";
-
-      const response = await fetch(apiUrl(endpoint));
-      const data = await response.json();
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        toast.error("Failed to initialize Google Login");
-      }
+      window.location.href = await startGoogleSignIn();
     } catch (googleError) {
       console.error("Google Login Error:", googleError);
       if (isMounted.current) {

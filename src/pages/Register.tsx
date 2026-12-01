@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Capacitor } from "@capacitor/core";
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -11,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/components/ui/sonner";
-import { apiUrl } from "@/lib/api";
+import { startGoogleSignIn } from "@/lib/googleSignIn";
 import {
   ClientAuthShell,
   clientAuthInputClassName,
@@ -114,16 +113,7 @@ const Register = () => {
       if (!isMounted.current) return;
       setIsLoading(true);
 
-      const isNative = Capacitor.isNativePlatform();
-      const endpoint = isNative ? "/api/auth/google/url?platform=capacitor" : "/api/auth/google/url";
-
-      const response = await fetch(apiUrl(endpoint));
-      const data = await response.json();
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        toast.error("Failed to initialize Google Sign-up");
-      }
+      window.location.href = await startGoogleSignIn();
     } catch (googleError) {
       console.error("Google Sign-up Error:", googleError);
       if (isMounted.current) {

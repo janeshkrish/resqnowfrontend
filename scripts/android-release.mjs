@@ -18,10 +18,14 @@ export function validateProductionSettings(settings){
   if(!['true','false'].includes(mapplsMode))throw Error('VITE_NATIVE_MAPPLS_ENABLED must be true or false');
   for(const name of REQUIRED){const v=settings?.[name];if(typeof v!=='string'||!v.trim()||v!==v.trim()||/[\r\n\u0000]/.test(v)||/e2e|synthetic|placeholder|example\.(?:test|com)|localhost|(?:^|[._-])demo(?:$|[._-])|rzp_test_/i.test(v))throw Error('Missing or non-production public setting: '+name);}
   if(settings.VITE_API_URL!=='https://resqnowbackend-production-c392.up.railway.app'||settings.VITE_FRONTEND_ONLY!=='false'||settings.VITE_NATIVE_BUILD!=='true'||settings.VITE_APP_UPDATES_ENABLED!=='true')throw Error('Production Android build flags/origin are not approved');
+  // Counting installs in the app: 1.4.8 went out without it, because this list dropped the setting even when it was given.
+  // On unless 'false'; the app still reports only after its owner allows it.
+  const analytics=settings.VITE_APP_ANALYTICS_ENABLED||'true';
+  if(!['true','false'].includes(analytics))throw Error('VITE_APP_ANALYTICS_ENABLED must be true or false');
   // "Hey ResQNow" in the app: on since 26 Nov 2026 (owner-approved); 'false' stays an explicit, reversible off switch.
   if(!['true','false'].includes(settings.VITE_NATIVE_WAKE_ENABLED))throw Error('VITE_NATIVE_WAKE_ENABLED must be true or false');
   if(!/^\d{6,20}$/.test(settings.VITE_FIREBASE_MESSAGING_SENDER_ID)||!settings.VITE_FIREBASE_APP_ID.startsWith(`1:${settings.VITE_FIREBASE_MESSAGING_SENDER_ID}:web:`)||!settings.VITE_FIREBASE_AUTH_DOMAIN.endsWith('.firebaseapp.com')||!settings.VITE_RAZORPAY_KEY_ID.startsWith('rzp_live_'))throw Error('Public production provider configuration is inconsistent');
-  return {...Object.fromEntries([...REQUIRED,...OPTIONAL].map(name=>[name,settings[name]??''])),VITE_NATIVE_MAPPLS_ENABLED:mapplsMode};
+  return {...Object.fromEntries([...REQUIRED,...OPTIONAL].map(name=>[name,settings[name]??''])),VITE_NATIVE_MAPPLS_ENABLED:mapplsMode,VITE_APP_ANALYTICS_ENABLED:analytics};
 }
 export function validateGoogleServices(value,settings){
   if(!value||typeof value!=='object'||JSON.stringify(value).includes('"private_key"')||value.project_info?.project_id!==settings.VITE_FIREBASE_PROJECT_ID||String(value.project_info?.project_number)!==settings.VITE_FIREBASE_MESSAGING_SENDER_ID||!(value.client??[]).some(c=>c.client_info?.android_client_info?.package_name===APPLICATION&&c.api_key?.some(k=>typeof k.current_key==='string'&&k.current_key.startsWith('AIza'))))throw Error('Android Firebase public configuration does not match the approved project/package');

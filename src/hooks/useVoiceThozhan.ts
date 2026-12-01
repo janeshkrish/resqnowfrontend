@@ -16,6 +16,8 @@ import {
 import { placeChip, reactChip, serviceChip, spokenText, vehicleChip, type Line } from "@/lib/voice/talk";
 import type { ServiceKey } from "@/config/requestQuestions";
 import type { VehicleFamily } from "@/lib/vehicleClasses";
+import { writeRequestDraft } from "@/lib/requestDrafts";
+import { useAuth } from "@/contexts/AuthContext";
 
 export type Turn =
   | { id: number; who: "you"; text: string; via: Via; keys: string[] }
@@ -69,6 +71,10 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
   onHandoff: (path: string) => void;
 }) {
   const [draft, setDraft] = useState<VoiceDraft>(() => ({ ...emptyDraft(), service: preset?.service ?? null, family: preset?.family ?? null }));
+  // The request form's draft belongs to the signed-in customer (launch checklist #7).
+  const { user } = useAuth();
+  const accountRef = useRef<string | number | null>(user?.id ?? null);
+  accountRef.current = user?.id ?? null;
   const [turns, setTurns] = useState<Turn[]>([]);
   const [phase, setPhase] = useState<Phase>("hello");
   const [status, setStatus] = useState<Status>("idle");
@@ -206,8 +212,8 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
     setBurst(true);
     silence();
     const p = refs.current.place;
-    const { path, storageKey, saved } = formHandoff(refs.current.draft, p ? { address: p.address, lat: p.lat, lng: p.lng } : null, { atLocation });
-    try { localStorage.setItem(storageKey, JSON.stringify(saved)); } catch { /* private mode: the form starts on its own */ }
+    const { path, storageKey, saved } = formHandoff(refs.current.draft, p ? { address: p.address, lat: p.lat, lng: p.lng } : null, { atLocation, accountId: accountRef.current });
+    writeRequestDraft(storageKey, saved); // private mode or nobody signed in: the form starts on its own
     setTimeout(() => { if (isActive(signal)) onHandoff(path); }, 950);
   }, [onHandoff, stopCapture, isActive]);
 

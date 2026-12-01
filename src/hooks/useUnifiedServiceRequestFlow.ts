@@ -5,11 +5,13 @@ import { apiFetch } from "@/lib/api";
 import { searchLocations } from "@/lib/geo";
 import { geocodeAddressWithGoogle, reverseGeocodeWithGoogle } from "@/lib/googlePlaces";
 import { toast } from "sonner";
+import { readRequestDraft, writeRequestDraft } from "@/lib/requestDrafts";
 
 type UnifiedRequestFlowOptions = {
   serviceId?: string;
   vehicleType: "car" | "bike" | "commercial" | "ev";
-  storageKey: string;
+  /** From requestDraftKey(): one signed-in account's draft. Null saves nothing. */
+  storageKey: string | null;
   resetRequested?: boolean;
   user?: { name?: string; email?: string; phone?: string; id?: number | string } | null;
   navigate: (path: string, options?: { state?: unknown }) => void;
@@ -142,22 +144,15 @@ export function useUnifiedServiceRequestFlow({
   successDescription = "Searching for nearby technicians...",
   allowDirectTechnician = false
 }: UnifiedRequestFlowOptions) {
-  const pendingKey = `${storageKey}:submission:${user?.id ?? user?.email ?? "guest"}`;
+  const pendingKey = storageKey ? `${storageKey}:submission:${user?.id ?? user?.email ?? "guest"}` : null;
   const [formData, setFormData] = useState<ServiceRequestFormData>(() => {
-    if (resetRequested) {
+    if (resetRequested && storageKey) {
       localStorage.removeItem(storageKey);
-      localStorage.removeItem(pendingKey);
+      if (pendingKey) localStorage.removeItem(pendingKey);
     }
 
-    const savedData = localStorage.getItem(storageKey);
-    if (savedData) {
-      try {
-        const parsed = JSON.parse(savedData);
-        return parsed.formData;
-      } catch {
-        // ignore bad local state
-      }
-    }
+    const saved = readRequestDraft<ServiceRequestFormData>(storageKey);
+    if (saved) return saved.formData;
 
     const urlParams = new URLSearchParams(window.location.search);
     const techId = urlParams.get("techId");
@@ -166,16 +161,7 @@ export function useUnifiedServiceRequestFlow({
 
   const [currentStep, setCurrentStep] = useState<number>(() => {
     if (resetRequested) return 1;
-    const savedData = localStorage.getItem(storageKey);
-    if (savedData) {
-      try {
-        const parsed = JSON.parse(savedData);
-        return parsed.currentStep || 1;
-      } catch {
-        // ignore bad local state
-      }
-    }
-    return 1;
+    return readRequestDraft(storageKey)?.currentStep ?? 1;
   });
 
   const [currentLocation, setCurrentLocation] = useState("");
@@ -214,8 +200,27 @@ export function useUnifiedServiceRequestFlow({
     requestLocation
   } = useGeolocation();
 
+  // The signed-in account changed under an open form: load that account's own draft
+  // (or start empty) and skip the save that would put this account's data under it.
+  const draftKeyRef = useRef(storageKey);
+  const skipDraftSaveRef = useRef(false);
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify({ formData, currentStep }));
+    if (draftKeyRef.current === storageKey) return;
+    draftKeyRef.current = storageKey;
+    skipDraftSaveRef.current = true;
+    const saved = readRequestDraft<ServiceRequestFormData>(storageKey);
+    setFormData(saved ? saved.formData : createInitialFormData(null));
+    setCurrentStep(saved?.currentStep ?? 1);
+    // createInitialFormData is a render-time factory; only the key decides a reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (skipDraftSaveRef.current) {
+      skipDraftSaveRef.current = false;
+      return;
+    }
+    writeRequestDraft(storageKey, { formData, currentStep });
   }, [formData, currentStep, storageKey]);
 
   useEffect(() => {
@@ -501,10 +506,10 @@ export function useUnifiedServiceRequestFlow({
       }
 
       let pending: { intent: string; body: string } | null = null;
-      try { pending = JSON.parse(localStorage.getItem(pendingKey) || "null"); } catch { /* No usable saved attempt. */ }
+      try { pending = pendingKey ? JSON.parse(localStorage.getItem(pendingKey) || "null") : null; } catch { /* No usable saved attempt. */ }
       const body = pending?.intent === intent && typeof pending.body === "string" ? pending.body
         : JSON.stringify({ ...payload, idempotencyKey: Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("") });
-      localStorage.setItem(pendingKey, JSON.stringify({ intent, body }));
+      if (pendingKey) localStorage.setItem(pendingKey, JSON.stringify({ intent, body }));
       const res = await apiFetch("/api/service-requests", {
         method: "POST",
         body
@@ -523,8 +528,8 @@ export function useUnifiedServiceRequestFlow({
 
       const data = await res.json();
       if (!data?.id) throw new Error("The booking response has no tracking ID. Please retry.");
-      localStorage.removeItem(pendingKey);
-      localStorage.removeItem(storageKey);
+      if (pendingKey) localStorage.removeItem(pendingKey);
+      if (storageKey) localStorage.removeItem(storageKey);
 
       if (onSubmitted) {
         try {

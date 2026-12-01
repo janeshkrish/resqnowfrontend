@@ -33,6 +33,7 @@ import QuestionField from "./QuestionField";
 import SlideToSend from "./SlideToSend";
 import VehiclePicker from "./VehiclePicker";
 import { ThozhanFormLink } from "@/components/voice/ThozhanEntry";
+import { requestDraftKey, writeRequestDraft } from "@/lib/requestDrafts";
 
 const SUPPORT_PHONE = "+919566510080";
 const FAMILY_LABEL: Record<VehicleFamily, string> = { car: "Car", bike: "Bike", commercial: "Commercial vehicle", ev: "EV" };
@@ -101,7 +102,7 @@ export default function RequestForm({ family }: { family: VehicleFamily }) {
   const flow = useUnifiedServiceRequestFlow({
     serviceId,
     vehicleType: family,
-    storageKey: `resqnow_service_request_${serviceId}_${family}`,
+    storageKey: requestDraftKey(user?.id, serviceId, family),
     resetRequested: Boolean((location.state as { reset?: boolean } | null)?.reset),
     user,
     updateProfile,
@@ -318,23 +319,20 @@ export default function RequestForm({ family }: { family: VehicleFamily }) {
   };
 
   const switchTo = (service: "towing") => {
-    const draftKey = `resqnow_service_request_${service}_${family}`;
+    const draftKey = requestDraftKey(user?.id, service, family);
     const vehicle: VehicleChoice = {
       vehicleTab: formData.vehicleTab, vehicleSource: formData.vehicleSource, garageVehicleId: formData.garageVehicleId,
       catalogBrandId: formData.catalogBrandId, catalogModelId: formData.catalogModelId, manualName: formData.manualName,
       vehicleBrand: formData.vehicleBrand, vehicleModel: formData.vehicleModel, vehicleSubtype: formData.vehicleSubtype, vehicleBaseSubtype: formData.vehicleBaseSubtype, plate: formData.plate,
     };
-    try {
-      localStorage.setItem(draftKey, JSON.stringify({
-        currentStep: 1,
-        formData: {
-          ...formData, ...vehicle, answers: {}, dropLocation: "", dropLat: undefined, dropLng: undefined,
-          dropLocationCoordinates: undefined, dropPlace: null, dropPlaceId: null,
-        },
-      }));
-    } catch {
-      // Private mode: the towing form starts empty instead.
-    }
+    // Private mode or nobody signed in: the towing form starts empty instead.
+    writeRequestDraft(draftKey, {
+      currentStep: 1,
+      formData: {
+        ...formData, ...vehicle, answers: {}, dropLocation: "", dropLat: undefined, dropLng: undefined,
+        dropLocationCoordinates: undefined, dropPlace: null, dropPlaceId: null,
+      },
+    });
     navigate(`/request-service/${service}/${family}`);
   };
 

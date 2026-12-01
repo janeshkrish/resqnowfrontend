@@ -18,6 +18,7 @@ import {
   type L3, type Lang,
 } from "./lexicon";
 import { findPhrase, normalize } from "./words";
+import { requestDraftKey } from "@/lib/requestDrafts";
 
 export const VOICE_SERVICES: ServiceKey[] = ["flat-tire", "battery", "fuel", "towing", "lockout", "mechanical", "winching", "ev-charging", "sos", "other"];
 export const FAMILIES: VehicleFamily[] = ["bike", "car", "commercial", "ev"];
@@ -600,7 +601,8 @@ export type Place = { address: string; lat: number; lng: number; placeId?: strin
  * The request form's own saved state, filled in: the form opens on its Confirm step (or its
  * location step for towing, or when no location was found) and sends the request as it always does.
  */
-export function formHandoff(draft: VoiceDraft, place: Place | null, { atLocation = false } = {}) {
+/** The request form's saved state for this draft. accountId: the signed-in customer (no customer, no saved draft). */
+export function formHandoff(draft: VoiceDraft, place: Place | null, { atLocation = false, accountId = null as string | number | null } = {}) {
   const service = draft.service!;
   const family = draft.family!;
   const v = draft.vehicle;
@@ -620,7 +622,7 @@ export function formHandoff(draft: VoiceDraft, place: Place | null, { atLocation
   const currentStep = atLocation || service === "towing" || !place ? 2 : 3;
   return {
     path: `/request-service/${service}/${family}`,
-    storageKey: `resqnow_service_request_${service}_${family}`,
+    storageKey: requestDraftKey(accountId, service, family),
     saved: { formData, currentStep },
   };
 }

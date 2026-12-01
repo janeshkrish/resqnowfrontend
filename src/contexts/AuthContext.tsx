@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from "react";
 import { toast } from "sonner";
 import { apiFetch, setUserToken, setUserProfile, getUserToken, setAdminToken } from "@/lib/api";
+import { clearRequestDrafts } from "@/lib/requestDrafts";
 
 interface UserProfile {
   id: string;
@@ -72,6 +73,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUserProfile(null);
     setUser(null);
     localStorage.removeItem('isAuthenticated');
+    // Saved request drafts hold names, phone numbers and addresses: they leave with the customer.
+    clearRequestDrafts();
   }, []);
 
   const refreshUser = useCallback(async (options: { signal?: AbortSignal } = {}): Promise<UserProfile | null> => {
@@ -89,6 +92,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(data.error || "Unable to refresh your account. Please try again.");
     }
     const profile = serverUserProfile(data);
+    // Another customer's half-filled requests never stay on a device someone else now uses.
+    clearRequestDrafts({ keepAccount: profile.id });
     setUser(profile);
     setUserProfile(profile);
     profileReady.current = true;

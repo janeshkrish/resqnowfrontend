@@ -21,6 +21,44 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 
 beforeEach(() => { localStorage.clear(); api.fetch.mockReset(); api.token = null; api.profile = null; });
 
+// Fix #7 (QA-016): one customer's half-filled request never reaches the next person on the device.
+describe('request drafts on a shared device', () => {
+  const draftOf = (id: string) => `resqnow_service_request_v2:${id}:towing_car`;
+  const saved = (name: string) => JSON.stringify({ currentStep: 2, formData: { name, phone: '9000000001' } });
+
+  it('signing out removes every saved request draft', async () => {
+    api.token = 'token-a'; api.fetch.mockResolvedValue(json(profile('basic', 'user-a')));
+    localStorage.setItem(draftOf('user-a'), saved('Asha'));
+    localStorage.setItem('resqnow_service_request_towing_car', saved('Old'));
+    const { result } = renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(result.current.user?.id).toBe('user-a'));
+    await act(async () => { await result.current.logout(); });
+    expect(localStorage.getItem(draftOf('user-a'))).toBeNull();
+    expect(localStorage.getItem('resqnow_service_request_towing_car')).toBeNull();
+  });
+
+  it('signing in as someone else removes the previous customer\'s drafts but keeps your own', async () => {
+    localStorage.setItem(draftOf('user-a'), saved('Asha'));
+    localStorage.setItem(draftOf('user-b'), saved('Bala'));
+    const { result } = renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    api.fetch.mockImplementation(async (path: string) => path === '/api/auth/me'
+      ? json(profile('basic', 'user-b')) : json({ token: 'token-b', user: { id: 'user-b', name: 'Bala', email: 'b@example.test', isVerified: true } }));
+    await act(async () => { await result.current.login('b@example.test', 'password'); });
+    expect(result.current.user?.id).toBe('user-b');
+    expect(localStorage.getItem(draftOf('user-a'))).toBeNull();
+    expect(localStorage.getItem(draftOf('user-b'))).toBe(saved('Bala'));
+  });
+
+  it('reopening the app as the same customer keeps their draft', async () => {
+    api.token = 'token-a'; api.fetch.mockResolvedValue(json(profile('basic', 'user-a')));
+    localStorage.setItem(draftOf('user-a'), saved('Asha'));
+    const { result } = renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(result.current.user?.id).toBe('user-a'));
+    expect(localStorage.getItem(draftOf('user-a'))).toBe(saved('Asha'));
+  });
+});
+
 describe('authoritative subscription profiles', () => {
   it.each(['premium', 'basic', 'roadside-plus'])('hydrates %s from the server and preserves it after remount', async (plan) => {
     api.token = 'token-a'; api.profile = { ...profile('free') };

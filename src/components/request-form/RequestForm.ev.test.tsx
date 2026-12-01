@@ -4,9 +4,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RequestForm from "./RequestForm";
 import { searchCatalog } from "@/lib/vehicleChoice";
+import { requestDraftKey } from "@/lib/requestDrafts";
 
 const state = vi.hoisted(() => ({ step: 1, data: {} as any, currentData: null as any, options: null as any, submit: vi.fn(), next: vi.fn() }));
-vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: null, updateProfile: vi.fn() }) }));
+// The request form sits behind sign-in, so a customer is always signed in here.
+const auth = vi.hoisted(() => ({ user: { id: "user-a" }, updateProfile: () => Promise.resolve() }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("@/hooks/usePricingConfig", () => ({ usePricingConfig: () => ({ data: {} }) }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }), useQuery: ({ queryKey }: any) => ({ data: queryKey[0] === "home" ? { services: [] } : [] }) }));
 // The flow owns geolocation, network submission and draft storage. Keep those external
@@ -159,7 +162,7 @@ describe("EV request UI", () => {
     show("ev-charging");
     expect(state.options.buildRequestExtras(state.data)).toMatchObject({ vehicle_subtype: "electric-car", details: { vehicle_base_subtype: "sedan" } });
     fireEvent.click(screen.getByRole("button", { name: "Go to towing" }));
-    const draft = JSON.parse(localStorage.getItem("resqnow_service_request_towing_ev") || "null");
+    const draft = JSON.parse(localStorage.getItem(requestDraftKey("user-a", "towing", "ev")!) || "null");
     expect(draft.formData).toMatchObject({ vehicleSubtype: "electric-car", vehicleBaseSubtype: "sedan", answers: {} });
   });
 });

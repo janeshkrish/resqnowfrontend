@@ -9,6 +9,7 @@ import {
 } from "./engine";
 import { UI } from "./lexicon";
 import { normalize, tamilToLatin } from "./words";
+import { requestDraftKey } from "@/lib/requestDrafts";
 
 const GARAGE: Vehicle[] = [
   { id: 7, type: "bike", make: "Honda", model: "Activa 6G", license_plate: "TN37AB1234", status: "ready", created_at: "2026-01-01" } as Vehicle,
@@ -271,9 +272,11 @@ describe("ResQNow-Thozhan fills the request form", () => {
 describe("handing over to the request form", () => {
   it("fills the form's own saved state and opens its Confirm step", () => {
     const { draft } = talk("Ennoda bike puncture aayiduchu");
-    const handoff = formHandoff({ ...draft, note: "Ennoda bike puncture aayiduchu" }, { address: "Avinashi Road, Peelamedu", lat: 11.02, lng: 77.0 });
+    const handoff = formHandoff({ ...draft, note: "Ennoda bike puncture aayiduchu" }, { address: "Avinashi Road, Peelamedu", lat: 11.02, lng: 77.0 }, { accountId: "user-a" });
     expect(handoff.path).toBe("/request-service/flat-tire/bike");
-    expect(handoff.storageKey).toBe("resqnow_service_request_flat-tire_bike");
+    // The draft belongs to the signed-in customer (fix #7); with nobody signed in nothing is saved.
+    expect(handoff.storageKey).toBe(requestDraftKey("user-a", "flat-tire", "bike"));
+    expect(formHandoff(draft, null).storageKey).toBeNull();
     expect(handoff.saved.currentStep).toBe(3);
     expect(handoff.saved.formData).toMatchObject({
       vehicleType: "bike", vehicleSubtype: "scooter", vehicleSource: "garage", location: "Avinashi Road, Peelamedu", locationLat: 11.02,

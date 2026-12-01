@@ -312,8 +312,8 @@ test("in 25 minutes: another hour uses that hour's own traffic, and says when it
 
 test("in 25 minutes: without traffic, road times or jobs it says so instead of making numbers up", async ({ page }) => {
   const coverage = coverageWorld();
-  Object.assign(coverage.map.traffic, { configured: false, provider: null, measuredAt: null, now: {}, byHour: {} });
-  Object.assign(coverage.map.settings, { readyMinutes: null, readyMeasured: { minutes: null, jobs: 0 } });
+  Object.assign(coverage.map.traffic, { configured: false, providers: [], provider: null, measuredAt: null, now: {}, byHour: {} });
+  Object.assign(coverage.map.settings, { readyMinutes: null, readyMeasured: { minutes: null, jobs: 0, needed: 10 } });
   coverage.map.travel = { times: {}, pace: null, paceByDistrict: {}, measured: 0 };
   coverage.map.demand.byPlace = {};
   await openCoverage(page, `${COV}?view=time`, { coverage });
@@ -323,6 +323,115 @@ test("in 25 minutes: without traffic, road times or jobs it says so instead of m
   await expect(kpi(page, /^In 25 min$/)).toHaveText("—");
   await expect(kpi(page, "Really arrived in 25 min")).toHaveText("—");
   await expect(page.getByText(/Traffic measured/)).toHaveCount(0);
+});
+
+test("in 25 minutes: traffic that is set up but not answering, and too few jobs to judge by, are said", async ({ page }, info) => {
+  const coverage = coverageWorld();
+  Object.assign(coverage.map.traffic, { providers: ["tomtom", "mappls"], provider: null, measuredAt: null, now: {}, byHour: {}, problems: [{ provider: "tomtom", reason: "quota", at: "" }, { provider: "mappls", reason: "refused", at: "" }] });
+  Object.assign(coverage.map.settings, { readyMinutes: null, readyMeasured: { minutes: null, jobs: 3, needed: 10 } });
+  await openCoverage(page, `${COV}?view=time`, { coverage });
+  await expect(side(page)).toContainText("TomTom says we have used up our limit, and Mappls refused our key or account. Times are on an empty road.");
+  await expect(side(page)).toContainText("is not known yet (3 of 10 jobs so far). Set it above");
+  await expect(page.getByRole("group", { name: "To accept and set off" }).locator("b")).toHaveText("not known");
+  await shot(page, "coverage-no-traffic", info.project.name);
+  // The moment it answers, the note goes.
+  Object.assign(coverage.map.traffic, coverageWorld().map.traffic);
+  await page.getByRole("button", { name: "More time to set off" }).click();
+  await expect(side(page)).not.toContainText("used up our limit");
+  await expect(side(page)).not.toContainText("jobs so far");
+});
+
+test("technicians who get no jobs, and those with a very large radius, are named with the reason and a way to put it right", async ({ page }, info) => {
+  const coverage = coverageWorld(), people = coverage.map.technicians;
+  Object.assign(people[0], { radiusKm: 300 });
+  Object.assign(people[1], { can: [], blocked: ["tow_truck_unavailable"], radiusKm: 1000 });
+  Object.assign(people[3], { can: [], blocked: ["vehicle_profile_missing"] });
+  const { w, errors } = await openCoverage(page, COV, { coverage });
+  const panel = side(page);
+  // Only the one the map counts makes it look better covered: the other gets no jobs.
+  await expect(panel).toContainText("1 technician says they go further than 40 km. If that is not true, the map looks better covered than it is.");
+  await expect(page.locator(".cv-kpis .ap-kpi", { hasText: "Technicians based here" })).toContainText("2 more get no jobs");
+  await expect(panel.locator(".cv-miss")).toHaveText(/1 technician not on the map · 1 without a confirmed shop · 2 get no jobs · 2 with a very large radius/);
+  await shot(page, "coverage-warnings", info.project.name);
+  await panel.getByRole("button", { name: "See who" }).click();
+  await expect(panel.getByRole("heading", { name: "Technicians to check" })).toBeVisible();
+  const list = (name: string) => panel.getByRole("region", { name });
+  const row = (name: string, person: string) => list(name).locator(".cv-person", { hasText: person });
+  await expect(row("Get no jobs", "Arun Kumar")).toContainText("Their tow truck is marked not available");
+  await expect(row("Get no jobs", "Vijay P")).toContainText("No vehicle types saved");
+  await expect(list("Get no jobs").locator(".cv-person")).toHaveCount(2);
+  await expect(list("Very large radius").locator(".cv-person")).toHaveText([/Arun Kumar.*Goes 1000 km · gets no jobs now/, /Selvam R.*Goes 300 km/]);
+  await expect(panel).not.toContainText(/tow_truck|vehicle_profile/);
+  await shot(page, "coverage-check", info.project.name);
+  expect(await noSideScroll(page)).toBe(true);
+  // What counts as unusual is the admin's own number, and it is saved.
+  await panel.getByRole("button", { name: "Higher limit" }).click();
+  await expect.poll(() => coverage.map.settings.usualRadiusKm).toBe(45);
+  expect(w.calls.find((call) => call.path.endsWith("/settings"))?.body).toEqual({ usualRadiusKm: 45 });
+  await expect(list("Very large radius").locator(".cv-step b")).toHaveText("45 km");
+  expect(errors).toEqual([]);
+  await row("Get no jobs", "Vijay P").getByRole("button", { name: "Open record" }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/technicians/${techId(4)}`));
+});
+
+test("a technician with a very large radius is warned about on their own panel, and nothing is said when every record is fine", async ({ page }) => {
+  const coverage = coverageWorld();
+  Object.assign(coverage.map.technicians[0], { radiusKm: 300 });
+  await openCoverage(page, COV, { coverage });
+  await openRow(page, "Pollachi");
+  await side(page).locator("button.cv-person", { hasText: "Selvam R" }).click();
+  await expect(side(page)).toContainText("300 km is very far. Dispatch offers them jobs anywhere in it, and the map counts all of it as served.");
+  coverage.map.technicians = coverage.map.technicians.filter((item) => item.radiusKm < 41 && item.base && item.baseSource === "admin");
+  await page.reload();
+  await expect(kpi(page, "Technicians based here")).toHaveText(/^\d+$/);
+  await expect(side(page).locator(".cv-miss")).toHaveCount(0);
+  await expect(side(page)).not.toContainText("further than");
+});
+
+test("100% is said only when every place is served", async ({ page }) => {
+  const coverage = coverageWorld();
+  coverage.map.settings.enough = 1;
+  Object.assign(coverage.map.technicians[0], { radiusKm: 400 });
+  await openCoverage(page, COV, { coverage });
+  await expect(kpi(page, "Reachable")).toHaveText("100%");
+  await expect(kpi(page, /^No technician$/)).toHaveText("0");
+  // All but a corner of the land: it is not 100%, however close.
+  const [lat, lng] = [coverage.map.technicians[0].base!.lat, coverage.map.technicians[0].base!.lng];
+  const km = coverage.map.places.map((place) => Math.hypot((place.lat - lat) * 110.574, (place.lng - lng) * 111.32 * Math.cos((lat * Math.PI) / 180))).sort((a, b) => b - a);
+  Object.assign(coverage.map.technicians[0], { radiusKm: km[0] - 0.05 });
+  await page.reload();
+  await expect.poll(() => number(page, /^No technician$/)).toBeGreaterThan(0);
+  await expect(kpi(page, "Reachable")).toHaveText("99%");
+});
+
+test("the whole map is not stretched to a small piece far away, and choosing it goes there", async ({ page }) => {
+  const coverage = coverageWorld();
+  await openCoverage(page, COV, { coverage });
+  const home = await drawn(page);
+  coverage.map.districts.push({ ref: "2", name: "Puducherry", state: "Puducherry", status: "ready", outline: [[[82, 16.5], [82.5, 16.5], [82.5, 17], [82, 17], [82, 16.5]]] });
+  coverage.map.places.push({ ref: "999", name: "Yanam", kind: "town", lat: 16.73, lng: 82.21, districtRef: "2" });
+  await page.reload();
+  const all = await drawn(page);
+  expect(Math.abs(all.zoom - home.zoom)).toBeLessThan(0.3);
+  expect(all.lat).toBeLessThan(12);
+  await choose(page, "State", "Puducherry");
+  if (phone(page)) await page.getByRole("button", { name: /^Show \d/ }).click();
+  await expect.poll(async () => Math.abs(((await look(page))?.lat ?? 0) - 16.73)).toBeLessThan(0.3);
+});
+
+test("a list of thousands opens at once: the first ones are shown and the search finds the rest", async ({ page }) => {
+  await openCoverage(page, COV);
+  const box = await filters(page);
+  await box.getByRole("button", { name: "Area: All areas" }).click();
+  const areas = page.getByRole("listbox", { name: "Area" });
+  await expect(areas.getByText(/^[\d,]+ more: type to find one$/)).toBeVisible();
+  expect(await areas.getByRole("option").count()).toBeLessThan(160);
+  await page.getByLabel("Find in area").fill("annur");
+  await areas.getByRole("option", { name: /^Annur/ }).first().click();
+  await expect(page).toHaveURL(/area=Annur/);
+  // The one that is chosen is always in the list, marked.
+  await (await filters(page)).getByRole("button", { name: /^Area: Annur/ }).click();
+  await expect(areas.getByRole("option", { name: /^Annur/, selected: true })).toBeVisible();
 });
 
 test("density: how many technicians are near each place", async ({ page }, info) => {

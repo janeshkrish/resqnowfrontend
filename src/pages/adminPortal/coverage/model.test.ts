@@ -1,20 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { buildChoices, buildGrid, buildView, chanceOf, gainOf, istHourOf, neededFor, nudgeOf, toLatLng, toXY } from "./model";
+import { buildChoices, buildGrid, buildView, chanceOf, gainOf, istHourOf, neededFor, nudgeOf, servedBy, toFix, toLatLng, toXY } from "./model";
+import { percent, trafficProblem, whyNoJobs } from "./names";
 import type { CoverageData, CoverageFilters, CoverageTechnician } from "./types";
 
 const square = (lat: number, lng: number, size = 1): [number, number][][] => [[[lng, lat], [lng + size, lat], [lng + size, lat + size], [lng, lat + size], [lng, lat]]];
 const place = (ref: string, name: string, lat: number, lng: number, districtRef = "1", kind = "town") => ({ ref, name, lat, lng, districtRef, kind });
 const tech = (id: number, lat: number, lng: number, over: Partial<CoverageTechnician> = {}): CoverageTechnician => ({
   id, name: `T${id}`, owner: null, phoneMasked: null, base: { lat, lng }, baseSource: "admin", live: { lat, lng }, liveAt: null, state: "Tamil Nadu", district: "Coimbatore", area: "Alpha", placeRef: "a", source: "map",
-  radiusKm: 10, radiusSet: true, services: ["towing"], can: ["towing|car|flatbed", "battery|car"], trucks: ["flatbed"], now: "free", hidden: false, free: Array(24).fill(0.5), ...over,
+  radiusKm: 10, radiusSet: true, services: ["towing"], can: ["towing|car|flatbed", "battery|car"], blocked: [], trucks: ["flatbed"], now: "free", hidden: false, free: Array(24).fill(0.5), ...over,
 });
 const data = (over: Partial<CoverageData> = {}): CoverageData => ({
   generatedAt: "2026-11-29T00:00:00Z", services: ["towing", "battery"],
-  settings: { targetMinutes: 25, readyMinutes: 5, readySetByAdmin: false, readyMeasured: { minutes: 5, jobs: 9 }, goalPercent: 90, enough: 2, defaultRadiusKm: 10, placeReachKm: 4, prospectKeepDays: 180 },
+  settings: { targetMinutes: 25, readyMinutes: 5, readySetByAdmin: false, readyMeasured: { minutes: 5, jobs: 12, needed: 10 }, goalPercent: 90, enough: 2, defaultRadiusKm: 10, usualRadiusKm: 40, readyMinJobs: 10, placeReachKm: 4, prospectKeepDays: 180 },
   districts: [{ ref: "1", name: "Coimbatore", state: "Tamil Nadu", status: "ready", outline: square(10.5, 76.5) }, { ref: "2", name: "Palakkad", state: "Kerala", status: "ready", outline: square(10.5, 75.5) }],
   places: [place("a", "Alpha", 11, 77), place("b", "Beta", 11.06, 77), place("c", "Gamma", 11.4, 77), place("k", "Kappa", 11, 76.2, "2", "village")],
   technicians: [], demand: { days: 90, total: 0, placed: 0, byPlace: {} }, travel: { times: {}, pace: 100, paceByDistrict: {}, measured: 5 },
-  traffic: { configured: true, provider: "tomtom", measuredAt: null, now: {}, nowByPlace: {}, byHour: {}, samples: 0 }, prospects: {},
+  traffic: { configured: true, providers: ["tomtom"], problems: [], provider: "tomtom", measuredAt: null, now: {}, nowByPlace: {}, byHour: {}, samples: 0 }, prospects: {},
   work: { running: false, importing: false, measuringRoads: false, districts: [] }, ...over,
 });
 const filters = (over: Partial<CoverageFilters> = {}): CoverageFilters => ({ mode: "cover", who: "all", service: "", truck: "", vehicle: "", state: "", district: "", area: "", hour: 12, ...over });
@@ -52,6 +53,28 @@ describe("the land that counts", () => {
     const grid = buildGrid(data({ places }));
     expect(grid.cells.length).toBeLessThan(12_000);
     expect(grid.cells.length).toBeGreaterThan(1_000);
+  });
+  it("a piece of a district far away does not make everyone's hexagons large", () => {
+    const places = Array.from({ length: 900 }, (_, i) => place(`p${i}`, `P${i}`, 10.52 + (i % 30) * 0.03, 76.52 + Math.floor(i / 30) * 0.03));
+    const alone = buildGrid(data({ places }));
+    const districts = [...data().districts, { ref: "9", name: "Puducherry", state: "Puducherry", status: "ready", outline: square(16.5, 82) }];
+    const both = buildGrid(data({ places: [...places, place("y", "Yanam", 16.73, 82.21, "9")], districts }));
+    expect(both.byPlace.has("y")).toBe(true);
+    expect(both.hexKm).toBeLessThan(alone.hexKm * 1.05);
+  });
+  it("choosing a place does not work out again who reaches what, choosing a service does", () => {
+    const d = data({ technicians: [tech(1, 11, 77)] }), grid = buildGrid(d), all = buildView(d, grid, filters());
+    expect(buildView(d, grid, filters({ area: "Alpha" })).areas).toBe(all.areas);
+    expect(buildView(d, grid, filters({ area: "Alpha" })).scope).toHaveLength(1);
+    expect(buildView(d, grid, filters({ service: "towing" })).areas).not.toBe(all.areas);
+    expect(buildView({ ...d, technicians: [] }, grid, filters()).areas[0].hereCount).toBe(0);
+    expect(buildView(d, grid, filters({ mode: "time", hour: 3 })).areas).not.toBe(buildView(d, grid, filters({ mode: "time", hour: 4 })).areas);
+  });
+  it("a name in a list of thousands is sorted as fast as it is read", () => {
+    const places = Array.from({ length: 6_500 }, (_, i) => place(`p${i}`, `Village ${(i * 7919) % 6500}`, 10.52 + (i % 80) * 0.012, 76.52 + Math.floor(i / 80) * 0.012));
+    const { list } = buildChoices(data({ places }), filters(), { service: String, truck: String, vehicle: String }).area;
+    expect(list).toHaveLength(6_500);
+    expect(list.slice(0, 3).map((item) => item.label)).toEqual(["Village 0", "Village 1", "Village 10"]);
   });
 });
 
@@ -100,7 +123,7 @@ describe("in time", () => {
   });
   it("lays live traffic over it: the place's own first, then its district's, or that hour's history", () => {
     const travel = { times: { 1: { b: 600 } }, pace: 100, paceByDistrict: {}, measured: 1 };
-    const traffic = { configured: true, provider: "tomtom", measuredAt: "x", now: { 1: 1.5 }, nowByPlace: {}, byHour: { 1: Array(24).fill(null).map((_, h) => (h === 18 ? 2 : null)) }, samples: 3 };
+    const traffic = { configured: true, providers: ["tomtom"], problems: [], provider: "tomtom", measuredAt: "x", now: { 1: 1.5 }, nowByPlace: {}, byHour: { 1: Array(24).fill(null).map((_, h) => (h === 18 ? 2 : null)) }, samples: 3 };
     const minutes = (t: typeof traffic, hour: number | null) => area(view(one({ travel, traffic: t }), { mode: "time", hour }), "Beta").fastest;
     expect(minutes(traffic, null)).toBeCloseTo(20, 3);
     expect(minutes({ ...traffic, nowByPlace: { b: 1.2 } }, null)).toBeCloseTo(17, 3);
@@ -179,6 +202,38 @@ describe("what one more technician would do", () => {
     const v = view(data({ technicians: [tech(1, 11, 77, { radiusKm: 5 }), tech(2, 11.4, 77, { radiusKm: 1 })] }));
     expect(nudgeOf(area(v, "Beta"))?.technician.id).toBe(1);
     expect(nudgeOf(area(v, "Kappa"))).toBeNull();
+  });
+});
+
+describe("what makes the map wrong", () => {
+  it("names who is left out and whose radius is unusual, and still counts as dispatch does", () => {
+    const d = data({ technicians: [tech(1, 11, 77), tech(2, 11, 77, { radiusKm: 300 }), tech(3, 11, 77, { radiusKm: 1000, can: [], blocked: ["tow_truck_unavailable"] }), tech(4, 11, 77, { radiusKm: 500, hidden: true, can: [] }), tech(5, 11, 77, { base: null, baseSource: "none" }), tech(6, 11, 77, { baseSource: "last_seen", radiusKm: 41, radiusSet: false })] });
+    const ids = (list: CoverageTechnician[]) => list.map((item) => item.id), fix = toFix(d);
+    expect([ids(fix.missing), ids(fix.guessed), ids(fix.noJobs), ids(fix.far)]).toEqual([[5], [6], [3], [3, 2]]);
+    expect(ids(toFix({ ...d, settings: { ...d.settings, usualRadiusKm: 300 } }).far)).toEqual([3]);
+    expect(area(view(d), "Gamma").here.map((item) => item.technician.id), "the map still follows dispatch").toEqual([2]);
+  });
+  it("says why in plain words, the first thing to put right first, and never a code", () => {
+    expect(whyNoJobs(["vehicle_mismatch", "tow_truck_profile_missing"])).toBe("No tow truck saved · Their vehicle types do not fit their services");
+    expect(whyNoJobs(["tow_truck_unavailable"])).toBe("Their tow truck is marked not available");
+    expect(whyNoJobs(["ev_charging_compatibility_missing", "ev_brand_mismatch"])).toBe("Their EV details are not complete");
+    for (const codes of [[], ["something_new"]]) expect(whyNoJobs(codes)).toBe("None of their services can be booked");
+  });
+  it("never rounds up to all of it, nor down to none", () => {
+    expect([1, 0.9996, 0.5, 0.004, 0, 1.2].map((value) => percent(value))).toEqual(["100%", "99%", "50%", "<1%", "0%", "100%"]);
+    expect(percent(1, false), "all the land, but a place in it is missed").toBe("99%");
+    expect(percent(0.1 + 0.2 + 0.7)).toBe("100%");
+  });
+  it("says what is wrong with live traffic", () => {
+    const problem = (reason: "refused" | "quota" | "silent", provider = "tomtom") => ({ provider, reason, at: "" });
+    expect(trafficProblem({ providers: ["mappls"], problems: [] })).toBe("Live traffic is set up with Mappls, but has not been measured here in the last hour.");
+    expect(trafficProblem({ providers: ["tomtom"], problems: [problem("quota")] })).toBe("TomTom says we have used up our limit.");
+    expect(trafficProblem({ providers: ["tomtom", "mappls"], problems: [problem("refused"), problem("silent", "mappls")] })).toBe("TomTom refused our key or account, and Mappls is not answering.");
+  });
+  it("the places one technician serves, those only they serve, and those they reach in time", () => {
+    const d = data({ technicians: [tech(1, 11, 77, { radiusKm: 60 }), tech(2, 11, 77, { radiusKm: 8 })] }), v = view(d, { mode: "time" });
+    const served = servedBy(d, v, v.technicians[0]), names = (list: { place: { name: string } }[]) => list.map((item) => item.place.name);
+    expect([names(served.reached), names(served.only), names(served.quick)]).toEqual([["Alpha", "Beta", "Gamma"], ["Gamma"], ["Alpha", "Beta"]]);
   });
 });
 

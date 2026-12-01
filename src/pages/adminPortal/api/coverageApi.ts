@@ -7,7 +7,7 @@ import type { Arrivals, CoverageData, CoverageSettings } from "../coverage/types
 export const getCoverage = async () => (await adminApi.get<CoverageData>("/coverage/map")).data;
 export const refreshCoverage = async () => (await adminApi.post<{ started: boolean }>("/coverage/refresh")).data;
 export const getArrivals = async (params: { lat: number; lng: number; ids: string; from: "base" | "live" }) => (await adminApi.get<Arrivals>("/coverage/arrivals", { params })).data;
-export const saveCoverageSettings = async (change: Partial<Pick<CoverageSettings, "targetMinutes" | "readyMinutes" | "goalPercent" | "enough">>) => (await adminApi.put("/coverage/settings", change)).data;
+export const saveCoverageSettings = async (change: Partial<Pick<CoverageSettings, "targetMinutes" | "readyMinutes" | "goalPercent" | "enough" | "usualRadiusKm">>) => (await adminApi.put("/coverage/settings", change)).data;
 export const setTechnicianBase = async (id: RecordId, lat: number, lng: number) => (await adminApi.put(`/coverage/technicians/${id}/base`, { lat, lng })).data;
 
 export type ProspectStage = "new" | "called" | "interested" | "sent" | "joined" | "no" | "dnc";

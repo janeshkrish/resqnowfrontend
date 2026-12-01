@@ -9,9 +9,9 @@ import { useAdminEvents } from "@/pages/adminExtended/monitor/adminLive";
 import AddProspectDialog from "../coverage/AddProspectDialog";
 import { CountSelect } from "../coverage/CountSelect";
 import CoverageMap, { type MapLayers } from "../coverage/CoverageMap";
-import { buildChoices, buildGrid, buildView, gainOf, nudgeOf, type AreaView, type CoverageView, type PlacedTechnician } from "../coverage/model";
-import { DENSITY_STEPS, STATUS, googleSearchUrl, hourName, plural, round, truckName, vehicleName } from "../coverage/names";
-import type { CoverageData, CoverageFilters, CoverageMode, CoverageStatus, CoverageWho, LatLng } from "../coverage/types";
+import { buildChoices, buildGrid, buildView, gainOf, nudgeOf, servedBy, toFix, type AreaView, type CoverageView, type PlacedTechnician } from "../coverage/model";
+import { DENSITY_STEPS, STATUS, googleSearchUrl, hourName, percent as pct, plural, providerName, round, trafficProblem, truckName, vehicleName, whyNoJobs } from "../coverage/names";
+import type { CoverageData, CoverageFilters, CoverageMode, CoverageStatus, CoverageTechnician, CoverageWho, LatLng } from "../coverage/types";
 import { getArrivals, getCoverage, refreshCoverage, saveCoverageSettings, setTechnicianBase } from "../api/coverageApi";
 import { ago, initials, service } from "../format";
 import { Btn, Empty, ErrorState, Icon, IconBtn, KV, Loading, Note, Pill, Who, usePortalHeader } from "../ui";
@@ -53,7 +53,8 @@ const Head = ({ title, sub, pill, onBack }: { title: ReactNode; sub?: ReactNode;
   <div className="cv-head"><IconBtn icon="arrow_back" label="Back" size="sm" onClick={onBack} /><div><h2 className="pj">{title}</h2>{sub ? <span>{sub}</span> : null}</div>{pill}</div>
 );
 const Trio = ({ items }: { items: [ReactNode, ReactNode][] }) => <div className="cv-trio">{items.map(([value, label], i) => <div key={i}><b>{value}</b><span>{label}</span></div>)}</div>;
-const pct = (value: number) => `${round(value * 100)}%`;
+/** Whether every place in view is served: land can round up to all of it while a place is still missed. */
+const allServed = (view: CoverageView) => !view.totals.none && !view.totals.slow;
 
 export default function CoveragePage() {
   const client = useQueryClient();
@@ -78,7 +79,9 @@ export default function CoveragePage() {
   const shown = panel.kind === "area" || panel.kind === "find" ? `${panel.kind}:${panel.ref}` : panel.kind === "technician" ? `t:${panel.id}` : panel.kind === "missing" ? "missing" : "";
   useEffect(() => { if (shown && window.innerWidth <= 900) sideRef.current?.scrollIntoView({ block: "start" }); }, [shown]);
 
-  const grid = useMemo(() => (data ? buildGrid({ places: data.places, districts: data.districts, settings: data.settings }) : null), [data]);
+  // The land is the same until a place is added: new numbers every few seconds do not build it again.
+  const places = data?.places, districts = data?.districts, placeReachKm = data?.settings.placeReachKm;
+  const grid = useMemo(() => (places && districts && placeReachKm ? buildGrid({ places, districts, settings: { placeReachKm } }) : null), [places, districts, placeReachKm]);
   const view = useMemo(() => (data && grid ? buildView(data, grid, filters, minute * 60_000) : null), [data, grid, filters, minute]);
   const choices = useMemo(() => (data ? buildChoices(data, filters, { service, truck: truckName, vehicle: vehicleName }) : null), [data, filters]);
   const settings = useMutation({
@@ -103,15 +106,19 @@ export default function CoveragePage() {
   const area = view && (panel.kind === "area" || panel.kind === "find") ? view.byPlace.get(panel.ref) ?? null : null;
   const technician = view && panel.kind === "technician" ? view.technicians.find((item) => item.technician.id === panel.id) ?? null : null;
   const radius = planKm ?? data?.settings.defaultRadiusKm ?? 0;
-  const missing = useMemo(() => (data?.technicians || []).filter((item) => !item.base), [data]);
-  const guessed = useMemo(() => (data?.technicians || []).filter((item) => item.base && item.baseSource === "last_seen"), [data]);
+  const fix = useMemo(() => (data ? toFix(data) : null), [data]);
   const onArea = useCallback((ref: string) => setPanel({ kind: "area", ref }), []);
   const onTechnician = useCallback((id: RecordId) => setPanel((now) => ({ kind: "technician", id, from: now.kind === "area" ? now.ref : null })), []);
 
   if (query.isError && !data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
-  if (!data || !view || !grid || !choices) return <Loading height={480} label="Loading the coverage map" />;
+  if (!data || !view || !grid || !choices || !fix) return <Loading height={480} label="Loading the coverage map" />;
 
   const set = data.settings;
+  const { missing, guessed, noJobs, far } = fix;
+  const inPlace = (item: CoverageTechnician) => (!filters.state || item.state === filters.state) && (!filters.district || item.district === filters.district) && (!filters.area || item.area === filters.area);
+  const idle = what || filters.vehicle || filters.who !== "all" ? 0 : noJobs.filter((item) => item.base && inPlace(item)).length;
+  const wide = filters.mode === "density" ? 0 : view.technicians.filter(({ technician: item }) => far.includes(item)).length;
+  const openRecord = (id: RecordId) => navigate(`/admin/technicians/${id}`);
   const filtered = Boolean(where || filters.service || filters.vehicle || filters.who !== "all");
   const districtOf = (item: AreaView) => `${item.district.name}, ${item.district.state}`;
   const selects = (
@@ -128,6 +135,7 @@ export default function CoveragePage() {
   const toggles = ([["technicians", "Technicians"], ["radius", "Service radius"], ["requests", "Requests"]] as const).map(([key, label]) => (
     <button key={key} type="button" aria-pressed={layers[key]} className={cn("cv-layer", layers[key] && "is-on")} onClick={() => setLayers({ ...layers, [key]: !layers[key] })}>{layers[key] ? <Icon name="check" /> : null}{label}</button>
   ));
+  const setShop = (item: CoverageTechnician) => { setPointing(null); setPanel({ kind: "place", id: item.id, name: item.name }); };
   const pick = (key: CoverageStatus) => { setPanel({ kind: "list" }); setTab(key); };
   const kpi = (key: CoverageStatus, label: string, sub: string) => (
     <button key={key} type="button" aria-pressed={tab === key && panel.kind === "list"} className={cn("ap-kpi cv-k", `is-${key}`, tab === key && panel.kind === "list" && "is-on")} onClick={() => pick(key)}><span>{label}</span><b>{loaded ? view.totals[key].toLocaleString("en-IN") : "—"}</b><small>{sub}</small></button>
@@ -141,7 +149,7 @@ export default function CoveragePage() {
   const exportCsv = () => {
     const cell = (value: unknown) => { const text = value == null ? "" : String(value); const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d/.test(text) ? `'${text}` : text; return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
     const head = ["Area", "District", "State", "Status", "Can reach", `Can arrive in ${set.targetMinutes} min`, "Fastest (min)", "Add", "Requests", "No technician found", "Arrivals", "Arrived in time", "Prospects"];
-    const lines = view.scope.map((item) => [item.place.name, item.district.name, item.district.state, STATUS[item.status].label, item.here.length, timed ? item.inTime.length : "", item.fastest == null ? "" : round(item.fastest), item.add ?? "", item.requests, item.none, item.arrivals, item.arrivedInTime, item.prospects].map(cell).join(","));
+    const lines = view.scope.map((item) => [item.place.name, item.district.name, item.district.state, STATUS[item.status].label, item.hereCount, timed ? item.inTimeCount : "", item.fastest == null ? "" : round(item.fastest), item.add ?? "", item.requests, item.none, item.arrivals, item.arrivedInTime, item.prospects].map(cell).join(","));
     const url = URL.createObjectURL(new Blob([[head.map(cell).join(","), ...lines].join("\n") + "\n"], { type: "text/csv" }));
     const link = document.createElement("a");
     link.href = url;
@@ -164,14 +172,14 @@ export default function CoveragePage() {
       {filtersOpen ? <div className="cv-sheet">{who}{selects}<div className="cv-toggles">{toggles}</div><Btn variant="dark" onClick={() => setFiltersOpen(false)}>Show {plural(view.scope.length, "area")}</Btn></div> : null}
 
       <div className={cn("cv-kpis", timed && "is-time")}>
-        <div className="ap-kpi"><span>{timed ? `In ${set.targetMinutes} min` : "Reachable"}</span><b>{loaded && view.timeKnown ? pct(view.percent) : "—"}</b><small>of {where || "the map"}{timed ? " in time" : ""}</small></div>
+        <div className="ap-kpi"><span>{timed ? `In ${set.targetMinutes} min` : "Reachable"}</span><b>{loaded && view.timeKnown ? pct(view.percent, allServed(view)) : "—"}</b><small>of {where || "the map"}{timed ? " in time" : ""}</small></div>
         {kpi("none", "No technician", "areas no one can reach")}
         {timed ? kpi("slow", "Too slow", `after ${set.targetMinutes} min`) : null}
         {kpi("few", timed ? "Too few in time" : "Too few", timed ? "some, but not enough" : `fewer than ${set.enough} can reach it`)}
         {kpi("ok", timed ? "Enough in time" : "Enough", timed ? `kept ${set.goalPercent}% of the time` : `${set.enough} or more can reach it`)}
         {timed
           ? <div className={cn("ap-kpi", view.arrivals > 0 && view.arrivedInTime / view.arrivals < set.goalPercent / 100 && "is-warn")}><span>Really arrived in {set.targetMinutes} min</span><b>{view.arrivals ? pct(view.arrivedInTime / view.arrivals) : "—"}</b><small>{view.arrivals ? `${view.arrivedInTime.toLocaleString("en-IN")} of ${plural(view.arrivals, "job")}, ${data.demand.days} days` : `no arrivals in ${data.demand.days} days`}</small></div>
-          : <><div className="ap-kpi"><span>Technicians based here</span><b>{loaded ? view.based.toLocaleString("en-IN") : "—"}</b><small>{what ? `doing ${what}` : "all services"}</small></div>
+          : <><div className="ap-kpi"><span>Technicians based here</span><b>{loaded ? view.based.toLocaleString("en-IN") : "—"}</b><small>{what ? `doing ${what}` : idle ? `${idle} more ${idle === 1 ? "gets" : "get"} no jobs` : "all services"}</small></div>
             <div className={cn("ap-kpi", view.none > 0 && "is-warn")}><span>No technician found</span><b>{loaded ? view.none.toLocaleString("en-IN") : "—"}</b><small>requests, last {data.demand.days} days</small></div></>}
       </div>
 
@@ -210,6 +218,7 @@ export default function CoveragePage() {
               </nav>
               <div className="cv-scroll">
                 {timed ? <TimeNotes data={data} view={view} /> : null}
+                {wide ? <div className="cv-notes"><Note tone="warn" icon="radar">{wide === 1 ? "1 technician says they go" : `${wide} technicians say they go`} further than {set.usualRadiusKm} km. If that is not true, the map looks better covered than it is. <button type="button" className="cv-see" onClick={() => setPanel({ kind: "missing" })}>See who</button></Note></div> : null}
                 {tab === "add" ? (
                   <>
                     <div className="cv-cap"><b>Best places for one more {person}</b>{timed ? `Ranked by the land and requests they could reach in ${set.targetMinutes} minutes.` : `Each with a ${set.defaultRadiusKm} km radius, the one that helps most first.`}</div>
@@ -222,7 +231,7 @@ export default function CoveragePage() {
                   </>
                 ) : <AreaRows view={view} status={tab} target={set.targetMinutes} days={data.demand.days} onOpen={onArea} />}
               </div>
-              {missing.length || guessed.length ? <button type="button" className="cv-miss" onClick={() => setPanel({ kind: "missing" })}><Icon name="location_off" />{[missing.length && `${plural(missing.length, "technician")} not on the map`, guessed.length && `${guessed.length} without a confirmed shop`].filter(Boolean).join(" · ")}<span>Fix</span></button> : null}
+              {missing.length || guessed.length || noJobs.length || far.length ? <button type="button" className="cv-miss" onClick={() => setPanel({ kind: "missing" })}><Icon name="warning" />{[missing.length && `${plural(missing.length, "technician")} not on the map`, guessed.length && `${guessed.length} without a confirmed shop`, noJobs.length && `${noJobs.length} ${noJobs.length === 1 ? "gets" : "get"} no jobs`, far.length && `${far.length} with a very large radius`].filter(Boolean).join(" · ")}<span>Fix</span></button> : null}
               <div className="cv-foot"><Btn variant="dark" icon="pin_drop" onClick={() => { const centre = view.scope[0]?.place; setPlanKm(null); if (centre) setPanel({ kind: "plan", point: { lat: centre.lat, lng: centre.lng } }); }} disabled={!view.scope.length}>Try a new technician</Btn><IconBtn icon="download" label="Export areas" onClick={exportCsv} disabled={!view.scope.length} /><IconBtn icon="refresh" label="Look for new places and roads" onClick={() => refresh.mutate()} disabled={refresh.isPending || data.work.running} /></div>
             </>
           ) : null}
@@ -233,7 +242,7 @@ export default function CoveragePage() {
           ) : null}
           {panel.kind === "area" && !area ? <><Head title="This area" onBack={() => setPanel({ kind: "list" })} /><Empty icon="info" title="Not on the map any more" /></> : null}
 
-          {panel.kind === "technician" ? (technician ? <TechnicianPanel data={data} view={view} item={technician} onBack={() => setPanel(panel.from ? { kind: "area", ref: panel.from } : { kind: "list" })} onOpen={() => navigate(`/admin/technicians/${technician.technician.id}`)} /> : <><Head title="This technician" onBack={() => setPanel({ kind: "list" })} /><Empty icon="info" title="Not in this view" sub="They may have gone off duty, or the filters no longer include them." /></>) : null}
+          {panel.kind === "technician" ? (technician ? <TechnicianPanel data={data} view={view} item={technician} onBack={() => setPanel(panel.from ? { kind: "area", ref: panel.from } : { kind: "list" })} onOpen={() => openRecord(technician.technician.id)} /> : <><Head title="This technician" onBack={() => setPanel({ kind: "list" })} /><Empty icon="info" title="Not in this view" sub="They may have gone off duty, or the filters no longer include them." /></>) : null}
 
           {panel.kind === "plan" ? <PlanPanel data={data} view={view} point={panel.point} radius={radius} person={person} onRadius={setPlanKm} onBack={() => setPanel({ kind: "list" })} onFind={(ref) => setPanel({ kind: "find", ref })} /> : null}
 
@@ -253,14 +262,15 @@ export default function CoveragePage() {
 
           {panel.kind === "missing" ? (
             <>
-              <Head title="Shops to set" sub={`${plural(missing.length, "technician")} not on the map · ${guessed.length} to confirm`} onBack={() => setPanel({ kind: "list" })} />
+              <Head title="Technicians to check" sub="What is saved for them makes the map wrong" onBack={() => setPanel({ kind: "list" })} />
               <div className="cv-scroll"><div className="cv-pad">
-                {missing.length ? <Note tone="warn" icon="location_off">Without a location they get no jobs and are left out of every number here.</Note> : null}
-                {[...missing, ...guessed].map((item) => (
-                  <div key={String(item.id)} className="cv-person"><Who initials={initials(item.name)} name={item.name} sub={item.base ? `Last seen near ${item.area}` : item.source === "typed" ? [item.area, item.district].join(", ") : "No location saved"} size="sm" /><Btn size="sm" onClick={() => { setPointing(null); setPanel({ kind: "place", id: item.id, name: item.name }); }}>Set shop</Btn></div>
-                ))}
-                {!missing.length && !guessed.length ? <Empty icon="check_circle" title="Every shop is set" /> : null}
-                {guessed.length ? <p className="cv-fine">For the ones last seen somewhere, the place they signed up from was replaced by where their phone was. Set the shop once and it stays.</p> : null}
+                {missing.length ? <FixList title="Not on the map" count={missing.length} note="Without a location they get no jobs and are left out of every number here." items={missing} sub={(item) => (item.source === "typed" ? [item.area, item.district].join(", ") : "No location saved")} action="Set shop" onAction={setShop} /> : null}
+                {noJobs.length ? <FixList title="Get no jobs" count={noJobs.length} note="Dispatch offers them nothing with what is saved, so they are not counted on the map." items={noJobs} sub={(item) => whyNoJobs(item.blocked)} action="Open record" onAction={(item) => openRecord(item.id)} /> : null}
+                {far.length ? <FixList title="Very large radius" count={far.length} note="Dispatch offers them jobs that far away. If they would not really go, ask them to lower it." items={far} sub={(item) => [`Goes ${item.radiusKm} km`, item.can.length ? null : "gets no jobs now"].filter(Boolean).join(" · ")} action="Open record" onAction={(item) => openRecord(item.id)}>
+                  <span className="cv-limit">Point out above<span className="cv-step"><button type="button" aria-label="Lower limit" disabled={settings.isPending} onClick={() => settings.mutate({ usualRadiusKm: whole(set.usualRadiusKm - 5, 5, 500) })}>−</button><b>{set.usualRadiusKm} km</b><button type="button" aria-label="Higher limit" disabled={settings.isPending} onClick={() => settings.mutate({ usualRadiusKm: whole(set.usualRadiusKm + 5, 5, 500) })}>+</button></span></span>
+                </FixList> : null}
+                {guessed.length ? <FixList title="Shop not confirmed" count={guessed.length} note="The place they signed up from was replaced by where their phone was. Set the shop once and it stays." items={guessed} sub={(item) => `Last seen near ${item.area}`} action="Set shop" onAction={setShop} /> : null}
+                {!missing.length && !guessed.length && !noJobs.length && !far.length ? <Empty icon="check_circle" title="Nothing to check" /> : null}
               </div></div>
             </>
           ) : null}
@@ -274,8 +284,20 @@ export default function CoveragePage() {
         </aside>
       </div>
       {adding && area ? <AddProspectDialog place={{ ref: area.place.ref, name: area.place.name, district: area.district.name }} services={data.services} trucks={choices.truck.list.map((item) => item.value)} vehicles={choices.vehicle.list.map((item) => item.value)} startService={filters.service} onClose={() => setAdding(false)} /> : null}
-      {traffic.measuredAt && timed && filters.hour == null ? <p className="cv-fine cv-stamp">Traffic measured {ago(traffic.measuredAt)} by {traffic.provider === "tomtom" ? "TomTom" : "Mappls"} · numbers updated {ago(data.generatedAt)}</p> : null}
+      {traffic.measuredAt && timed && filters.hour == null ? <p className="cv-fine cv-stamp">Traffic measured {ago(traffic.measuredAt)} by {providerName(traffic.provider ?? "")} · numbers updated {ago(data.generatedAt)}</p> : null}
     </div>
+  );
+}
+
+/** Technicians with the same thing to put right. */
+function FixList({ title, count, note, items, sub, action, onAction, children }: { title: string; count: number; note: string; items: CoverageTechnician[]; sub: (item: CoverageTechnician) => string; action: string; onAction: (item: CoverageTechnician) => void; children?: ReactNode }) {
+  return (
+    <section className="cv-field cv-fix" aria-label={title}>
+      <span>{title}<i>{count}</i></span>
+      <p className="cv-fine">{note}</p>
+      {children}
+      {items.map((item) => <div key={String(item.id)} className="cv-person"><Who initials={initials(item.name)} name={item.name} sub={sub(item)} size="sm" /><Btn size="sm" onClick={() => onAction(item)}>{action}</Btn></div>)}
+    </section>
   );
 }
 
@@ -286,8 +308,8 @@ function TimeNotes({ data, view }: { data: CoverageData; view: CoverageView }) {
     <div className="cv-notes">
       {!view.timeKnown ? <Note tone="warn" icon="schedule">{data.work.measuringRoads || data.work.running ? "Road times are being measured. This takes a few minutes." : "No road times yet, so arrival cannot be worked out here."}</Note> : null}
       {!traffic.configured ? <Note tone="warn" icon="warning">No live traffic is connected. Times are real road times on an empty road, so arrivals will often be slower.</Note>
-        : !view.trafficKnown ? <Note tone="warn" icon="warning">{view.filters.hour == null ? "Live traffic has not been measured here in the last hour." : `Traffic at ${hourName(view.filters.hour)} has not been measured here yet.`} Times are on an empty road.</Note> : null}
-      {settings.readyMinutes == null ? <Note tone="warn" icon="info">How long technicians take to accept and set off is not known yet. Set it above, or it is measured from your next jobs.</Note>
+        : !view.trafficKnown ? <Note tone="warn" icon="warning">{view.filters.hour == null ? trafficProblem(traffic) : `Traffic at ${hourName(view.filters.hour)} has not been measured here yet.`} Times are on an empty road.</Note> : null}
+      {settings.readyMinutes == null ? <Note tone="warn" icon="info">How long technicians take to accept and set off is not known yet{settings.readyMeasured.jobs ? ` (${settings.readyMeasured.jobs} of ${settings.readyMeasured.needed} jobs so far)` : ""}. Set it above, or it is measured from your next jobs.</Note>
         : !settings.readySetByAdmin ? <Note icon="info">Time to accept and set off is measured: {settings.readyMinutes} min, the middle of {plural(settings.readyMeasured.jobs, "job")}.</Note> : null}
     </div>
   );
@@ -301,10 +323,10 @@ function AreaRows({ view, status, target, days, onOpen }: { view: CoverageView; 
   return (
     <>
       {list.slice(0, limit).map((item) => {
-        const n = timed ? item.inTime.length : item.here.length;
+        const n = timed ? item.inTimeCount : item.hereCount;
         return (
           <button key={item.place.ref} type="button" className="cv-row" onClick={() => onOpen(item.place.ref)}>
-            <div><b>{item.place.name}</b><span>{timed ? (item.here.length ? [item.fastest == null ? null : `Fastest ${round(item.fastest)} min`, `${item.here.length} can reach it`].filter(Boolean).join(" · ") : `${item.district.name} · no one can reach it`) : item.requests ? `${item.district.name} · ${plural(item.requests, "request")} in ${days} days${item.none ? `, ${item.none} with no technician` : ""}` : item.district.name}</span>
+            <div><b>{item.place.name}</b><span>{timed ? (item.hereCount ? [item.fastest == null ? null : `Fastest ${round(item.fastest)} min`, `${item.hereCount} can reach it`].filter(Boolean).join(" · ") : `${item.district.name} · no one can reach it`) : item.requests ? `${item.district.name} · ${plural(item.requests, "request")} in ${days} days${item.none ? `, ${item.none} with no technician` : ""}` : item.district.name}</span>
               <div className="cv-bar"><i className={`is-${item.status}`} style={{ width: `${item.need ? Math.min(100, (100 * n) / item.need) : 0}%` }} /></div></div>
             <div className="cv-num"><b>{n}{item.need == null ? null : <small> / {item.need}</small>}</b><span>{timed ? `in ${target} min` : "can reach"}</span></div>
           </button>
@@ -327,15 +349,15 @@ function AreaPanel({ data, view, area, person, onBack, onTechnician, onService, 
   const services = useMemo(() => data.services.map((key) => {
     const able = data.technicians.filter((item) => item.can.some((value) => value.startsWith(`${key}|`)));
     const one = buildView({ ...data, technicians: able, places: [area.place] }, { ...view.grid, cells: [], byPlace: new Map([[area.place.ref, []]]) }, { ...view.filters, service: key, truck: "", state: "", district: "", area: "" }, Date.parse(data.generatedAt)).areas[0];
-    return { key, n: timed ? one?.inTime.length ?? 0 : one?.here.length ?? 0, status: one?.status ?? ("none" as CoverageStatus) };
+    return { key, n: timed ? one?.inTimeCount ?? 0 : one?.hereCount ?? 0, status: one?.status ?? ("none" as CoverageStatus) };
   }), [data, view, area, timed]);
   const nudge = timed ? null : nudgeOf(area);
-  const line = area.status === "ok" ? `${plural(timed ? area.inTime.length : area.here.length, person)} can ${timed ? `arrive in ${settings.targetMinutes} min. Enough to keep the promise.` : `reach ${name}. That is enough.`}`
-    : !area.here.length ? `No ${person} can reach ${name}.${area.add ? ` Add ${area.add}.` : ""}`
-      : !timed ? `Only ${plural(area.here.length, person)} can reach ${name}. Add ${area.add} more.`
-        : !area.inTime.length ? (area.fastest == null ? `${plural(area.here.length, person)} can reach ${name}, but no road has been measured yet.` : `${plural(area.here.length, person)} can reach ${name}, but the fastest takes ${round(area.fastest)} min.`)
-          : area.need == null ? `${plural(area.inTime.length, person)} can arrive in ${settings.targetMinutes} min, but none of them is usually on duty at ${hourName(view.hour)}.`
-            : `${plural(area.inTime.length, person)} can arrive in ${settings.targetMinutes} min. It needs about ${area.need}: add ${area.add} more.`;
+  const line = area.status === "ok" ? `${plural(timed ? area.inTimeCount : area.hereCount, person)} can ${timed ? `arrive in ${settings.targetMinutes} min. Enough to keep the promise.` : `reach ${name}. That is enough.`}`
+    : !area.hereCount ? `No ${person} can reach ${name}.${area.add ? ` Add ${area.add}.` : ""}`
+      : !timed ? `Only ${plural(area.hereCount, person)} can reach ${name}. Add ${area.add} more.`
+        : !area.inTimeCount ? (area.fastest == null ? `${plural(area.hereCount, person)} can reach ${name}, but no road has been measured yet.` : `${plural(area.hereCount, person)} can reach ${name}, but the fastest takes ${round(area.fastest)} min.`)
+          : area.need == null ? `${plural(area.inTimeCount, person)} can arrive in ${settings.targetMinutes} min, but none of them is usually on duty at ${hourName(view.hour)}.`
+            : `${plural(area.inTimeCount, person)} can arrive in ${settings.targetMinutes} min. It needs about ${area.need}: add ${area.add} more.`;
   const inArea = area.cells.filter((cell) => (timed ? view.quick : view.cover)[cell.i] > 0).length / Math.max(1, area.cells.length);
   return (
     <>
@@ -345,19 +367,19 @@ function AreaPanel({ data, view, area, person, onBack, onTechnician, onService, 
         {timed ? <TimeNotes data={data} view={view} /> : null}
         {timed ? (
           <>
-            <Trio items={[[area.inTime.length, "can arrive in time"], [area.fastest == null ? "—" : `${round(area.fastest)} min`, "fastest"], [pct(inArea), "of the area in time"]]} />
+            <Trio items={[[area.inTimeCount, "can arrive in time"], [area.fastest == null ? "—" : `${round(area.fastest)} min`, "fastest"], [pct(inArea, area.inTimeCount > 0), "of the area in time"]]} />
             <div className="cv-odds">
               <div><b>{pct(area.chance)}</b><span>chance that someone free arrives in time, {view.filters.who === "all" ? `at ${hourName(view.hour)}, from how often they were free in the last 4 weeks` : "right now"} (estimate)</span></div>
               <div><b>{area.arrivals ? pct(area.arrivedInTime / area.arrivals) : "—"}</b><span>{area.arrivals ? `really arrived in ${settings.targetMinutes} min: ${area.arrivedInTime} of ${plural(area.arrivals, "job")}, last ${data.demand.days} days` : `no arrivals here in the last ${data.demand.days} days`}</span></div>
             </div>
           </>
-        ) : <Trio items={[[pct(inArea), "of the area reachable"], [area.requests, `requests, ${data.demand.days} days`], [area.none, "no technician found"]]} />}
+        ) : <Trio items={[[pct(inArea, area.hereCount > 0), "of the area reachable"], [area.requests, `requests, ${data.demand.days} days`], [area.none, "no technician found"]]} />}
         {area.prospects ? <Link className="cv-here" to={at("/admin/prospects", { state: area.district.state, district: area.district.name, area: name })}><Icon name="call" />{plural(area.prospects, "prospect")} in {name}<Icon name="chevron_right" /></Link> : null}
         <div className="cv-field"><span>{timed ? `Can arrive in ${settings.targetMinutes} min, by service` : "Can reach it, by service"}</span>
           <div className="cv-cells">{services.map((item) => <button key={item.key} type="button" aria-label={`${service(item.key)}: ${item.n}, ${STATUS[item.status].label}`} className={cn("cv-cell", `is-${item.status}`, view.filters.service === item.key && "is-cur")} onClick={() => onService(view.filters.service === item.key ? "" : item.key)}><i aria-hidden="true" />{service(item.key)}<b>{item.n}</b></button>)}</div>
         </div>
         {nudge ? <Note icon="lightbulb">If {nudge.technician.name} goes {Math.ceil(nudge.km)} km instead of {nudge.technician.radiusKm}, they reach {name} too.</Note> : null}
-        <div className="cv-field"><span>{area.here.length ? "Closest technicians" : "Closest to reaching it"}</span>
+        <div className="cv-field"><span>{area.hereCount ? "Closest technicians" : "Closest to reaching it"}</span>
           {near.map((item) => {
             const live = exactOf(item.technician.id), total = live?.driveMinutes == null ? item.minutes : live.driveMinutes + (settings.readyMinutes ?? 0), late = timed && (total == null || total > settings.targetMinutes);
             return (
@@ -377,8 +399,7 @@ function AreaPanel({ data, view, area, person, onBack, onTechnician, onService, 
 
 function TechnicianPanel({ data, view, item, onBack, onOpen }: { data: CoverageData; view: CoverageView; item: PlacedTechnician; onBack: () => void; onOpen: () => void }) {
   const { technician } = item, timed = view.filters.mode === "time";
-  const mine = (list: { technician: { id: RecordId } }[]) => list.some((other) => other.technician.id === technician.id);
-  const reached = view.areas.filter((area) => mine(area.here)), only = reached.filter((area) => area.here.length === 1), quick = reached.filter((area) => mine(area.inTime));
+  const { reached, only, quick } = useMemo(() => servedBy(data, view, item), [data, view, item]);
   const state = { free: "On duty, free", duty: "On duty, not taking jobs", job: "On a job", off: "Offline" }[technician.now];
   return (
     <>
@@ -387,6 +408,7 @@ function TechnicianPanel({ data, view, item, onBack, onOpen }: { data: CoverageD
         <Trio items={[[`${technician.radiusKm} km`, technician.radiusSet ? "service radius" : "radius not set, default used"], [reached.length, "areas reached"], timed ? [quick.length, `in ${data.settings.targetMinutes} min`] : [only.length, "where they are the only one"]]} />
         {technician.baseSource === "last_seen" ? <Note tone="warn" icon="location_off">Their shop is not confirmed. This is where they were last seen.</Note> : null}
         <Note tone={only.length ? "warn" : undefined} icon="info">{only.length ? `The only one reaching ${only.slice(0, 3).map((area) => area.place.name).join(", ")}${only.length > 3 ? ` and ${only.length - 3} more` : ""}. If they stop, we lose ${only.length === 1 ? "it" : "them"}.` : "Every place they reach has someone else too."}</Note>
+        {technician.radiusSet && technician.radiusKm > data.settings.usualRadiusKm ? <Note tone="warn" icon="radar">{technician.radiusKm} km is very far. Dispatch offers them jobs anywhere in it, and the map counts all of it as served.</Note> : null}
         {!technician.radiusSet ? <Note tone="warn" icon="warning">They have not set how far they go, so dispatch offers them jobs at any distance.</Note> : null}
         <KV rows={[["Right now", state], ["Seen", technician.liveAt ? ago(technician.liveAt) : "never"], ["Vehicles", [...new Set(technician.can.map((key) => key.split("|")[1]))].map(vehicleName).join(", ") || "—"], ...(technician.trucks.length ? [["Tow trucks", technician.trucks.map(truckName).join(", ")] as [ReactNode, ReactNode]] : [])]} />
         <div className="cv-field"><span>Services they can be offered</span><span className="pp-svc">{[...new Set(technician.can.map((key) => key.split("|")[0]))].map((key) => <span key={key}>{service(key)}</span>)}</span>{!technician.can.length ? <p className="cv-fine">None: dispatch would not offer them any job with what they have set up.</p> : null}</div>
@@ -408,7 +430,7 @@ function PlanPanel({ data, view, point, radius, person, onRadius, onBack, onFind
         <Note icon="touch_app"><b>One more {person}.</b> Tap the map to move them. Nothing is saved: this is only to see the effect.</Note>
         {timed ? <TimeNotes data={data} view={view} /> : null}
         <label className="cv-range"><span>Service radius<b>{radius} km</b></span><input type="range" min={2} max={60} step={1} value={radius} aria-label="Service radius in kilometres" onChange={(event) => onRadius(Number(event.target.value))} /></label>
-        <div className="cv-from"><div><b>{pct(view.percent)}</b>{timed ? `in ${data.settings.targetMinutes} min now` : "reachable now"}</div><Icon name="arrow_forward" /><div><b>{pct(after)}</b>with this technician</div></div>
+        <div className="cv-from"><div><b>{pct(view.percent, allServed(view))}</b>{timed ? `in ${data.settings.targetMinutes} min now` : "reachable now"}</div><Icon name="arrow_forward" /><div><b>{pct(after)}</b>with this technician</div></div>
         <Trio items={[[gain.places.length, "areas gain cover"], [gain.none, `missed requests (${data.demand.days} days) in reach`]]} />
         <div className="cv-field"><span>New places reached</span><p className="cv-places">{gain.places.length ? gain.places.slice(0, 40).join(", ") + (gain.places.length > 40 ? ` and ${gain.places.length - 40} more` : "") : timed ? "Every place they could reach in time already has a technician in time." : "Every place in this circle already has a technician."}</p></div>
       </div></div>

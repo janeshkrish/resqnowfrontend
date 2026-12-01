@@ -20,7 +20,7 @@ const technician = (n: number, name: string, place: string | null, over: Record<
   return {
     id: id(n), name, owner: null, phoneMasked: "+91 98••• ••210", base: point, baseSource: point ? "admin" : "none", live: point, liveAt: new Date().toISOString(),
     state: point ? "Tamil Nadu" : "Not set", district: point ? "Coimbatore" : "Not set", area: place ?? "Not set", placeRef: spot?.[0] ?? null, source: point ? "map" : "none",
-    radiusKm: 10, radiusSet: true, services: ["flat-tire", "battery"], can: ["flat-tire|car", "flat-tire|bike", "battery|car"], trucks: [], now: "free", hidden: false, free: Array(24).fill(0.5), ...over,
+    radiusKm: 10, radiusSet: true, services: ["flat-tire", "battery"], can: ["flat-tire|car", "flat-tire|bike", "battery|car"], blocked: [] as string[], trucks: [], now: "free", hidden: false, free: Array(24).fill(0.5), ...over,
   };
 };
 
@@ -29,7 +29,7 @@ export function coverageWorld() {
   return {
     map: {
       generatedAt: new Date().toISOString(),
-      settings: { targetMinutes: 25, readyMinutes: 4 as number | null, readySetByAdmin: false, readyMeasured: { minutes: 4 as number | null, jobs: 38 }, goalPercent: 90, enough: 2, defaultRadiusKm: 10, placeReachKm: 4, prospectKeepDays: 180 },
+      settings: { targetMinutes: 25, readyMinutes: 4 as number | null, readySetByAdmin: false, readyMeasured: { minutes: 4 as number | null, jobs: 38, needed: 10 }, goalPercent: 90, enough: 2, defaultRadiusKm: 10, usualRadiusKm: 40, readyMinJobs: 10, placeReachKm: 4, prospectKeepDays: 180 },
       services: ["towing", "flat-tire", "battery", "mechanical", "lockout"],
       districts: [{ ref: district.ref, name: district.name, state: district.state, status: "ready", outline: district.outline }],
       places: district.places.map(([ref, name, kind, lat, lng]) => ({ ref, name, kind, lat, lng, districtRef: district.ref })),
@@ -47,7 +47,7 @@ export function coverageWorld() {
         } as Record<string, unknown[]>,
       },
       travel: { times: {} as Record<string, Record<string, number>>, pace: 110 as number | null, paceByDistrict: {} as Record<string, number>, measured: 120 },
-      traffic: { configured: true, provider: "tomtom" as string | null, measuredAt: new Date(Date.now() - 6 * 60_000).toISOString() as string | null, now: { [district.ref]: 1.2 } as Record<string, number>, nowByPlace: {} as Record<string, number>, byHour: { [district.ref]: Array.from({ length: 24 }, (_, hour) => (hour === 18 ? 1.8 : hour === 3 ? null : 1.1)) } as Record<string, (number | null)[]>, samples: 200 },
+      traffic: { configured: true, providers: ["tomtom"], problems: [] as { provider: string; reason: string; at: string }[], provider: "tomtom" as string | null, measuredAt: new Date(Date.now() - 6 * 60_000).toISOString() as string | null, now: { [district.ref]: 1.2 } as Record<string, number>, nowByPlace: {} as Record<string, number>, byHour: { [district.ref]: Array.from({ length: 24 }, (_, hour) => (hour === 18 ? 1.8 : hour === 3 ? null : 1.1)) } as Record<string, (number | null)[]>, samples: 200 },
       prospects: { [annur]: 2 } as Record<string, number>,
       work: { running: false, importing: false, measuringRoads: false, districts: [{ ref: district.ref, name: district.name, state: district.state, status: "ready", error: null as string | null, importedAt: new Date().toISOString() }] },
     },

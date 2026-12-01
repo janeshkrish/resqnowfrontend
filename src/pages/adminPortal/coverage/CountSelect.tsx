@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Icon } from "../ui";
 
+// Seven districts have thousands of places: the list shows the first ones, and the search finds the rest.
+const SHOWN = 150;
 export type CountOption = { value: string; label: string; count: number };
 
 /** A filter whose every choice shows the number it would leave. Long lists can be searched. */
@@ -29,8 +31,10 @@ export function CountSelect({ label, all, icon, value, total, options, onChange,
   }, [open]);
 
   const current = options.find((option) => option.value === value);
-  const shown = text.trim() ? options.filter((option) => option.label.toLowerCase().includes(text.trim().toLowerCase())) : options;
-  const max = Math.max(1, ...options.map((option) => option.count));
+  const found = !open ? [] : text.trim() ? options.filter((option) => option.label.toLowerCase().includes(text.trim().toLowerCase())) : options;
+  const shown = found.slice(0, SHOWN);
+  if (!text.trim() && current && found.length > SHOWN && !shown.includes(current)) shown.unshift(current);
+  const max = options.reduce((most, option) => Math.max(most, option.count), 1);
   const pick = (next: string) => {
     setOpen(false);
     setText("");
@@ -60,6 +64,7 @@ export function CountSelect({ label, all, icon, value, total, options, onChange,
           <div id={listId} className="cv-opts" role="listbox" aria-label={label}>
             {text.trim() ? null : row({ value: "", label: all, count: total }, false)}
             {shown.map((option) => row(option, true))}
+            {found.length > shown.length ? <p className="cv-nothing">{(found.length - shown.length).toLocaleString("en-IN")} more: type to find one</p> : null}
             {text.trim() && !shown.length ? <p className="cv-nothing">Nothing called “{text.trim()}”</p> : null}
           </div>
         </div>

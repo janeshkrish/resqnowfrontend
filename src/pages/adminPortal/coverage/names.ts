@@ -1,6 +1,6 @@
 import type { Prospect, ProspectOutcome, ProspectStage } from "../api/coverageApi";
 import type { Tone } from "../ui";
-import type { CoverageStatus } from "./types";
+import type { CoverageData, CoverageStatus } from "./types";
 
 const title = (key: string) => key.replace(/[-_]+/g, " ").replace(/^./, (letter) => letter.toUpperCase());
 /** "heavy-duty-wrecker" → "Heavy duty wrecker". */
@@ -10,6 +10,28 @@ export const plural = (n: number, word: string, many = `${word}s`) => `${n.toLoc
 /** 0 → "12 am", 18 → "6 pm". */
 export const hourName = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? "am" : "pm"}`;
 export const round = (n: number) => Math.round(n);
+/** A share in whole percent. 100% only when it is all of it, and 0% only when it is none: rounding must not hide the rest. */
+export const percent = (value: number, all = true) => (value <= 0 ? "0%" : value > 1 - 1e-9 && all ? "100%" : value < 0.005 ? "<1%" : `${Math.min(99, Math.round(value * 100))}%`);
+
+// Dispatch's reasons for offering someone nothing, the one to put right first.
+const REASONS: [RegExp, string][] = [
+  [/^service_profile_missing$/, "No services saved"],
+  [/^vehicle_profile_missing$/, "No vehicle types saved"],
+  [/^tow_truck_profile_missing$/, "No tow truck saved"],
+  [/^tow_truck_unavailable$/, "Their tow truck is marked not available"],
+  [/^tow_truck_mismatch$/, "Their tow truck does not fit the vehicles they take"],
+  [/^vehicle_mismatch$/, "Their vehicle types do not fit their services"],
+  [/^ev_/, "Their EV details are not complete"],
+];
+/** Why someone gets no jobs, in words an admin can act on. */
+export const whyNoJobs = (codes: string[]) => REASONS.filter(([test]) => codes.some((code) => test.test(code))).map(([, text]) => text).slice(0, 2).join(" · ") || "None of their services can be booked";
+
+export const providerName = (key: string) => ({ tomtom: "TomTom", mappls: "Mappls" })[key] ?? title(key);
+/** Why there is no live traffic although it is set up. */
+export const trafficProblem = ({ providers, problems }: Pick<CoverageData["traffic"], "providers" | "problems">) => {
+  const why = { refused: "refused our key or account", quota: "says we have used up our limit", silent: "is not answering" };
+  return problems.length ? `${problems.map((item) => `${providerName(item.provider)} ${why[item.reason]}`).join(", and ")}.` : `Live traffic is set up with ${providers.map(providerName).join(" and ")}, but has not been measured here in the last hour.`;
+};
 
 export const STATUS: Record<CoverageStatus, { label: string; tone: Tone; tab: string }> = {
   none: { label: "No technician", tone: "bad", tab: "None" },

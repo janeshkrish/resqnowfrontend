@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, LineString, Point, Polygon, Position } from "geojson";
 
-import { gainOf, toLatLng, type AreaView, type CoverageView, type PlacedTechnician } from "./model";
+import { gainOf, toLatLng, toXY, type AreaView, type CoverageView, type Grid, type PlacedTechnician } from "./model";
 import { DENSITY_STEPS } from "./names";
 import type { CoverageData, LatLng } from "./types";
 
@@ -22,15 +22,26 @@ const ringOf = ({ lat, lng }: LatLng, km: number, steps = 72): Position[] => {
 };
 export const circle = (point: LatLng, km: number, properties: Record<string, unknown> = {}): Feature<Polygon> => ({ type: "Feature", properties, geometry: { type: "Polygon", coordinates: [ringOf(point, km)] } });
 
+// The hexagons stay where they are while the filters change: their corners are worked out once.
+const hexagons = new WeakMap<Grid, Position[][]>();
+function hexagonsOf(grid: Grid) {
+  const kept = hexagons.get(grid);
+  if (kept) return kept;
+  const corners = Array.from({ length: 7 }, (_, i) => { const angle = Math.PI / 6 + ((i % 6) * Math.PI) / 3; return [grid.hexKm * Math.cos(angle), grid.hexKm * Math.sin(angle)]; });
+  const rings = grid.cells.map((cell) => corners.map(([dx, dy]) => { const at = toLatLng(grid, cell.x + dx, cell.y + dy); return [at.lng, at.lat]; }));
+  hexagons.set(grid, rings);
+  return rings;
+}
+
 /** Every hexagon with what it shows: how well it is served, or how many technicians are near. */
 export function cellShapes(data: CoverageData, view: CoverageView, plan: Plan): FeatureCollection<Polygon> {
   const { grid, filters } = view, dense = filters.mode === "density";
   const added = new Set(plan ? gainOf(data, view, plan.point, plan.radiusKm).cells.map((cell) => cell.i) : []);
-  const corners = Array.from({ length: 7 }, (_, i) => { const angle = Math.PI / 6 + ((i % 6) * Math.PI) / 3; return [grid.hexKm * Math.cos(angle), grid.hexKm * Math.sin(angle)]; });
+  const rings = hexagonsOf(grid);
   return list(grid.cells.map((cell) => {
     const near = view.dense[cell.i];
     const kind = dense ? `d${near ? DENSITY_STEPS.reduce((best, step, i) => (near >= step.from ? i : best), 0) + 1 : 0}` : added.has(cell.i) ? "few" : view.level(cell);
-    return { type: "Feature", properties: { kind, in: view.inScope(cell) ? 1 : 0 }, geometry: { type: "Polygon", coordinates: [corners.map(([dx, dy]) => { const at = toLatLng(grid, cell.x + dx, cell.y + dy); return [at.lng, at.lat]; })] } };
+    return { type: "Feature", properties: { kind, in: view.inScope(cell) ? 1 : 0 }, geometry: { type: "Polygon", coordinates: [rings[cell.i]] } };
   }));
 }
 
@@ -69,13 +80,51 @@ export function boundsOf(points: LatLng[]): Bounds | null {
 }
 const corners = (point: LatLng, km: number): LatLng[] => ringOf(point, km, 4).map(([lng, lat]) => ({ lat, lng }));
 
+const APART_KM = 25;
+/**
+ * A district can have a small piece hundreds of kilometres away. Looking at everything, the map is not stretched
+ * to it unless someone works there, help was asked for there, or it is a good part of the land.
+ */
+function mainLand(view: CoverageView) {
+  const squareOf = ({ x, y }: { x: number; y: number }) => [Math.floor(x / APART_KM), Math.floor(y / APART_KM)], key = (cx: number, cy: number) => `${cx}:${cy}`;
+  const squares = new Map<string, { cells: CoverageView["cells"]; cx: number; cy: number; part: number }>();
+  for (const cell of view.cells) {
+    const [cx, cy] = squareOf(cell), known = squares.get(key(cx, cy));
+    if (known) known.cells.push(cell);
+    else squares.set(key(cx, cy), { cells: [cell], cx, cy, part: -1 });
+  }
+  const parts: { cells: CoverageView["cells"]; wanted: boolean }[] = [];
+  for (const start of squares.values()) {
+    if (start.part >= 0) continue;
+    const part = { cells: [] as CoverageView["cells"], wanted: false }, open = [start];
+    start.part = parts.length;
+    while (open.length) {
+      const { cells, cx, cy } = open.pop()!;
+      part.cells.push(...cells);
+      for (let dx = -1; dx <= 1; dx += 1) for (let dy = -1; dy <= 1; dy += 1) {
+        const next = squares.get(key(cx + dx, cy + dy));
+        if (next && next.part < 0) { next.part = parts.length; open.push(next); }
+      }
+    }
+    part.wanted = part.cells.length >= view.cells.length * 0.1;
+    parts.push(part);
+  }
+  if (parts.length < 2) return view.cells;
+  const want = (at: { x: number; y: number }) => { const [cx, cy] = squareOf(at), square = squares.get(key(cx, cy)); if (square) parts[square.part].wanted = true; };
+  view.technicians.forEach(want);
+  view.scope.forEach((area) => { if (area.requests) want(toXY(view.grid, area.place)); });
+  const wanted = parts.filter((part) => part.wanted).flatMap((part) => part.cells);
+  return wanted.length ? wanted : view.cells;
+}
+
 /**
  * What the chosen filters are about, for the map to glide to: the land itself, or while the place names are
  * still loading the district's border, or the technicians, or everyone.
  */
 export function frameOf(data: CoverageData, view: CoverageView): Bounds | null {
   const { filters, grid } = view;
-  if (view.cells.length) return boundsOf(view.cells.map((cell) => toLatLng(grid, cell.x, cell.y)));
+  // A district or an area is shown whole: that is what was asked for.
+  if (view.cells.length) return boundsOf((filters.district || filters.area ? view.cells : mainLand(view)).map((cell) => toLatLng(grid, cell.x, cell.y)));
   const districts = data.districts.filter((district) => (!filters.state || district.state === filters.state) && (!filters.district || district.name === filters.district));
   const border = filters.state || filters.district ? districts.flatMap((district) => district.outline.flat().map(([lng, lat]) => ({ lat, lng }))) : [];
   if (border.length) return boundsOf(border);

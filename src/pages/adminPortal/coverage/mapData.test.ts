@@ -8,7 +8,7 @@ import type { CoverageData, CoverageFilters } from "./types";
 
 const ring: [number, number][] = [[76.8, 10.8], [77.2, 10.8], [77.2, 11.2], [76.8, 11.2], [76.8, 10.8]];
 const data = (over: Partial<CoverageData> = {}) => ({
-  settings: { targetMinutes: 25, readyMinutes: 4, readySetByAdmin: false, readyMeasured: { minutes: 4, jobs: 3 }, goalPercent: 90, enough: 1, defaultRadiusKm: 10, placeReachKm: 4, prospectKeepDays: 180 },
+  settings: { targetMinutes: 25, readyMinutes: 4, readySetByAdmin: false, readyMeasured: { minutes: 4, jobs: 30, needed: 10 }, goalPercent: 90, enough: 1, defaultRadiusKm: 10, usualRadiusKm: 40, readyMinJobs: 10, placeReachKm: 4, prospectKeepDays: 180 },
   services: ["battery"], districts: [{ ref: "1", name: "Coimbatore", state: "Tamil Nadu", status: "ready", outline: [ring] }],
   places: [{ ref: "11", name: "Near", kind: "town", lat: 11, lng: 77, districtRef: "1" }, { ref: "12", name: "Far", kind: "town", lat: 11.15, lng: 77.15, districtRef: "1" }],
   technicians: [{ id: "t1", state: "Tamil Nadu", district: "Coimbatore", area: "Near", placeRef: "11", base: { lat: 11, lng: 77 }, live: null, radiusKm: 5, can: ["battery|car"], now: "free", hidden: false, free: Array(24).fill(1), trucks: [] }],
@@ -63,5 +63,20 @@ describe("what the map draws", () => {
     expect(east).toBeGreaterThan(77);
     const nobody = data({ places: [], districts: [], technicians: [] });
     expect(frameOf(nobody, viewOf(nobody))).toBeNull();
+  });
+  it("is not stretched to a small piece far away, unless someone is there, help was asked for there, or it was chosen", () => {
+    const base = data();
+    const districts = [...base.districts, { ref: "2", name: "Puducherry", state: "Puducherry", status: "ready", outline: [[[82, 16.5], [82.5, 16.5], [82.5, 17], [82, 17], [82, 16.5]]] as [number, number][][] }];
+    const inland = Array.from({ length: 25 }, (_, i) => ({ ref: `5${i}`, name: `Inland ${i}`, kind: "village", lat: 10.82 + (i % 5) * 0.08, lng: 76.82 + Math.floor(i / 5) * 0.08, districtRef: "1" }));
+    const places = [...base.places, ...inland, { ref: "21", name: "Yanam", kind: "town", lat: 16.73, lng: 82.21, districtRef: "2" }];
+    const north = (source: CoverageData, change: Partial<CoverageFilters> = {}) => frameOf(source, viewOf(source, change))![1][1];
+    const far = data({ districts, places });
+    expect(far.places).toHaveLength(28);
+    expect(north(far)).toBeLessThan(12);
+    expect(north(far, { district: "Puducherry" })).toBeGreaterThan(16);
+    expect(north(far, { area: "Yanam" })).toBeGreaterThan(16);
+    expect(north(far, { state: "Puducherry" })).toBeGreaterThan(16);
+    expect(north(data({ districts, places, technicians: [{ ...far.technicians[0], base: { lat: 16.73, lng: 82.21 } }] }))).toBeGreaterThan(16);
+    expect(north(data({ districts, places, demand: { days: 90, total: 1, placed: 1, byPlace: { 21: [{ service: "battery", vehicle: "car", none: true, minutes: null }] } } }))).toBeGreaterThan(16);
   });
 });

@@ -113,7 +113,6 @@ const PaymentStep = ({ servicePrice, onPaymentConfirm }: PaymentStepProps) => {
           description: "Roadside Assistance Service",
           image: "/favicon.ico",
           handler: function (response: any) {
-            console.log("Payment successful:", response);
             onPaymentConfirm({
               timing: paymentTiming,
               method: paymentMethod as any,

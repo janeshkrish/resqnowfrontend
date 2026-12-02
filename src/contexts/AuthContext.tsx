@@ -160,7 +160,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error(msg);
       }
 
-      console.log("[Auth] login response", data);
       if (version !== sessionVersion.current) throw new Error("This sign-in was replaced by another session.");
       const resolvedRole = String(data?.role || data?.user?.role || "").trim().toLowerCase();
       if (resolvedRole === "admin") {

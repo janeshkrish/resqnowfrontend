@@ -6,6 +6,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import { resolveApiConfiguration } from "./src/lib/apiConfig";
 import { verifyThozhanDist } from "./scripts/thozhan-artifacts.mjs";
 import { createNativeBuildModePlugin } from "./scripts/android-build-mode.mjs";
+import { productionLogStripping } from "./scripts/production-logs.mjs";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode, command }) => {
@@ -35,6 +36,7 @@ export default defineConfig(({ mode, command }) => {
   const razorpayScriptRuntimePattern = /^https:\/\/checkout\.razorpay\.com\/v1\/checkout\.js(?:\?.*)?$/i;
 
   return {
+    esbuild: command === "build" ? productionLogStripping : undefined,
     build: {
       outDir: "dist",
       manifest: true,

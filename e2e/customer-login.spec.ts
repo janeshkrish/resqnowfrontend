@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 // Customer log in with a mobile number. The page runs the real Firebase SDK; the test stands
@@ -53,6 +54,7 @@ async function openLogin(page: Page, { known = true, serverDownOnce = false, sen
   // A successful sign-in now hydrates the server's current profile. Anonymous
   // and unknown tokens must still be refused by this boundary.
   const sessions = new Map<string, Json>();
+  let googleChallenge = "";
   page.on("pageerror", (error) => errors.push(error.message));
   if (clock) await page.clock.install();
 
@@ -136,7 +138,24 @@ async function openLogin(page: Page, { known = true, serverDownOnce = false, sen
       sessions.set("e2e-email-token", { ...user, subscription: "free" });
       return reply(200, { token: "e2e-email-token", role: "user", user });
     }
-    if (url.pathname === "/api/auth/google/url") return reply(200, { url: "https://accounts.e2e.test/o/oauth2/auth?state=web" });
+    if (url.pathname === "/api/auth/google/url") {
+      googleChallenge = url.searchParams.get("challenge") || "";
+      return reply(200, { url: "https://accounts.e2e.test/o/oauth2/auth?state=web" });
+    }
+    // Like the server: the one-time code works only with the secret whose hash started the sign-in.
+    if (url.pathname === "/api/auth/google/exchange") {
+      const verifier = String(body.verifier || "");
+      const matches = !!googleChallenge && createHash("sha256").update(verifier).digest("base64url") === googleChallenge;
+      if (body.code !== "e2e-google-code" || !matches) return reply(400, { error: "This Google sign-in has expired. Please try again." });
+      googleChallenge = "";
+      sessions.set("e2e-google-token", { ...ACCOUNT, id: 77, name: "Asha Raman", email: "asha@example.test", subscription: "free" });
+      return reply(200, { token: "e2e-google-token" });
+    }
+    if (url.pathname === "/api/auth/verify") {
+      const token = request.headers().authorization?.replace(/^Bearer /, "");
+      const profile = token ? sessions.get(token) : undefined;
+      return profile ? reply(200, { user: { ...profile, full_name: profile.name }, valid: true }) : reply(401, { error: "Invalid token" });
+    }
     if (url.pathname === "/api/auth/me") {
       const token = request.headers().authorization?.replace(/^Bearer /, "");
       const profile = token ? sessions.get(token) : undefined;
@@ -365,5 +384,27 @@ test("Continue with Google goes to Google, and a failed Google login is explaine
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page).toHaveURL(/accounts\.e2e\.test\/o\/oauth2\/auth/);
   await expect(page.getByRole("heading", { name: "Choose an account" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("Google sign-in comes back with a one-time code that only this browser can use", async ({ page }) => {
+  const { errors, api } = await openLogin(page);
+
+  // Someone else's link with a login token in it signs no one in (checklist #11).
+  await page.goto("/auth/success?token=e2e-google-token");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await storedToken(page)).toBeNull();
+  // Nor does a one-time code when this browser never started a Google sign-in (#13).
+  await page.goto("/auth/success?code=e2e-google-code");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await storedToken(page)).toBeNull();
+
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page.getByRole("heading", { name: "Choose an account" })).toBeVisible();
+  // Google sends the person back with the code.
+  await page.goto("/auth/success?code=e2e-google-code");
+  await expect.poll(() => storedToken(page)).toBe("e2e-google-token");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+  expect(api.filter((call) => call.path === "/api/auth/google/exchange")).toHaveLength(1);
   expect(errors).toEqual([]);
 });

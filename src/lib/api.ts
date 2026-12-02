@@ -740,8 +740,9 @@ const mockApi = (url: URL, method: string, body: AnyRecord, requestHeaders = new
   const q = url.searchParams;
 
   if (path === "/api/auth/google/url" && method === "GET") {
-    return json({ url: `${runtimeOrigin()}/auth/success?token=${encodeURIComponent(DEMO_USER_TOKEN)}` });
+    return json({ url: `${runtimeOrigin()}/auth/success?code=demo-google-sign-in-code` });
   }
+  if (path === "/api/auth/google/exchange" && method === "POST") return json({ token: DEMO_USER_TOKEN });
   if (path === "/api/auth/verify" && method === "GET") return json({ token: DEMO_USER_TOKEN, user: ensureUserProfile() });
   if (path === "/api/auth/me" && method === "GET") return getUserToken() ? json(ensureUserProfile()) : json({ error: "Unauthorized" }, 401);
   if (path === "/api/auth/logout" && method === "POST") return json({ success: true });

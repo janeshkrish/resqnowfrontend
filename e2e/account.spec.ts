@@ -102,7 +102,8 @@ test("Account: who you are, the three shortcuts, the plan and the settings list"
   // The settings list, with what is chosen now.
   const list = page.locator(".rq-ac-list");
   await expect(list.locator(".rq-ac-row")).toHaveCount(6);
-  await expect(list.getByRole("button", { name: "Alerts Off" })).toBeVisible();
+  // Checklist #18: phone alerts are on until the customer turns them off.
+  await expect(list.getByRole("button", { name: "Alerts On" })).toBeVisible();
   await expect(list.getByRole("button", { name: "Appearance Match phone" })).toBeVisible();
   await expect(list.getByRole("link", { name: "Work with ResQNow Join as a technician" })).toHaveAttribute("href", "/technician/login");
   const foot = page.locator(".rq-ac-foot");

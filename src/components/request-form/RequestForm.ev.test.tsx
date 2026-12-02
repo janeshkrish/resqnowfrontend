@@ -23,7 +23,7 @@ vi.mock("@/hooks/useUnifiedServiceRequestFlow", () => ({ useUnifiedServiceReques
 } }));
 
 function show(service: string, family: "ev" | "car" | "bike" = "ev") {
-  return render(<MemoryRouter initialEntries={[`/request-service/${service}/${family}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/request-service/:serviceId/:family" element={<RequestForm family={family} />} /></Routes></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[`/request-service/${service}/${family}`]}><Routes><Route path="/request-service/:serviceId/:family" element={<RequestForm family={family} />} /></Routes></MemoryRouter>);
 }
 
 beforeEach(() => {

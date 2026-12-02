@@ -7,7 +7,7 @@ describe('legacy technician signup contract', () => {
   beforeEach(() => { vi.stubGlobal('ResizeObserver',class { observe() {} unobserve() {} disconnect() {} }); });
   afterEach(() => { vi.unstubAllGlobals(); });
   it('renders the existing option catalog and preserves independently selected vehicles', () => {
-    render(<MemoryRouter future={{ v7_startTransition:true,v7_relativeSplatPath:true }}><TechnicianSignupForm onSubmit={vi.fn()} isSubmitting={false} /></MemoryRouter>);
+    render(<MemoryRouter><TechnicianSignupForm onSubmit={vi.fn()} isSubmitting={false} /></MemoryRouter>);
     expect(screen.getByRole('heading',{name:'Technician Registration'})).toBeInTheDocument();
     const car=screen.getByRole('checkbox',{name:'Car'});
     const bike=screen.getByRole('checkbox',{name:'Bike'});

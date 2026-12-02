@@ -117,7 +117,7 @@ const Register = () => {
     } catch (googleError) {
       console.error("Google Sign-up Error:", googleError);
       if (isMounted.current) {
-        toast.error("Something went wrong with Google Sign-up");
+        toast.error(googleError instanceof Error && !(googleError instanceof TypeError) && googleError.message ? googleError.message : "Something went wrong with Google Sign-up");
       }
     } finally {
       if (isMounted.current) {

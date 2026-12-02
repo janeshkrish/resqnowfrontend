@@ -6,7 +6,7 @@ const auth = vi.hoisted(() => ({ isAuthenticated: true }));
 vi.mock("@/contexts/TechnicianAuthContext", () => ({ useTechnicianAuth: () => auth }));
 beforeEach(() => { sessionStorage.clear(); auth.isAuthenticated = true; });
 const Destination = () => { const location = useLocation(); return <div data-testid="destination">{JSON.stringify({ search: location.search, state: location.state })}</div>; };
-const show = () => render(<MemoryRouter initialEntries={["/technician/job/101?alertAction=accept&offerId=81"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/technician/job/:jobId" element={<JobDeepLink />} /><Route path="/technician/dashboard" element={<Destination />} /><Route path="/technician/login" element={<div>Login</div>} /></Routes></MemoryRouter>);
+const show = () => render(<MemoryRouter initialEntries={["/technician/job/101?alertAction=accept&offerId=81"]}><Routes><Route path="/technician/job/:jobId" element={<JobDeepLink />} /><Route path="/technician/dashboard" element={<Destination />} /><Route path="/technician/login" element={<div>Login</div>} /></Routes></MemoryRouter>);
 it("preserves the priced offer identity when forwarding a notification action", async () => {
   show();
   const destination = JSON.parse((await screen.findByTestId("destination")).textContent!);

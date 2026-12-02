@@ -105,7 +105,7 @@
     "react-hot-toast": "^2.6.0",
     "react-leaflet": "^4.2.1",
     "react-resizable-panels": "^2.1.3",
-    "react-router-dom": "^6.26.2",
+    "react-router-dom": "^7.18.7",
     "recharts": "^2.12.7",
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3",
@@ -144,6 +144,12 @@
     "vitest": "4.1.11"
   },
   "overrides": {
-    "@grpc/grpc-js": "1.14.7"
+    "@grpc/grpc-js": "1.14.7",
+    "engine.io-client": {
+      "ws": "^8.23.1"
+    },
+    "@capacitor/cli": {
+      "tar": "^8.0.5"
+    }
   }
 }

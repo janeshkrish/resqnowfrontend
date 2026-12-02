@@ -408,3 +408,11 @@ test("Google sign-in comes back with a one-time code that only this browser can 
   expect(api.filter((call) => call.path === "/api/auth/google/exchange")).toHaveLength(1);
   expect(errors).toEqual([]);
 });
+
+test("an out-of-date page sent back by the server explains the update and offers Google again", async ({ page }) => {
+  const { errors } = await openLogin(page, { path: "/login?error=google_page_updated" });
+  await expect(page.getByRole("alert")).toHaveText(/ResQNow was just updated\. Please tap Continue with Google again\./);
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -24,7 +24,7 @@ beforeEach(() => {
   state.accept.mockReset().mockResolvedValue({ success: true, job: { id: "101", status: "accepted" } });
   state.fetch.mockReset().mockImplementation(async (path: string) => new Response(JSON.stringify(path.includes("technician-offer") ? { available: true, request: { id: "101", offerId: "92", amount: 1250, technicianEstimatedEarning: 1250, offer_status: "pending" } } : /history|reviews|notifications|requests/.test(path) ? [] : {}), { status: 200 }));
 });
-const show = (path = "/technician/dashboard") => render(<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><TechnicianDashboard /></MemoryRouter>);
+const show = (path = "/technician/dashboard") => render(<MemoryRouter initialEntries={[path]}><TechnicianDashboard /></MemoryRouter>);
 it.each([false, true])("offers explicit acceptance before showing assigned-job journey actions (towing=%s)", async (isTowing) => {
   state.job = { ...state.job, isTowing }; state.refresh.mockResolvedValue(state.job);
   show();

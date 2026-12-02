@@ -4,7 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, MapPin, AlertTriangle, Loader } from "lucide-react";
+import { LoadingLine } from "@/components/loading/LoadingLine";
+import { ArrowRight, MapPin, AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { reverseGeocode } from "@/lib/geo";
@@ -114,7 +115,7 @@ const Emergency = () => {
                     <Skeleton className="h-5 w-full" />
                     <Skeleton className="h-5 w-3/4" />
                     <div className="flex items-center gap-2 text-muted-foreground/80 text-sm mt-3">
-                      <Loader className="h-4 w-4 animate-spin" />
+                      <LoadingLine inline />
                       Detecting your location...
                     </div>
                   </div>

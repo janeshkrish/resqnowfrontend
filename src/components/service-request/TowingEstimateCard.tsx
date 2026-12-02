@@ -1,3 +1,4 @@
+import { LoadingLine } from "@/components/loading/LoadingLine";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +33,7 @@ export default function TowingEstimateCard({ estimate, loading, error, warning, 
   if (!quote) {
     return (
       <div className="rqf-fare is-empty" aria-live="polite">
-        <MaterialSymbol name={loading ? "progress_activity" : "route"} className={loading ? "rqf-spin" : undefined} />
+        {loading ? <LoadingLine inline /> : <MaterialSymbol name="route" />}
         {loading ? "Checking the towing route…" : emptyText}
       </div>
     );

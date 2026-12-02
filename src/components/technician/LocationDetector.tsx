@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { BusyLabel } from "@/components/loading/LoadingLine";
 import { Button } from "@/components/ui/button";
-import { MapPin, Loader2, AlertCircle } from "lucide-react";
+import { MapPin, AlertCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -170,12 +171,8 @@ const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected,
                     variant="outline"
                     className="w-full flex gap-2 items-center justify-center"
                 >
-                    {loading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                        <MapPin className="h-4 w-4" />
-                    )}
-                    {markerPosition ? "Update My Location (GPS)" : "Detect My Location (GPS)"}
+                    <MapPin className="h-4 w-4" />
+                    <BusyLabel busy={loading}>{markerPosition ? "Update My Location (GPS)" : "Detect My Location (GPS)"}</BusyLabel>
                 </Button>
 
                 {location.accuracy != null && (

@@ -121,11 +121,11 @@ describe("Mappls place input", () => {
 
     fireEvent.change(input, { target: { value: "Still Pending" } });
     await act(async () => { vi.advanceTimersByTime(300); });
-    expect(view.container.querySelector(".animate-spin")).toBeInTheDocument();
+    expect(view.container.querySelector(".rq-line")).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "Cached Location" } });
     await act(async () => { vi.advanceTimersByTime(300); });
-    expect(view.container.querySelector(".animate-spin")).not.toBeInTheDocument();
+    expect(view.container.querySelector(".rq-line")).not.toBeInTheDocument();
 
     await act(async () => { resolvePending?.([]); });
   });

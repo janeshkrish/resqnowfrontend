@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only used if Android's own launch screen cannot start. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@android:color/white" />
+    <item
+        android:width="288dp"
+        android:height="288dp"
+        android:drawable="@drawable/launch_word"
+        android:gravity="center" />
+</layer-list>

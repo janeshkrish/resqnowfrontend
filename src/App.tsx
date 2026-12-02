@@ -18,7 +18,7 @@ import TechnicianProtectedRoute from "@/components/routing/TechnicianProtectedRo
 import { APP_NAVIGATE_EVENT } from "@/lib/appNavigation";
 import { lazyWithReload } from "@/lib/lazyWithReload";
 
-import LoadingAnimation from "@/components/LoadingAnimation";
+import PageLoading from "@/components/loading/PageLoading";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import ScrollToTop from "@/components/ScrollToTop";
 import { App as CapacitorApp } from '@capacitor/app';
@@ -33,11 +33,7 @@ const queryClient = new QueryClient();
 type AppNavigateEventDetail = { path?: string; replace?: boolean; state?: unknown };
 
 
-const routeFallback = (
-  <div className="flex min-h-[40vh] items-center justify-center p-6 text-sm text-muted-foreground">
-    Loading...
-  </div>
-);
+const routeFallback = <PageLoading />;
 
 const Login = lazyWithReload(() => import("./pages/Login"));
 const PasswordRecovery = lazyWithReload(() => import('./pages/PasswordRecovery'));
@@ -87,7 +83,7 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const location = window.location.pathname;
 
   if (loading) {
-    return <LoadingAnimation />;
+    return <PageLoading />;
   }
 
   if (!isAuthenticated) {
@@ -220,7 +216,6 @@ const App = () => {
                       <FCMWrapper>
                         <TooltipProvider>
                           <Sonner />
-                          <LoadingAnimation />
                           <Suspense fallback={null}><HeyResQNow /></Suspense>
                           <Suspense fallback={routeFallback}>
                             <Routes>

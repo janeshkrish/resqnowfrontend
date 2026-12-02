@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { AlertCircle, Loader2, MapPin, RotateCw, Search } from "lucide-react";
+import { AlertCircle, MapPin, RotateCw, Search } from "lucide-react";
 
 import { Button } from "../ui/button";
+import { LoadingLine } from "@/components/loading/LoadingLine";
 import { Input } from "../ui/input";
 import { cn } from "@/lib/utils";
 import {
@@ -200,7 +201,7 @@ export default function MapplsPlaceInput({
 
   const toneClass = iconTone === "drop" ? "text-rose-500" : "text-emerald-600";
   const statusIcon = isLoading ? (
-    <Loader2 className="h-4 w-4 animate-spin" />
+    <LoadingLine inline className="!w-4" />
   ) : error ? (
     <AlertCircle className="h-4 w-4 text-amber-500" />
   ) : (

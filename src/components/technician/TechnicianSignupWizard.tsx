@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useId, useRef } from "react";
 import { useForm, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { BusyLabel, LoadingLine } from "@/components/loading/LoadingLine";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,7 +16,7 @@ import { technicianAdminService } from "@/services/technicianAdminService";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import {
-    Loader2, ArrowRight, Check, Car, MapPin, Wrench, CreditCard, ImagePlus, X,
+    ArrowRight, Check, Car, MapPin, Wrench, CreditCard, ImagePlus, X,
     Clock, Truck,
     CheckCircle2, ChevronRight, Building2, Wallet,
     Globe, Briefcase, Smartphone, Bus, Pencil
@@ -112,7 +113,7 @@ function TechnicianImageUpload({ value, onChange, label, onUploadStateChange }: 
       <input id={id} type="file" accept="image/*" aria-label={`Upload ${label}`} onChange={upload} disabled={uploading} />
     </label>
     {src && !uploading && <button type="button" className="rq-upload-remove" aria-label={`Remove ${label}`} onClick={() => { clearPreview(); onChange(''); }}><X size={14} /></button>}
-    {uploading && <div className="rq-upload-busy" role="status"><Loader2 size={20} className="animate-spin" />Uploading…</div>}
+    {uploading && <div className="rq-upload-busy" role="status"><LoadingLine inline />Uploading…</div>}
   </div>;
 }
 
@@ -759,7 +760,7 @@ const TechnicianSignupWizard = ({ variant = "public" }: { variant?: "public" | "
                         {currentStep === 4 && (
                             <div className="space-y-4 animate-in fade-in">
                                 <div className="rq-signup-tip"><CreditCard size={19} /><div><strong>Clear prices. Confident customers.</strong><p>Only your selected services and vehicles appear below. Enter amounts in rupees.</p></div></div>
-                                {pricingLoading ? <div className="rq-signup-card rq-loading"><Loader2 className="animate-spin" /> Loading pricing options…</div> : pricingTemplate && <DynamicPricingStep
+                                {pricingLoading ? <div className="rq-signup-card rq-loading"><LoadingLine inline /> Loading pricing options…</div> : pricingTemplate && <DynamicPricingStep
                                     {...pricingTemplate} selectedServiceIds={selectedServices} selectedVehicleTypes={selectedVehicleTypes}
                                     value={pricingValue} onChange={data => { setValue("pricing_config", data, { shouldDirty: true }); setPricingError(""); }} />}
                                 {pricingLoadError && <p className="rq-signup-error" role="alert">{pricingLoadError}</p>}
@@ -872,7 +873,7 @@ const TechnicianSignupWizard = ({ variant = "public" }: { variant?: "public" | "
                     <Button variant="outline" onClick={handleBack} disabled={uploadingDocuments.length > 0 || isSubmitting} className="flex-1 h-12 rounded-xl border-slate-300 text-muted-foreground font-bold">{isEditingPreview ? "Back to preview" : "Back"}</Button>
                 )}
                 <Button type="button" onClick={handleNext} disabled={isSubmitting || uploadingDocuments.length > 0 || (currentStep === 7 && (!consentAgreed || !hasAcceptedTechnicianAgreement))} className="flex-[2] h-12 rounded-xl text-lg font-bold shadow-lg shadow-primary/20 bg-primary hover:bg-primary/90">
-                    {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : uploadingDocuments.length ? "Uploading photos…" : isEditingPreview ? "Save & return to preview" : (currentStep === 7 ? (isAdmin ? "Add Technician" : "Submit Application") : "Continue")}
+                    <BusyLabel busy={isSubmitting}>{uploadingDocuments.length ? "Uploading photos…" : isEditingPreview ? "Save & return to preview" : (currentStep === 7 ? (isAdmin ? "Add Technician" : "Submit Application") : "Continue")}</BusyLabel>
                 </Button>
             </div>
         </div>

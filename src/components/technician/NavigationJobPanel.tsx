@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Loader2 } from "lucide-react";
+import { BusyLabel } from "@/components/loading/LoadingLine";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { JobLocationBox } from "./JobCardParts";
@@ -64,8 +64,8 @@ export function NavigationJobPanel({
   ) : null;
   const arriveButton = arrive ? (
     <button type="button" className={`tj-cta ${reached ? "is-near" : ""}`} onClick={arrive.onClick} disabled={busy}>
-      {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <MaterialSymbol name="location_on" />}
-      {arrive.label}
+      <MaterialSymbol name="location_on" />
+      <BusyLabel busy={Boolean(busy)}>{arrive.label}</BusyLabel>
     </button>
   ) : null;
 

@@ -14,13 +14,12 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 3000,
       launchAutoHide: false,
+      // The launch picture is the first frame of the opening (SplashWrapper), so it goes without a fade.
+      launchFadeOutDuration: 0,
       backgroundColor: "#ffffffff",
-      androidSplashResourceName: "splash",
-      androidScaleType: "CENTER_CROP",
-      showSpinner: true,
-      androidSpinnerStyle: "large",
-      iosSpinnerStyle: "small",
-      spinnerColor: "#999999",
+      androidSplashResourceName: "launch_screen",
+      androidScaleType: "FIT_XY",
+      showSpinner: false,
       splashFullScreen: true,
       splashImmersive: true,
     },

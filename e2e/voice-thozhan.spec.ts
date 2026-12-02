@@ -138,6 +138,19 @@ async function openVoice(page: Page, path: string, { enabled = true, ai = false,
   return { posts, errors, spokenLines };
 }
 
+/**
+ * Taps the microphone once the page has settled. The dev server runs React's StrictMode, which
+ * stops and restarts the page as it opens and cancels a tap made in that moment (3 of 10 did);
+ * the built app has no StrictMode and keeps it.
+ */
+async function tapMic(page: Page) {
+  const mic = page.locator(".vt-mic");
+  await expect(mic).toBeVisible();
+  await page.waitForLoadState("load");
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
+  await mic.click();
+}
+
 // Lets entrance animations finish before a screenshot, but never waits longer than three seconds.
 const settled = (page: Page) => page.evaluate(() => Promise.race([
   Promise.all(document.getAnimations()
@@ -208,7 +221,7 @@ test("an uncertain transcript can be corrected before it changes the request", a
   const { errors } = await openVoice(page, "/thozhan", {
     heard: ["My car has a puncture"], confidence: 0.3,
   });
-  await page.locator(".vt-mic").click();
+  await tapMic(page);
   await expect(page.getByLabel("Type to ResQNow-Thozhan")).toHaveValue("My car has a puncture");
   await expect(page.locator(".vt-you")).toHaveCount(0);
   await page.getByLabel("Type to ResQNow-Thozhan").fill("My car does not have a puncture. The battery is dead.");
@@ -234,7 +247,7 @@ test("the owner's script: a bike puncture said aloud, every form answer asked, s
   expect(await noSideScroll(page)).toBe(true);
   await shot(page, "hello");
 
-  await page.locator(".vt-mic").click();
+  await tapMic(page);
   await expect(page.locator(".vt-you").first()).toContainText("Ennoda bike puncture aayiduchu");
   await expect(page.locator(".vt-you .uw.is-key").first()).toBeVisible();
   // Thozhan reacts, reads back what it heard, then asks about the saved bike.
@@ -332,7 +345,7 @@ test("answers already in the first sentence aren't asked again; a warning from t
 
 test("towing: a safety tip on the highway, brand and model asked, then the form's map for the drop point", async ({ page }) => {
   const { errors } = await openVoice(page, "/thozhan", { heard: ["Highway-la lorry breakdown aayiduchu, tow venum"] });
-  await page.locator(".vt-mic").click();
+  await tapMic(page);
 
   await expect(page.locator(".vt-thread")).toContainText("hazard light");
   await expect(thozhan(page)).toContainText("Brand, model sollunga");
@@ -390,7 +403,7 @@ test("the home screen and the request form lead to ResQNow-Thozhan when it's on"
 
 test("a blocked microphone says how to allow it, and typing opens", async ({ page }) => {
   const { errors } = await openVoice(page, "/thozhan", { micBlocked: true });
-  await page.locator(".vt-mic").click();
+  await tapMic(page);
   await expect(page.getByRole("status")).toHaveText("Microphone blocked. Tap the lock by the web address to allow it, or type here.");
   await expect(page.getByLabel("Type to ResQNow-Thozhan")).toBeVisible();
   // The reason sits above the typing box, not under it.
@@ -404,7 +417,7 @@ test("a blocked microphone says how to allow it, and typing opens", async ({ pag
 
 test("with no Tamil voice on the phone, Tanglish is shown but not read out in an English voice", async ({ page }) => {
   const { errors } = await openVoice(page, "/thozhan", { heard: ["Ennoda bike puncture aayiduchu"], tamilVoice: false });
-  await page.locator(".vt-mic").click();
+  await tapMic(page);
   await expect(page.locator(".vt-thread")).toContainText("Aiyo, puncture-aa!");
   await expect(thozhan(page)).toContainText("thaana?");
   expect(await page.evaluate(() => (window as unknown as { __spoken: unknown[] }).__spoken)).toEqual([]);
@@ -413,14 +426,14 @@ test("with no Tamil voice on the phone, Tanglish is shown but not read out in an
 
 test("on a phone that can't listen, typing opens instead", async ({ page }) => {
   await openVoice(page, "/thozhan", { noMic: true });
-  await page.locator(".vt-mic").click();
+  await tapMic(page);
   await expect(page.getByLabel("Type to ResQNow-Thozhan")).toBeVisible();
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
 });
 
 test("the natural voice reads every Tanglish line in Tamil script, and the phone's voice stays quiet", async ({ page }) => {
   const { errors, spokenLines } = await openVoice(page, "/thozhan", { heard: ["Ennoda bike puncture aayiduchu"], naturalVoice: true });
-  await page.locator(".vt-mic").click();
+  await tapMic(page);
   await expect(page.locator(".vt-thread")).toContainText("Aiyo, puncture-aa!");
   await expect(thozhan(page)).toContainText("thaana?");
   await reply(page, "Honda Activa 6G").click();
@@ -442,7 +455,7 @@ test("the natural voice reads every Tanglish line in Tamil script, and the phone
 
 test("English is read in the natural voice's Indian English", async ({ page }) => {
   const { spokenLines } = await openVoice(page, "/thozhan", { heard: ["My car battery is dead"], naturalVoice: true });
-  await page.locator(".vt-mic").click();
+  await tapMic(page);
   await expect(page.locator(".vt-thread")).toContainText("Noted:");
   await expect.poll(() => spokenLines.length).toBeGreaterThanOrEqual(2);
   for (const line of spokenLines) {
@@ -453,7 +466,7 @@ test("English is read in the natural voice's Indian English", async ({ page }) =
 
 test("when the natural voice fails, the phone's Tamil voice reads the line instead", async ({ page }) => {
   const { errors, spokenLines } = await openVoice(page, "/thozhan", { heard: ["Ennoda bike puncture aayiduchu"], naturalVoice: true, voiceFails: true });
-  await page.locator(".vt-mic").click();
+  await tapMic(page);
   await expect(thozhan(page)).toContainText("thaana?");
   expect(spokenLines.length).toBeGreaterThanOrEqual(2);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __spoken: unknown[] }).__spoken.length)).toBeGreaterThanOrEqual(2);
@@ -484,7 +497,7 @@ const EVERY_SERVICE: Array<{ service: string; family: string; say: string; pick?
 for (const { service, family, say, pick } of EVERY_SERVICE) {
   test(`every service in Tanglish, to the form: ${service}`, async ({ page }) => {
     const { errors, spokenLines } = await openVoice(page, "/thozhan", { heard: [say], naturalVoice: true });
-    await page.locator(".vt-mic").click();
+    await tapMic(page);
     const onForm = () => /\/request-service\//.test(new URL(page.url()).pathname);
     for (let turn = 0; turn < 40 && !onForm(); turn++) {
       await page.waitForFunction(() => /\/request-service\//.test(location.pathname) || document.querySelector(".vt-rep:not([disabled])"), null, { timeout: 30_000 });

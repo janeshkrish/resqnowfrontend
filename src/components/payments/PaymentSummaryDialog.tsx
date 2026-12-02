@@ -4,11 +4,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { BusyLabel } from "@/components/loading/LoadingLine";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import {
-  Loader2,
   ShieldCheck,
   ReceiptText,
   CreditCard,
@@ -269,9 +269,10 @@ export function PaymentSummaryDialog({
                   variant="secondary"
                   onClick={onApplyCoupon}
                   disabled={isProcessing || isApplyingCoupon || !couponCodeInput.trim()}
+                  aria-busy={isApplyingCoupon}
                   className="h-10 w-full shrink-0 bg-orange-600 text-white hover:bg-orange-500 sm:w-auto"
                 >
-                  {isApplyingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+                  <BusyLabel busy={isApplyingCoupon}>Apply</BusyLabel>
                 </Button>
               </div>
               {couponHint && (
@@ -327,21 +328,15 @@ export function PaymentSummaryDialog({
             <Button
               onClick={onConfirm}
               disabled={isProcessing}
+              aria-busy={isProcessing}
               className={cn(
                 "h-11 rounded-xl font-semibold",
                 isCash ? "bg-zinc-900 hover:bg-zinc-800 text-white" : "bg-orange-600 hover:bg-orange-500 text-white"
               )}
             >
-              {isProcessing ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Processing
-                </>
-              ) : isCash ? (
-                "Choose cash"
-              ) : (
-                `Pay ${formatAmount(resolvedTotalAmount)}`
-              )}
+              <BusyLabel busy={isProcessing}>
+                {isCash ? "Choose cash" : `Pay ${formatAmount(resolvedTotalAmount)}`}
+              </BusyLabel>
             </Button>
           </div>
         </div>

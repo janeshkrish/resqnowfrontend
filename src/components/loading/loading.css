@@ -1,0 +1,83 @@
+/* Waiting. One thin line that arrives, brakes and drives off, as the stroke in the opening does,
+   and placeholders in the page's own shape. Nothing spins. */
+.rq-line { position: relative; display: block; height: 3px; overflow: hidden; border-radius: 2px; color: #B01F2A; }
+.rq-line::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; transform: scaleX(0); transform-origin: 0 50%; animation: rq-line-go 1.5s infinite; }
+.rq-line.is-inline { display: inline-block; flex-shrink: 0; width: 22px; height: 2px; color: inherit; vertical-align: middle; }
+@keyframes rq-line-go {
+  0% { transform: scaleX(0); transform-origin: 0 50%; animation-timing-function: cubic-bezier(0.08, 0.72, 0.16, 1); }
+  52% { transform: scaleX(1); transform-origin: 0 50%; }
+  52.01% { transform: scaleX(1); transform-origin: 100% 50%; animation-timing-function: cubic-bezier(0.7, 0, 0.6, 1); }
+  94%, 100% { transform: scaleX(0); transform-origin: 100% 50%; }
+}
+
+/* A button that is working keeps its words; the line runs under them. */
+.rq-busy { position: relative; }
+.rq-busy > .rq-line { position: absolute; left: 0; right: 0; bottom: -6px; height: 2px; color: inherit; }
+
+/* A page that is opening */
+.rq-opening { position: relative; width: 100%; min-height: 60vh; }
+.rq-opening.is-tracking { height: 100dvh; min-height: 0; overflow: hidden; background: #EEF1F5; }
+.rq-opening > .rq-line { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top, 0px); z-index: 60; border-radius: 0; opacity: 0; animation: rq-appear 0.01s linear 0.15s forwards; }
+@keyframes rq-appear { to { opacity: 1; } }
+.rq-opening-shape { animation: rq-soft 1.5s ease-in-out infinite; }
+@keyframes rq-soft { 0%, 100% { opacity: 1; } 50% { opacity: 0.62; } }
+.rq-opening i { display: block; border-radius: 8px; background: #E8EBF0; }
+
+.rq-opening-list { max-width: 720px; margin: 0 auto; padding: 24px 16px; }
+/* Inside a page that already has its own margins */
+.rq-pg .rq-opening-list { max-width: none; padding: 8px 0 24px; }
+.rq-opening-list .is-title { width: 152px; height: 28px; }
+.rq-opening-list .is-month { width: 92px; height: 12px; margin: 24px 4px 12px; }
+.rq-opening-card { overflow: hidden; border: 1px solid #E6E9EF; border-radius: 22px; background: #FFFFFF; }
+.rq-opening-row { display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 65px; padding: 0 10px; }
+.rq-opening-row + .rq-opening-row { border-top: 1px solid #F1F3F6; }
+.rq-opening-row .is-pic { flex-shrink: 0; width: 48px; height: 48px; border-radius: 14px; }
+.rq-opening-row span { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; }
+.rq-opening-row .is-a { width: 38%; height: 14px; }
+.rq-opening-row .is-b { width: 62%; height: 11px; }
+.rq-opening-row .is-btn { flex-shrink: 0; width: 92px; height: 36px; border-radius: 18px; }
+
+.rq-opening-track { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: 328px; padding: 34px 16px 16px; border-radius: 28px 28px 0 0; background: #FFFFFF; }
+.rq-opening-track .is-a { width: 136px; height: 15px; }
+.rq-opening-track .is-big { width: 190px; height: 32px; margin-top: 16px; }
+.rq-opening-track .is-b { width: 147px; height: 12px; margin-top: 10px; }
+.rq-opening-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 18px; }
+.rq-opening-steps i { height: 6px; border-radius: 3px; }
+.rq-opening-who { display: flex; align-items: center; gap: 12px; margin-top: 34px; }
+.rq-opening-who .is-pic { width: 52px; height: 52px; border-radius: 16px; }
+.rq-opening-who .is-name { flex: 1 1 auto; max-width: 150px; height: 15px; }
+.rq-opening-who .is-call { width: 48px; height: 48px; margin-left: auto; border-radius: 14px; }
+.rq-opening-top { position: absolute; left: 16px; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 14px); display: flex; justify-content: space-between; }
+.rq-opening-top i { width: 44px; height: 44px; border-radius: 22px; background: #FFFFFF; }
+.rq-opening-top i + i { width: 87px; }
+@media (min-width: 1024px) {
+  .rq-opening-track { left: 24px; right: auto; top: 24px; bottom: auto; width: 420px; border-radius: 24px; }
+  .rq-opening-top { display: none; }
+}
+
+/* When it takes too long, or there is no internet */
+.rq-late { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; box-sizing: border-box; max-width: 560px; margin: 0 auto; padding: 30px 24px calc(env(safe-area-inset-bottom, 0px) + 24px); border-radius: 26px 26px 0 0; background: #FFFFFF; color: #283048; font-family: "Manrope", "Inter", system-ui, sans-serif; box-shadow: 0 -14px 34px -18px rgba(40, 48, 72, 0.5); }
+.rq-late h2 { margin: 0; font-family: "Plus Jakarta Sans", "Manrope", system-ui, sans-serif; font-size: 24px; line-height: 30px; font-weight: 800; letter-spacing: -0.02em; }
+.rq-late p { margin: 8px 0 22px; color: #5D6679; font-size: 16px; line-height: 24px; font-weight: 600; }
+.rq-late-acts { display: flex; flex-direction: column; gap: 10px; }
+.rq-late-btn { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 56px; padding: 0 16px; border: 0; border-radius: 14px; background: #B01F2A; color: #FFFFFF; font: inherit; font-size: 16.5px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.rq-late-btn.is-line { border: 1.5px solid #D9DDE4; background: #FFFFFF; color: #283048; }
+.rq-late-btn:focus-visible { outline: 3px solid rgba(176, 31, 42, 0.35); outline-offset: 2px; }
+
+/* The opening */
+.rq-splash { position: fixed; inset: 0; z-index: 9999; background: #FFFFFF; transition: opacity 0.15s linear; }
+.rq-splash.is-leaving { opacity: 0; pointer-events: none; }
+.rq-splash canvas { display: block; width: 100%; height: 100%; }
+.rq-splash .rq-late { box-shadow: none; }
+
+.dark .rq-opening i { background: #263042; }
+.dark .rq-opening.is-tracking { background: #101826; }
+.dark .rq-opening-card,
+.dark .rq-opening-track { border-color: #263042; background: #172033; }
+.dark .rq-opening-row + .rq-opening-row { border-color: #263042; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rq-line::after { animation: none; transform: none; opacity: 0.55; }
+  .rq-opening-shape { animation: none; }
+  .rq-splash { transition: none; }
+}

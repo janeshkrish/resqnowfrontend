@@ -129,8 +129,8 @@ async function openTracking(page: Page, initial: TrackedRequest = request(), map
 
   await page.goto("/request-service-tracking/5502");
   await expect(page.getByTestId("tracking-card")).toBeVisible();
-  // The card mounts behind the opening splash; coordinate input must wait for it to leave.
-  await expect(page.getByText("Your Roadside Assistance Partner")).toHaveCount(0);
+  // Coordinate input must wait for the opening, if any, to leave.
+  await expect(page.getByTestId("app-splash")).toHaveCount(0);
   return { state, seen, socket };
 }
 
@@ -169,7 +169,7 @@ const noSideScroll = (page: Page) => page.evaluate(() => document.documentElemen
 const shot = async (page: Page, name: string) => {
   if (!SHOTS) return;
   // Let the app's opening splash and any sheet that is still rising finish first.
-  await expect(page.getByText("Your Roadside Assistance Partner")).toHaveCount(0);
+  await expect(page.getByTestId("app-splash")).toHaveCount(0);
   await page.evaluate(() => Promise.all(
     document.getAnimations()
       .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)

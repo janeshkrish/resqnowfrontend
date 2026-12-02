@@ -1,7 +1,8 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DemoState } from './AppDemoContainer';
-import { Loader2, Star, ShieldCheck, ChevronRight } from 'lucide-react';
+import { LoadingLine } from "@/components/loading/LoadingLine";
+import { Star, ShieldCheck, ChevronRight } from 'lucide-react';
 
 const AppBottomSheet = ({ demoState }: { demoState: DemoState }) => {
   const isSearching = demoState === 'SEARCHING' || demoState === 'FOUND';
@@ -22,10 +23,7 @@ const AppBottomSheet = ({ demoState }: { demoState: DemoState }) => {
             transition={{ duration: 0.3 }}
             className="flex flex-col items-center justify-center py-6"
           >
-            <div className="relative mb-4">
-              <Loader2 className="w-8 h-8 text-red-500 animate-spin" />
-              <div className="absolute inset-0 bg-red-500/20 blur-xl rounded-full" />
-            </div>
+            <LoadingLine className="mb-6 mt-2 w-32" />
             <p className="text-sm font-bold text-slate-800 text-center">
               Searching for nearest mechanic...
             </p>

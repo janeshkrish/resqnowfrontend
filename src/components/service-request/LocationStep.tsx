@@ -1,5 +1,6 @@
 import { LocationSelection, ServiceRequestFormData } from "./types";
 import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
+import { LoadingLine } from "@/components/loading/LoadingLine";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { cn } from "@/lib/utils";
 import MapplsPlaceInput from "./MapplsPlaceInput";
@@ -336,7 +337,7 @@ const LocationStep = ({
           onClick={onGetCurrentLocation}
           disabled={isGettingLocation}
         >
-          <MaterialSymbol name={isGettingLocation ? "progress_activity" : "my_location"} className={isGettingLocation ? "rqf-spin" : undefined} />
+          {isGettingLocation ? <LoadingLine inline /> : <MaterialSymbol name="my_location" />}
         </button>
       </div>
 

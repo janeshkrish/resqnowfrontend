@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { LoadingLine } from "@/components/loading/LoadingLine";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { cn } from "@/lib/utils";
 
@@ -82,7 +83,7 @@ export default function SlideToSend({
           setOffset(0);
         }}
       >
-        <MaterialSymbol name={busy ? "progress_activity" : "keyboard_double_arrow_right"} className={busy ? "rqf-spin" : undefined} />
+        {busy ? <LoadingLine inline /> : <MaterialSymbol name="keyboard_double_arrow_right" />}
       </button>
     </div>
   );

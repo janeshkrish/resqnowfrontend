@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { NearbyMapCanvas, type RadarPin } from "@/components/NearbyMapCanvas";
+import { LoadingLine } from "@/components/loading/LoadingLine";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import {
   CardSkeletons,
@@ -445,7 +446,7 @@ const RadarMap = () => {
           disabled={locating}
           aria-label="Use my current location"
         >
-          <MaterialSymbol name="my_location" className={cn(locating && "rqr-spin")} />
+          {locating ? <LoadingLine inline /> : <MaterialSymbol name="my_location" />}
         </button>
       ) : null}
 

@@ -10,6 +10,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
+import { LoadingLine } from "@/components/loading/LoadingLine";
 import { Button } from "@/components/ui/button";
 import { fetchRoute, routePolylineFromMetadata } from "@/lib/geo";
 import { PlatformMapSurface as MapplsMapSurface } from "@/lib/mapProvider/PlatformMapSurface";
@@ -556,7 +557,7 @@ const ActiveJobMap: React.FC<ActiveJobMapProps> = ({
               </>
             ) : (
               <>
-                <RefreshCw className="mx-auto h-6 w-6 animate-spin text-rose-600" />
+                <LoadingLine className="mx-auto w-40" />
                 <p className="mt-3 font-black text-slate-950">
                   {routeStatus === "locating" ? "Acquiring accurate location…" : "Calculating road route…"}
                 </p>

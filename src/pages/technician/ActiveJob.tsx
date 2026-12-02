@@ -1,7 +1,8 @@
 import { loadRazorpay } from '@/lib/razorpayLoader';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Bike, Car, Loader2, Truck } from 'lucide-react';
+import { BusyLabel, LoadingLine } from "@/components/loading/LoadingLine";
+import { Bike, Car, Truck } from 'lucide-react';
 import { useSocket } from '@/contexts/SocketContext';
 import { useTechnicianAuth } from '@/contexts/TechnicianAuthContext';
 import { useTechnicianJob } from '@/contexts/TechnicianJobContext';
@@ -1242,8 +1243,8 @@ const ActiveJob = () => {
             {status === 'assigned' ? (
               <>
                 <button type="button" className="tj-cta" onClick={() => void acceptAssignedJob()} disabled={isLoading || isRefreshingAssignedOffer || Boolean(pendingAcceptanceId) || !assignedOfferId}>
-                  {isLoading || pendingAcceptanceId ? <Loader2 className="h-5 w-5 animate-spin" /> : <MaterialSymbol name="check_circle" />}
-                  Accept job
+                  <MaterialSymbol name="check_circle" />
+                  <BusyLabel busy={Boolean(isLoading || pendingAcceptanceId)}>Accept job</BusyLabel>
                 </button>
                 <button type="button" className="tj-ghost" onClick={() => void refreshAssignedOffer()} disabled={isRefreshingAssignedOffer || Boolean(pendingAcceptanceId)}>Refresh offer</button>
               </>
@@ -1258,14 +1259,14 @@ const ActiveJob = () => {
                 onClick={() => void handleTowingAction()}
                 disabled={isLoading || (towingStartsNavigation && !navigationStartReady)}
               >
-                {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : TowingActionIcon ? <TowingActionIcon className="h-5 w-5" /> : null}
-                {sentenceCase(towingAction.label)}
+                {TowingActionIcon ? <TowingActionIcon className="h-5 w-5" /> : null}
+                <BusyLabel busy={isLoading}>{sentenceCase(towingAction.label)}</BusyLabel>
               </button>
             )}
 
             {isTowingActiveJob && status === 'payment_pending' && !hasCashReceiptPending && !isPaidPaymentStatus(job.payment_status ?? job.paymentStatus) && (
               <div className="tj-wait" role="status">
-                <Loader2 className="h-5 w-5 animate-spin" />
+                <LoadingLine inline />
                 Waiting for customer payment...
               </div>
             )}
@@ -1281,28 +1282,28 @@ const ActiveJob = () => {
                 onClick={() => void openNavigation()}
                 disabled={isLoading || !navigationStartReady}
               >
-                {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <MaterialSymbol name="navigation" />}
-                Start navigation
+                <MaterialSymbol name="navigation" />
+                <BusyLabel busy={isLoading}>Start navigation</BusyLabel>
               </button>
             )}
 
             {!isTowingActiveJob && status === 'en-route' && (
               <button type="button" className="tj-cta" onClick={() => updateStatus('arrived')} disabled={isLoading}>
-                {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <MaterialSymbol name="location_on" />}
-                I&apos;ve arrived
+                <MaterialSymbol name="location_on" />
+                <BusyLabel busy={isLoading}>I&apos;ve arrived</BusyLabel>
               </button>
             )}
 
             {!isTowingActiveJob && status === 'arrived' && (
               <button type="button" className="tj-cta is-dark" onClick={() => updateStatus('completed')} disabled={isLoading}>
-                {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <MaterialSymbol name="check_circle" />}
-                Complete work
+                <MaterialSymbol name="check_circle" />
+                <BusyLabel busy={isLoading}>Complete work</BusyLabel>
               </button>
             )}
 
             {!isTowingActiveJob && status === 'payment_pending' && !hasCashReceiptPending && (
               <div className="tj-wait" role="status">
-                <Loader2 className="h-5 w-5 animate-spin" />
+                <LoadingLine inline />
                 Waiting for customer payment...
               </div>
             )}

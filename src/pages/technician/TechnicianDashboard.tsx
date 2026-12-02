@@ -11,7 +11,8 @@ import { offerRequestId, onClosedJobOffer, onPushedJobOffer } from "@/lib/jobOff
 import { JOB_ALERT_SOUND_URL } from "@/lib/jobAlertSound";
 import JobAlertsBanner from "@/components/technician/JobAlertsBanner";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { BusyLabel, LoadingLine } from "@/components/loading/LoadingLine";
+import PageLoading from "@/components/loading/PageLoading";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import TechnicianJobCompletion from "@/components/technician/TechnicianJobCompletion";
 import io, { Socket } from "socket.io-client";
@@ -1711,7 +1712,7 @@ const TechnicianDashboard = () => {
   const showCancelledJobCard = Boolean(isCancelled && visibleCancelledJob);
   const showActiveJobCard = Boolean(activeJob) && !showCancelledJobCard;
 
-  if (isLoading) return <div className="p-8 flex justify-center"><Loader2 className="animate-spin" /></div>;
+  if (isLoading) return <PageLoading shape="plain" />;
   if (!technician) return <Navigate to="/technician/login" replace />;
   if (technician?.verification_status !== "verified") {
     return <Navigate to="/technician/verification" replace />;
@@ -2062,7 +2063,7 @@ const TechnicianDashboard = () => {
                       onClick={() => handleAcceptJob(activeJob.id)}
                       className="tj-cta"
                     >
-                      {isJobActionLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Accept job"}
+                      <BusyLabel busy={isJobActionLoading}>Accept job</BusyLabel>
                     </button>
                   </div>
                 )}
@@ -2075,7 +2076,7 @@ const TechnicianDashboard = () => {
 
                 {activeJobIsTowing && activeJobStatus === 'payment_pending' && !isPaidPaymentStatus(activeJob?.payment_status ?? activeJob?.paymentStatus) && (
                   <div className="tj-wait" role="status">
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <LoadingLine inline />
                     Waiting for payment...
                   </div>
                 )}
@@ -2100,7 +2101,7 @@ const TechnicianDashboard = () => {
 
                 {!activeJobIsTowing && activeJobStatus === 'payment_pending' && (
                   <div className="tj-wait" role="status">
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <LoadingLine inline />
                     Waiting for payment...
                   </div>
                 )}

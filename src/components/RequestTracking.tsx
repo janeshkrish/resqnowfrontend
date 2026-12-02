@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { RefreshCw } from "lucide-react";
 
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import { toast } from "@/components/ui/sonner";
+import PageLoading from "@/components/loading/PageLoading";
 import { useNearbySearchTechnicians } from "@/hooks/useNearbySearchTechnicians";
 import { useRealtimeServiceRequest } from "@/hooks/useRealtimeServiceRequest";
 import { apiFetch } from "@/lib/api";
@@ -1201,9 +1201,7 @@ const RequestTracking = () => {
 
   if (isLoading) {
     return withRequestSent(
-      <div className="flex h-screen items-center justify-center bg-muted">
-        <LoadingSpinner />
-      </div>,
+      <PageLoading shape="tracking" label="Opening your request" />,
     );
   }
 
@@ -1425,7 +1423,5 @@ const RequestTracking = () => {
     </div>,
   );
 };
-
-const LoadingSpinner = () => <RefreshCw className="h-8 w-8 animate-spin text-gray-300" />;
 
 export default RequestTracking;

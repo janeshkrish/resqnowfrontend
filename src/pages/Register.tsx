@@ -3,7 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-react";
+import { BusyLabel } from "@/components/loading/LoadingLine";
+import { ArrowRight, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -279,10 +280,7 @@ const Register = () => {
 
           <Button type="submit" className={clientAuthPrimaryButtonClassName} disabled={isLoading}>
             {isLoading ? (
-              <span className="flex items-center justify-center gap-2">
-                <Loader2 className="h-5 w-5 animate-spin" />
-                Creating account...
-              </span>
+              <BusyLabel busy>Creating account...</BusyLabel>
             ) : (
               <span className="relative flex w-full items-center justify-center">
                 <span>Sign up</span>

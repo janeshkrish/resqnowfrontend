@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
+import PageLoading from "@/components/loading/PageLoading";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import TechnicianRatingDialog from "@/components/rating/TechnicianRatingDialog";
 import { toast } from "@/components/ui/sonner";
@@ -129,13 +130,7 @@ const MyRequests = () => {
 
   let body;
   if (isLoading) {
-    body = (
-      <div className="rq-av-loading" role="status" aria-label="Loading your requests">
-        <span className="rq-shimmer" style={{ height: 32, width: "45%" }} />
-        <span className="rq-shimmer" style={{ height: 176, borderRadius: 24 }} />
-        <span className="rq-shimmer" style={{ height: 190, borderRadius: 20 }} />
-      </div>
-    );
+    body = <PageLoading shape="list" label="Loading your requests" />;
   } else if (viewingAll) {
     const picked = earlier.filter((request) => shown === "all" || (shown === "cancelled" ? wasCancelled(request) : !wasCancelled(request)));
     const cancelledCount = earlier.filter(wasCancelled).length;

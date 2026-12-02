@@ -1,183 +1,146 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Capacitor } from '@capacitor/core';
-import { SplashScreen } from '@capacitor/splash-screen';
-import { Geolocation } from '@capacitor/geolocation';
-import { PushNotifications } from '@capacitor/push-notifications';
+import React, { useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { SplashScreen } from "@capacitor/splash-screen";
+import { Geolocation } from "@capacitor/geolocation";
+import { APP_NAVIGATE_EVENT } from "@/lib/appNavigation";
+import { getTechnicianToken } from "@/lib/api";
+import { SUPPORT_PHONE } from "@/lib/support";
+import { SplashCanvas } from "./loading/SplashCanvas";
+import { SPLASH, SPLASH_READY } from "./loading/splashMark";
+import { useOnline } from "./loading/useOnline";
+import "./loading/loading.css";
+
+const SHOWN_KEY = "resqnow_splash_shown";
+const FADE_MS = 150;
+/** With animations turned off, the finished logo is held only long enough to be seen. */
+const STILL_MS = 600;
+/** A phone that never gets round to drawing it goes straight to the app. */
+const GIVE_UP_MS = 3000;
+
+type Phase = "playing" | "leaving" | "offline" | "done";
+
+const isInstalled = () =>
+  Capacitor.isNativePlatform() ||
+  window.matchMedia("(display-mode: standalone)").matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+/** The website never plays it, and coming back to the app after signing in does not play it twice. */
+const shouldPlay = () => {
+  if (!isInstalled()) return false;
+  try {
+    return sessionStorage.getItem(SHOWN_KEY) !== "1";
+  } catch {
+    return true;
+  }
+};
+
+const markShown = () => {
+  if (!isInstalled()) return;
+  try {
+    sessionStorage.setItem(SHOWN_KEY, "1");
+  } catch {
+    // Storage is blocked: the opening simply plays again next time.
+  }
+};
+
+/** Technicians and admins keep working without internet; only customers are offered a call instead. */
+const offersCallWhenOffline = () => {
+  if (/^\/(technician|admin)(\/|$)/.test(window.location.pathname)) return false;
+  try {
+    return !getTechnicianToken();
+  } catch {
+    return true;
+  }
+};
+
+let askedForLocation = false;
+/** Asked once the opening is over, so the question never holds it up. */
+const askForLocation = () => {
+  if (askedForLocation || !Capacitor.isNativePlatform()) return;
+  askedForLocation = true;
+  void Geolocation.requestPermissions().catch((error) => console.warn("Location permission request failed:", error));
+};
+
+const hideLaunchPicture = () => {
+  if (!Capacitor.isNativePlatform()) return;
+  void SplashScreen.hide().catch((error) => console.warn("Launch picture did not hide:", error));
+};
 
 const SplashWrapper = ({ children }: { children: React.ReactNode }) => {
-    const [showSplash, setShowSplash] = useState(true);
+  const [phase, setPhase] = useState<Phase>(() => (shouldPlay() ? "playing" : "done"));
+  const [still] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [native] = useState(() => Capacitor.isNativePlatform());
+  const [started, setStarted] = useState(false);
+  const [stillOffline, setStillOffline] = useState(false);
+  const online = useOnline();
+  const callRef = useRef<HTMLAnchorElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        let mounted = true;
+  useEffect(() => {
+    if (phase !== "playing") return;
+    const end = () => setPhase(navigator.onLine === false && offersCallWhenOffline() ? "offline" : "leaving");
+    // A timer ends it, not the drawing: a slow or hidden screen is never left covered.
+    const length = still ? STILL_MS : (SPLASH.cut - (native ? SPLASH_READY : 0)) * 1000;
+    const timer = window.setTimeout(end, started ? length : GIVE_UP_MS);
+    // A tapped job alert or link is more urgent than the opening.
+    const skip = () => setPhase("done");
+    window.addEventListener(APP_NAVIGATE_EVENT, skip);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(APP_NAVIGATE_EVENT, skip);
+    };
+  }, [phase, started, still, native]);
 
-        const initApp = async () => {
-            const isNative = Capacitor.isNativePlatform();
+  useEffect(() => {
+    if (phase !== "leaving") return;
+    const timer = window.setTimeout(() => setPhase("done"), FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
 
-            if (isNative) {
-                // Request permissions gracefully on Android/iOS
-                try {
-                    await Geolocation.requestPermissions().catch(e => console.warn("Geo Perm Err:", e));
-                } catch (err) {
-                    console.warn("Geolocation permission request error:", err);
-                }
+  useEffect(() => {
+    if (phase !== "offline") return;
+    if (online) {
+      setPhase("leaving");
+      return;
+    }
+    // Nothing behind the message can be reached until there is internet again.
+    const content = contentRef.current;
+    content?.setAttribute("inert", "");
+    callRef.current?.focus();
+    return () => content?.removeAttribute("inert");
+  }, [phase, online]);
 
-                // Hide native splash screen immediately to show our animated React splash screen 
-                // avoiding any white screen delay or backend blocking.
-                try {
-                    await SplashScreen.hide();
-                } catch (e) {
-                    console.warn("Splash hide error:", e);
-                }
-            }
+  useEffect(() => {
+    if (phase !== "done") return;
+    hideLaunchPicture();
+    markShown();
+    askForLocation();
+  }, [phase]);
 
-            // Check if running in standalone mode (installed PWA) or Native Capacitor
-            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && (navigator as any).standalone === true);
-
-            if (isNative || isStandalone) {
-                setShowSplash(true);
-                // Wait for all animations to complete, then trigger exit
-                // Fallback timeout max 2-3 seconds as requested
-                const timer = setTimeout(() => {
-                    if (mounted) setShowSplash(false);
-                }, 2800);
-                return () => clearTimeout(timer);
-            } else {
-                setShowSplash(false);
-            }
-        };
-
-        initApp();
-
-        return () => {
-            mounted = false;
-        };
-    }, []);
-
-    return (
-        <>
-            <AnimatePresence>
-                {showSplash && (
-                    <motion.div
-                        initial={{ opacity: 1 }}
-                        exit={{ opacity: 0, scale: 1.05 }}
-                        transition={{ duration: 0.8, ease: [0.76, 0, 0.24, 1] }}
-                        className="fixed inset-0 z-[9999] bg-card dark:bg-slate-900 flex flex-col items-center justify-center overflow-hidden"
-                    >
-
-                        {/* Background Route Line with Pulse (Subtle Tailored Tech Element) */}
-                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                            <motion.svg width="100%" height="100%" viewBox="0 0 400 400" preserveAspectRatio="none" className="opacity-20">
-                                {/* Base tracking route */}
-                                <motion.path
-                                    d="M -50 350 C 100 350, 150 200, 200 200 C 250 200, 300 50, 450 50"
-                                    fill="transparent"
-                                    stroke="#D32F2F"
-                                    strokeWidth="1.5"
-                                    initial={{ pathLength: 0, opacity: 0 }}
-                                    animate={{ pathLength: 1, opacity: 1 }}
-                                    transition={{ duration: 2, ease: "easeInOut", delay: 0.2 }}
-                                />
-                                {/* Route Data Packet / Tracking Blip moving along the path */}
-                                <motion.path
-                                    d="M -50 350 C 100 350, 150 200, 200 200 C 250 200, 300 50, 450 50"
-                                    fill="transparent"
-                                    stroke="#D32F2F"
-                                    strokeWidth="4"
-                                    strokeLinecap="round"
-                                    strokeDasharray="1 1000"
-                                    initial={{ pathLength: 0, opacity: 0 }}
-                                    animate={{ pathLength: 1, opacity: [0, 1, 0] }}
-                                    transition={{ duration: 2.5, ease: "easeInOut", delay: 0.8 }}
-                                    className="drop-shadow-md"
-                                />
-                            </motion.svg>
-                        </div>
-
-                        <div className="relative flex flex-col items-center justify-center w-full h-full">
-
-                            {/* Main Logo Container */}
-                            <div className="flex items-center justify-center text-5xl md:text-6xl font-black tracking-tighter">
-
-                                {/* "Res" */}
-                                <motion.div
-                                    initial={{ width: 0, opacity: 0 }}
-                                    animate={{ width: "auto", opacity: 1 }}
-                                    transition={{ duration: 0.8, delay: 1.4, ease: [0.16, 1, 0.3, 1] }}
-                                    className="overflow-hidden whitespace-nowrap text-foreground flex justify-end"
-                                >
-                                    <span className="shrink-0 pr-[1px]">Res</span>
-                                </motion.div>
-
-                                {/* "Q" */}
-                                <motion.div
-                                    initial={{ y: -80, opacity: 0, scale: 0.5 }}
-                                    animate={{ y: 0, opacity: 1, scale: 1 }}
-                                    transition={{ duration: 0.8, delay: 0.5, type: "spring", bounce: 0.5 }}
-                                    className="relative z-10 flex items-center justify-center text-[#D32F2F] font-black"
-                                >
-                                    <span>Q</span>
-                                    {/* Dual Radar Pulse Effect */}
-                                    <motion.div
-                                        initial={{ scale: 0.5, opacity: 0 }}
-                                        animate={{ scale: [0.5, 3], opacity: [0, 0.3, 0] }}
-                                        transition={{ duration: 2, delay: 0.8, repeat: 1, ease: "easeOut" }}
-                                        className="absolute w-12 h-12 border-2 border-[#D32F2F] bg-[#D32F2F]/10 rounded-full z-[-1]"
-                                    />
-                                    <motion.div
-                                        initial={{ scale: 0.5, opacity: 0 }}
-                                        animate={{ scale: [0.5, 4], opacity: [0, 0.15, 0] }}
-                                        transition={{ duration: 2.5, delay: 1, repeat: 1, ease: "easeOut" }}
-                                        className="absolute w-12 h-12 bg-[#D32F2F] rounded-full z-[-1]"
-                                    />
-                                </motion.div>
-
-                                {/* "Now" */}
-                                <motion.div
-                                    initial={{ width: 0, opacity: 0 }}
-                                    animate={{ width: "auto", opacity: 1 }}
-                                    transition={{ duration: 0.8, delay: 1.4, ease: [0.16, 1, 0.3, 1] }}
-                                    className="overflow-hidden whitespace-nowrap text-foreground flex justify-start"
-                                >
-                                    <span className="shrink-0 pl-[1px]">Now</span>
-                                </motion.div>
-
-                            </div>
-
-                            {/* Tagline */}
-                            <motion.div
-                                initial={{ opacity: 0, y: 15, filter: "blur(10px)" }}
-                                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                                transition={{ duration: 1, delay: 2.2, ease: [0.16, 1, 0.3, 1] }}
-                                className="absolute top-1/2 mt-12 z-20"
-                            >
-                                <p className="text-[10px] md:text-xs font-bold text-muted-foreground/80 tracking-[0.4em] uppercase text-center bg-card dark:bg-slate-900/90 backdrop-blur-xl px-5 py-2 rounded-full border border-border shadow-[0_4px_16px_-4px_rgba(0,0,0,0.1)]">
-                                    When the road stops, we start.
-                                </p>
-                            </motion.div>
-
-                        </div>
-
-                        {/* Premium Loading Beam Indicator */}
-                        <div className="absolute bottom-12 left-1/2 -translate-x-1/2 w-48 h-[2px] bg-muted/50 rounded-full overflow-hidden">
-                            <motion.div
-                                initial={{ x: "-100%" }}
-                                animate={{ x: "100%" }}
-                                transition={{ duration: 2, delay: 2.5, ease: "easeInOut" }}
-                                className="w-full h-full bg-gradient-to-r from-transparent via-[#D32F2F] to-transparent rounded-full"
-                            />
-                        </div>
-
-                    </motion.div>
-                )}
-            </AnimatePresence>
-
-            {/* Hide overflow on body while splash is active to prevent scroll judder */}
-            <div className={showSplash ? "h-screen w-screen overflow-hidden" : ""}>
-                {children}
-            </div>
-        </>
-    );
+  const covered = phase !== "done";
+  return (
+    <>
+      {covered ? (
+        <div className={`rq-splash${phase === "leaving" ? " is-leaving" : ""}`} data-testid="app-splash" data-phase={phase}>
+          <SplashCanvas still={still} continues={native} onFirstFrame={hideLaunchPicture} onStart={() => setStarted(true)} />
+          {phase === "offline" ? (
+            <section className="rq-late" role="dialog" aria-modal="true" aria-labelledby="rq-offline-title" data-testid="app-offline">
+              <h2 id="rq-offline-title">No internet</h2>
+              <p role="status">{stillOffline ? "Still no internet. You can call us and we will send help." : "You can still call us and we will send help."}</p>
+              <div className="rq-late-acts">
+                <a ref={callRef} className="rq-late-btn" href={`tel:${SUPPORT_PHONE}`}>Call ResQNow</a>
+                <button type="button" className="rq-late-btn is-line" onClick={() => (navigator.onLine === false ? setStillOffline(true) : setPhase("leaving"))}>Try again</button>
+              </div>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+      {/* The page waits underneath without scrolling, so nothing jumps when the opening leaves. */}
+      <div ref={contentRef} className={covered ? "h-screen w-screen overflow-hidden" : ""}>
+        {children}
+      </div>
+    </>
+  );
 };
 
 export default SplashWrapper;

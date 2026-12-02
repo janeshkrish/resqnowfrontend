@@ -1,6 +1,6 @@
 import React from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import LoadingAnimation from "@/components/LoadingAnimation";
+import PageLoading from "@/components/loading/PageLoading";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
 
 const TechnicianProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -8,7 +8,7 @@ const TechnicianProtectedRoute = ({ children }: { children: React.ReactNode }) =
   const location = useLocation();
 
   if (isLoading) {
-    return <LoadingAnimation />;
+    return <PageLoading shape="plain" />;
   }
 
   if (!isAuthenticated) {

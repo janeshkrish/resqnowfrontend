@@ -16,7 +16,7 @@ function setup(phase='ready',path='/settings',offer=fixture){
   const state={phase,release:fixture,enabled:true,installedVersionCode:4,installedVersionName:'1.3',sdkVersion:36,bytesDownloaded:16};
   mock.bridge={getState:vi.fn(async()=>state),scheduleDownload:vi.fn(async()=>state),requestInstall:vi.fn(async()=>state),cancelDownload:vi.fn(async()=>({...state,phase:'cancelled'})),cancelInstallPreparation:vi.fn(async()=>{}),openInstallPermissionSettings:vi.fn(async()=>{}),addListener:vi.fn(async()=>({remove:async()=>{}}))};
   vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({state:'ready',release:offer}))));
-  render(<MemoryRouter future={{v7_startTransition:true,v7_relativeSplatPath:true}} initialEntries={[path]}><AppUpdateProvider><AppUpdatePanel /></AppUpdateProvider></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[path]}><AppUpdateProvider><AppUpdatePanel /></AppUpdateProvider></MemoryRouter>);
   return mock.bridge;
 }
 it.each([false,true])('shows native controls for customer/technician=%s without auto-install',async tech=>{

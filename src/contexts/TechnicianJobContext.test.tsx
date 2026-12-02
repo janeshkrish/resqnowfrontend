@@ -17,7 +17,7 @@ const accepted = { id: 101, technician_id: 7, status: 'accepted' };
 const key = 'resqnow_pending_acceptance_7';
 function show() {
   return renderHook(() => ({ ...useTechnicianJob(), path: useLocation().pathname }), {
-    wrapper: ({ children }) => <MemoryRouter initialEntries={['/technician/dashboard']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><TechnicianJobProvider>{children}</TechnicianJobProvider></MemoryRouter>,
+    wrapper: ({ children }) => <MemoryRouter initialEntries={['/technician/dashboard']}><TechnicianJobProvider>{children}</TechnicianJobProvider></MemoryRouter>,
   });
 }
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); api.token = tokenFor(7); api.demo = false; api.fetch.mockReset(); });

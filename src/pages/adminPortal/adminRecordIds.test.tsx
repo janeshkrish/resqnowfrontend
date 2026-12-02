@@ -38,7 +38,7 @@ const never = () => new Promise(() => {});
 function open(path: string, route: string, Page: () => JSX.Element) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes><Route path={route} element={<Page />} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,

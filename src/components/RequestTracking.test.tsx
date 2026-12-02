@@ -145,7 +145,6 @@ describe("RequestTracking live metrics", () => {
       root.render(
         <MemoryRouter
           initialEntries={["/requests/request-1"]}
-          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         >
           <Routes>
             <Route path="/requests/:requestId" element={<RequestTracking />} />
@@ -226,7 +225,7 @@ describe("RequestTracking live metrics", () => {
     const renderFrom = async (entry: string | { pathname: string; state: unknown }) => {
       await act(async () => {
         root.render(
-          <MemoryRouter initialEntries={[entry]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <MemoryRouter initialEntries={[entry]}>
             <Routes>
               <Route path="/requests/:requestId" element={<RequestTracking />} />
             </Routes>
@@ -383,7 +382,7 @@ describe("RequestTracking live metrics", () => {
       search();
       trackingHarness.isLoading = true;
       const tree = () => (
-        <MemoryRouter initialEntries={[{ pathname: "/requests/request-1", state: { requestSent: true } }]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter initialEntries={[{ pathname: "/requests/request-1", state: { requestSent: true } }]}>
           <Routes>
             <Route path="/requests/:requestId" element={<RequestTracking />} />
           </Routes>
@@ -412,7 +411,6 @@ describe("RequestTracking live metrics", () => {
       root.render(
         <MemoryRouter
           initialEntries={["/requests/request-1"]}
-          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         >
           <Routes>
             <Route path="/requests/:requestId" element={<RequestTracking />} />
@@ -560,7 +558,6 @@ describe("RequestTracking live metrics", () => {
       root.render(
         <MemoryRouter
           initialEntries={["/requests/request-1"]}
-          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         >
           <Routes>
             <Route path="/requests/:requestId" element={<RequestTracking />} />

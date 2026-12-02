@@ -207,8 +207,7 @@ const App = () => {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider defaultTheme="light" storageKey="vite-ui-theme">
-          {/* v7_startTransition avoids sync-suspend crashes during lazy route navigation. */}
-          <BrowserRouter future={{ v7_startTransition: true }}>
+          <BrowserRouter>
             <AppRuntimeBridge />
             <ScrollToTop />
             <PageVisitTracker />

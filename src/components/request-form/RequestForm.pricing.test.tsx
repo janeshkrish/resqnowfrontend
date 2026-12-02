@@ -22,7 +22,7 @@ vi.mock("@/components/service-request/LocationStep", () => ({ default: () => <di
 beforeEach(() => { state.step = 3; vi.spyOn(window, "scrollTo").mockImplementation(() => {}); HTMLElement.prototype.scrollTo = vi.fn(); });
 
 it("keeps generic starting prices in towing confirmation without showing a calculated fare", () => {
-  const { container } = render(<MemoryRouter initialEntries={["/request-service/towing/car"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/request-service/:serviceId/:family" element={<RequestForm family="car" />} /></Routes></MemoryRouter>);
+  const { container } = render(<MemoryRouter initialEntries={["/request-service/towing/car"]}><Routes><Route path="/request-service/:serviceId/:family" element={<RequestForm family="car" />} /></Routes></MemoryRouter>);
   expect(screen.getByText("Starts from")).toBeInTheDocument();
   expect(container).toHaveTextContent("₹599");
   expect(container).not.toHaveTextContent("₹939");
@@ -32,7 +32,7 @@ it("keeps generic starting prices in towing confirmation without showing a calcu
 
 it("does not show a calculated towing fare in the location dock", () => {
   state.step = 2;
-  const { container } = render(<MemoryRouter initialEntries={["/request-service/towing/car"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Routes><Route path="/request-service/:serviceId/:family" element={<RequestForm family="car" />} /></Routes></MemoryRouter>);
+  const { container } = render(<MemoryRouter initialEntries={["/request-service/towing/car"]}><Routes><Route path="/request-service/:serviceId/:family" element={<RequestForm family="car" />} /></Routes></MemoryRouter>);
   expect(container).not.toHaveTextContent("₹939");
   expect(container).toHaveTextContent("Price shown after a technician accepts");
 });

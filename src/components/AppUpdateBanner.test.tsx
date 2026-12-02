@@ -21,7 +21,7 @@ function setup(phase='ready',state:Record<string,unknown>={}){
   mock.bridge={getState:vi.fn(async()=>snapshot),scheduleDownload:vi.fn(async()=>snapshot),requestInstall:vi.fn(async()=>snapshot),cancelDownload:vi.fn(async()=>snapshot),cancelInstallPreparation:vi.fn(async()=>{}),openInstallPermissionSettings:vi.fn(async()=>{}),
     setAlertsQuiet:vi.fn(async()=>{}),addListener:vi.fn(async(event:string,f:(value?:unknown)=>void)=>{listeners[event]=f;return {remove:async()=>{}};})};
   vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({state:'ready',release:fixture}))));
-  render(<MemoryRouter future={{v7_startTransition:true,v7_relativeSplatPath:true}} initialEntries={['/']}><AppUpdateProvider><AppUpdateBanner /><Where /></AppUpdateProvider></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/']}><AppUpdateProvider><AppUpdateBanner /><Where /></AppUpdateProvider></MemoryRouter>);
   return mock.bridge as Bridge;
 }
 beforeEach(()=>localStorage.clear());

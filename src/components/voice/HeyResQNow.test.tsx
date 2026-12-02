@@ -30,7 +30,7 @@ function Route({ observeRoute }: { observeRoute?: (path: string) => void }) {
   return <HeyResQNow />;
 }
 function open(observeRoute?: (path: string) => void) {
-  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Route observeRoute={observeRoute} /></MemoryRouter>);
+  render(<MemoryRouter><Route observeRoute={observeRoute} /></MemoryRouter>);
 }
 const ready = () => act(async () => { WorkerDouble.current.emit("ready"); });
 async function frame() {

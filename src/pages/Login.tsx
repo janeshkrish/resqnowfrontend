@@ -135,6 +135,11 @@ const Login = () => {
     ) {
       setBanner("Google login did not work. Please try again.");
       setSearchParams({}, { replace: true });
+    } else if (err === "google_page_updated") {
+      // An older copy of this page started Google sign-in; the server sent it here so the
+      // latest website loads (see routes/auth.js /google/url).
+      setBanner("ResQNow was just updated. Please tap Continue with Google again.");
+      setSearchParams({}, { replace: true });
     } else if (err === "server_config") {
       setBanner("Server configuration error. Please contact admin.");
       setSearchParams({}, { replace: true });
@@ -331,7 +336,7 @@ const Login = () => {
     } catch (googleError) {
       console.error("Google Login Error:", googleError);
       if (isMounted.current) {
-        toast.error("Something went wrong with Google Login");
+        toast.error(googleError instanceof Error && !(googleError instanceof TypeError) && googleError.message ? googleError.message : "Something went wrong with Google Login");
       }
     } finally {
       if (isMounted.current) {

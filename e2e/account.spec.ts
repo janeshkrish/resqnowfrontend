@@ -190,29 +190,23 @@ test("no phone number yet: Account asks for it, and Add opens the phone sheet", 
   expect(calls).toEqual(['PUT /api/users/41 {"phone":"9000012345"}']);
 });
 
-test("Alerts: each switch is saved as soon as it is flipped", async ({ page }) => {
-  const { calls, errors } = await openAccount(page, { settings: { notifications: { push_alerts: true, service_updates_email: true, marketing_email: false } } });
+test("Alerts: the phone switch is on unless turned off, and is saved as soon as it is flipped", async ({ page }) => {
+  // Checklist #18: saved settings from before carry push_alerts:false nobody chose; that is not "off".
+  const { calls, errors } = await openAccount(page, { settings: { notifications: { push_alerts: false, service_updates_email: true, marketing_email: true } } });
 
   await page.getByRole("button", { name: "Alerts On" }).click();
   await expect(page).toHaveURL(/\/settings\?tab=notifications$/);
   await expect(page.getByRole("heading", { name: "Alerts", level: 1 })).toBeVisible();
   const phone = page.getByRole("switch", { name: /Alerts on this phone/ });
-  const updates = page.getByRole("switch", { name: /Request updates by email/ });
-  const offers = page.getByRole("switch", { name: /Offers and news by email/ });
   await expect(phone).toBeChecked();
-  await expect(updates).toBeChecked();
-  await expect(updates).toContainText("Sent to asha@example.test");
-  await expect(offers).not.toBeChecked();
+  // No email switches until those emails exist; the ones that are always sent are named.
+  await expect(page.getByRole("switch")).toHaveCount(1);
+  await expect(page.getByText("Sign-in codes and account security emails always go to asha@example.test.")).toBeVisible();
   await shot(page, "alerts");
 
-  await offers.click();
-  await expect(offers).toBeChecked();
   await phone.click();
   await expect(phone).not.toBeChecked();
-  expect(calls).toEqual([
-    'PATCH /api/users/me/settings {"notifications":{"marketing_email":true}}',
-    'PATCH /api/users/me/settings {"notifications":{"push_alerts":false}}',
-  ]);
+  expect(calls).toEqual(['PATCH /api/users/me/settings {"notifications":{"trip_alerts":false}}']);
 
   // Account shows the new answer.
   await page.getByRole("button", { name: "Back to Account" }).click();
@@ -220,14 +214,21 @@ test("Alerts: each switch is saved as soon as it is flipped", async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test("Alerts: a customer who turned them off sees them off", async ({ page }) => {
+  await openAccount(page, { settings: { notifications: { trip_alerts: false } } });
+  await expect(page.getByRole("button", { name: "Alerts Off" })).toBeVisible();
+  await page.getByRole("button", { name: "Alerts Off" }).click();
+  await expect(page.getByRole("switch", { name: /Alerts on this phone/ })).not.toBeChecked();
+});
+
 test("a switch that could not be saved goes back to where it was", async ({ page }) => {
   await openAccount(page, { failSettings: true, path: "/settings?tab=notifications" });
 
-  const updates = page.getByRole("switch", { name: /Request updates by email/ });
-  await expect(updates).toBeChecked();
-  await updates.click();
+  const phone = page.getByRole("switch", { name: /Alerts on this phone/ });
+  await expect(phone).toBeChecked();
+  await phone.click();
   await expect(page.getByText("Failed to save settings")).toBeVisible();
-  await expect(updates).toBeChecked();
+  await expect(phone).toBeChecked();
 
   // Opened directly, Back still leads to Account.
   await page.getByRole("button", { name: "Back to Account" }).click();

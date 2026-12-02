@@ -376,6 +376,18 @@ test("logging out asks first", async ({ page }) => {
   expect(calls).toEqual(["POST /api/auth/logout"]);
 });
 
+test("old addresses of the retired fake pages open My requests", async ({ page }) => {
+  // Checklist #21: /notifications showed made-up updates; /service-communication said "sent" and sent nothing.
+  const { errors } = await openAccount(page, { path: "/notifications" });
+  for (const path of ["/notifications", "/service-communication/towing"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/my-requests$/);
+    await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeVisible();
+    await expect(page.getByText("10% Off Any Two Services")).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});
+
 test("a member sees their plan, and the old garage link still opens My garage", async ({ page }) => {
   await openAccount(page, { me: { subscription: "basic" }, path: "/settings?tab=garage" });
 

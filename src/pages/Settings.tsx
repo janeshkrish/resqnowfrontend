@@ -22,14 +22,15 @@ type ThemeMode = "light" | "dark" | "system";
 
 type UserSettings = {
   appearance: { theme: ThemeMode; force_dark_mode: boolean };
-  notifications: { service_updates_email: boolean; marketing_email: boolean; push_alerts: boolean };
+  // trip_alerts is the phone alerts switch (checklist #18); push_alerts is only for older app versions.
+  notifications: { service_updates_email: boolean; marketing_email: boolean; push_alerts: boolean; trip_alerts: boolean };
   navigation: { mobile_bottom_nav_enabled: boolean; auto_hide_bottom_nav: boolean };
   privacy: { email_visibility: string };
 };
 
 const DEFAULT_USER_SETTINGS: UserSettings = {
   appearance: { theme: "system", force_dark_mode: false },
-  notifications: { service_updates_email: true, marketing_email: true, push_alerts: false },
+  notifications: { service_updates_email: true, marketing_email: true, push_alerts: true, trip_alerts: true },
   navigation: { mobile_bottom_nav_enabled: true, auto_hide_bottom_nav: true },
   privacy: { email_visibility: "verified_only" },
 };
@@ -335,11 +336,10 @@ const SettingsPage = () => {
     body = (
       <Inner title="Alerts" sub="How we tell you what’s happening with your request." onBack={back}>
         <div className="rq-ac-group rq-ac-first">
-          <Switch name="Alerts on this phone" say="Technician found, on the way and arrived" on={!!settings.notifications.push_alerts} disabled={disabled} onFlip={(push_alerts) => updateSettings({ notifications: { push_alerts } })} />
-          <Switch name="Request updates by email" say={email ? `Sent to ${email}` : "About your request’s progress"} on={!!settings.notifications.service_updates_email} disabled={disabled} onFlip={(service_updates_email) => updateSettings({ notifications: { service_updates_email } })} />
-          <Switch name="Offers and news by email" say="New services and discounts" on={!!settings.notifications.marketing_email} disabled={disabled} onFlip={(marketing_email) => updateSettings({ notifications: { marketing_email } })} />
+          <Switch name="Alerts on this phone" say="Technician found, on the way, arrived and paid" on={settings.notifications.trip_alerts !== false} disabled={disabled} onFlip={(trip_alerts) => updateSettings({ notifications: { trip_alerts } })} />
         </div>
-        <p className="rq-ac-note">If alerts don’t arrive, allow notifications for ResQNow in your phone’s settings. Calls from your technician always come through.</p>
+        <p className="rq-ac-note">Turned off, you still see every update while ResQNow is open. If alerts don’t arrive, allow notifications for ResQNow in your phone’s settings. Calls from your technician always come through.</p>
+        <p className="rq-ac-note">Sign-in codes and account security emails always go to {email || "your email"}.</p>
       </Inner>
     );
   } else if (view === "look") {
@@ -465,7 +465,7 @@ const SettingsPage = () => {
           </button>
           <button type="button" className="rq-ac-row" onClick={() => open("notifications")}>
             <MaterialSymbol name="notifications" /><span className="rq-ac-row-text"><b>Alerts</b></span>
-            <span className="rq-ac-val">{settingsLoading ? "" : settings.notifications.push_alerts ? "On" : "Off"}</span><MaterialSymbol name="chevron_right" className="rq-ac-chev" />
+            <span className="rq-ac-val">{settingsLoading ? "" : settings.notifications.trip_alerts !== false ? "On" : "Off"}</span><MaterialSymbol name="chevron_right" className="rq-ac-chev" />
           </button>
           <button type="button" className="rq-ac-row" onClick={() => open("appearance")}>
             <MaterialSymbol name="contrast" /><span className="rq-ac-row-text"><b>Appearance</b></span>

@@ -96,10 +96,27 @@ export const getTechnicianPayouts = async (id: RecordId) => (await adminApi.get<
 export type CustomerRow = {
   id: RecordId; name: string | null; email: string | null; phoneMasked: string | null; joinedAt: string | null; plan: string | null; status: string | null;
   vehicles: string[]; requests: number; cancelled: number; spent: number; lastRequestAt: string | null; liveRequestId: RecordId | null;
+  area: CustomerArea | null; lastRequestMissed: boolean;
 };
-export type CustomerTab = "all" | "active" | "members" | "live";
-export type CustomerList = Paged<CustomerRow> & { counts: Record<CustomerTab, number>; joinedThisMonth: number };
-export const listCustomers = async (params: { tab?: CustomerTab; search?: string; page?: number; limit?: number }) =>
+export type CustomerTab = "all" | "active" | "members" | "live" | "missed";
+/** One of the coverage map's places. A customer's area is where they last asked for help. */
+export type CustomerArea = { ref: string; name: string; district: string; state: string };
+export type AreaCover = "none" | "few" | "ok";
+export type CustomerAreaRow = CustomerArea & { customers: number; requests: number; missed: number; technicians: number; cover: AreaCover };
+export type MissedOutcome = "waiting" | "searching" | "cancelled" | "given" | "found" | "closed";
+/** A request that found no technician: who asked, where, and what happened after. */
+export type MissedRequest = {
+  id: RecordId; at: string; service: string | null; vehicle: string | null; area: CustomerArea | null;
+  customer: { id: RecordId; name: string | null; phoneMasked: string | null }; outcome: MissedOutcome; technician: string | null;
+};
+export type CustomerNumbers = { all: number; today: number; todayBefore: number; week: number; weekBefore: number; month: number; monthBefore: number; asked: number };
+export type CustomerJoined = "today" | "week" | "month" | "asked";
+export type CustomerList = Paged<CustomerRow> & {
+  tab: CustomerTab; counts: Record<CustomerTab, number>; joinedThisMonth: number; numbers: CustomerNumbers;
+  areas: CustomerAreaRow[]; unknownArea: number; noTechnicianDays: number; missed: MissedRequest[];
+};
+export type CustomerQuery = { tab?: CustomerTab; joined?: CustomerJoined; area?: string; search?: string; page?: number; limit?: number };
+export const listCustomers = async (params: CustomerQuery) =>
   (await adminApi.get<CustomerList>("/portal/customers", { params })).data;
 
 export type CustomerDetail = {

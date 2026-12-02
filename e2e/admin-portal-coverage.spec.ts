@@ -646,3 +646,21 @@ test("technicians: state, district and area with counts, one tap to the next lev
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page).not.toHaveURL(/district=/);
 });
+
+test("from Customers, a link opens Find technicians for that area at once", async ({ page }) => {
+  const { errors } = await openCoverage(page, `${COV}?find=${placeNamed("Annur")[0]}`);
+  await expect(side(page).getByRole("heading", { name: "Find technicians" })).toBeVisible();
+  await expect(side(page)).toContainText("Annur, Coimbatore");
+  await expect(side(page).getByRole("link", { name: "Search on Google Maps" })).toBeVisible();
+  await side(page).getByRole("button", { name: "Back" }).click();
+  await expect(side(page)).toContainText("Annur");
+  expect(errors).toEqual([]);
+});
+
+test("a link to an area the map no longer has says so, and goes back to the list", async ({ page }) => {
+  const { errors } = await openCoverage(page, `${COV}?find=no-such-place`);
+  await expect(side(page)).toContainText("Not in this view");
+  await side(page).getByRole("button", { name: "Back" }).click();
+  await expect(side(page).locator(".ap-utab").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

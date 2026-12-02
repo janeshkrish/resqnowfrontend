@@ -64,7 +64,8 @@ export default function CoveragePage() {
   // Someone came on duty, moved, joined or finished: the map follows.
   useAdminEvents(() => void client.invalidateQueries({ queryKey: ["portal", "coverage"] }), 10_000);
   const data = query.data;
-  const [panel, setPanel] = useState<Panel>({ kind: "list" });
+  // ?find=<place> comes from Customers: open "Find technicians here" on that area.
+  const [panel, setPanel] = useState<Panel>(() => { const ref = new URLSearchParams(window.location.search).get("find"); return ref ? { kind: "find", ref } : { kind: "list" }; });
   const [tab, setTab] = useState<Tab>("add");
   const [layers, setLayers] = useState<MapLayers>({ technicians: true, radius: false, requests: false });
   const [planKm, setPlanKm] = useState<number | null>(null);
@@ -246,6 +247,7 @@ export default function CoveragePage() {
 
           {panel.kind === "plan" ? <PlanPanel data={data} view={view} point={panel.point} radius={radius} person={person} onRadius={setPlanKm} onBack={() => setPanel({ kind: "list" })} onFind={(ref) => setPanel({ kind: "find", ref })} /> : null}
 
+          {panel.kind === "find" && view && !area ? <><Head title="Find technicians" onBack={() => setPanel({ kind: "list" })} /><Empty icon="info" title="Not in this view" sub="The filters leave this area out, or it is no longer on the map." /></> : null}
           {panel.kind === "find" && area ? (
             <>
               <Head title="Find technicians" sub={`${area.place.name}, ${districtOf(area)}`} onBack={() => setPanel({ kind: "area", ref: area.place.ref })} />

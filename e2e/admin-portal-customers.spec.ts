@@ -1,12 +1,25 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { noSideScroll, openPortal, shot } from "./fixtures/adminPortal";
+
+const phone = (page: Page) => (page.viewportSize()?.width ?? 0) <= 900;
+const tile = (page: Page, label: string) => page.getByTestId("customer-numbers").getByRole("button", { name: new RegExp(`^${label}`) });
+const tabs = (page: Page) => page.getByRole("navigation", { name: "Customers" });
+/** The question the page asks the server each time, as its query string. */
+function queries(page: Page) {
+  const seen: URLSearchParams[] = [];
+  page.on("request", (request) => { const url = new URL(request.url()); if (url.pathname === "/api/admin/portal/customers") seen.push(url.searchParams); });
+  return () => seen[seen.length - 1];
+}
+/** Everything on the page that can be pressed is at least this tall. */
+const smallest = (page: Page) => page.locator('[data-testid="customers-page"] button:visible').evaluateAll((list) => Math.min(...list.map((el) => el.getBoundingClientRect().height)));
 
 // Customers: the list, one customer's record with their live request, requests, payments, vehicles and notes,
 // and adding, editing and deleting an account.
 
 test("the list, then one customer: live request, requests, payments, vehicles and a new note", async ({ page }, info) => {
   const { w, errors } = await openPortal(page, "/admin/customers");
-  await expect(page.getByText("8,214 customers · 312 joined in the last 30 days")).toBeVisible();
+  await expect(tile(page, "All customers")).toContainText("8,214");
+  await expect(tile(page, "Joined, last 30 days")).toContainText("312");
   const table = page.getByTestId("customers-table");
   const asha = table.getByRole("row", { name: "Asha Raman" });
   await expect(asha).toContainText("Live now · #5502");
@@ -66,5 +79,171 @@ test("add a customer, edit one, and deleting is refused during a live request", 
   await expect(edit).toHaveCount(0);
   expect(w.calls.find((call) => call.path === "/api/admin/users/41" && call.method === "PUT")?.body).toEqual({ name: "Asha R" });
   await expect(page.getByTestId("customer-page")).toContainText("Asha R");
+  expect(errors).toEqual([]);
+});
+
+test("the numbers at the top: each one is a filter, and the list and tabs follow it", async ({ page }, info) => {
+  const last = queries(page);
+  const { errors } = await openPortal(page, "/admin/customers");
+  await expect(tile(page, "All customers")).toHaveAttribute("aria-pressed", "true");
+  await expect(tile(page, "All customers")).toContainText("Everyone who has signed up");
+  const today = tile(page, "Joined today");
+  await expect(today).toContainText("11");
+  await expect(today).toContainText("+2");
+  await expect(today).toContainText("9 by this time yesterday");
+  await expect(tile(page, "Joined, last 7 days")).toContainText("66 in the 7 days before");
+  await expect(tile(page, "Have asked for help")).toContainText("38% of all customers");
+  await shot(page, "customers-numbers", info.project.name);
+
+  await today.click();
+  await expect(today).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => last()?.get("joined")).toBe("today");
+  const table = page.getByTestId("customers-table");
+  await expect(table.getByRole("row", { name: "Ramya S" })).toBeVisible();
+  await expect(table.getByRole("row", { name: "Asha Raman" })).toHaveCount(0);
+  await expect(tabs(page).getByRole("button", { name: /^All/ })).toContainText("1");
+  // The numbers themselves do not change with the filter.
+  await expect(tile(page, "All customers")).toContainText("8,214");
+  await page.getByRole("button", { name: "Show all customers again" }).click();
+  await expect(tile(page, "All customers")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => last()?.get("joined")).toBeNull();
+  await expect(table.getByRole("row", { name: "Asha Raman" })).toBeVisible();
+
+  // Tapping a number again shows everyone again.
+  await today.click();
+  await today.click();
+  await expect(today).toHaveAttribute("aria-pressed", "false");
+  if (phone(page)) expect(await smallest(page)).toBeGreaterThanOrEqual(44);
+  expect(await noSideScroll(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("each customer's area: pick one, see how it is covered there, and go find technicians", async ({ page }, info) => {
+  const last = queries(page);
+  const { errors } = await openPortal(page, "/admin/customers");
+  const table = page.getByTestId("customers-table");
+  await expect(table.getByRole("row", { name: "Asha Raman" })).toContainText("Peelamedu");
+  await expect(table.getByRole("row", { name: "Ramesh K" })).toContainText("Not known yet");
+  const ramya = table.getByRole("row", { name: "Ramya S" });
+  await expect(ramya).toContainText("Sulur");
+  await expect(ramya).toContainText("No technician found");
+
+  const pick = page.getByRole("button", { name: "All areas" });
+  await pick.click();
+  const list = page.getByRole("dialog", { name: "Choose an area" });
+  await expect(list).toContainText("Coimbatore · Tamil Nadu");
+  await expect(list.getByRole("button", { name: /^Sulur/ })).toContainText("9 with no technician");
+  await expect(list.getByRole("button", { name: /^Peelamedu/ })).toContainText("9 technicians here");
+  await expect(list.getByRole("button", { name: /^Area not known yet/ })).toContainText("5,068");
+  await shot(page, "customers-area-list", info.project.name);
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(pick).toBeFocused();
+
+  await pick.click();
+  await list.getByRole("searchbox", { name: "Find an area" }).fill("sul");
+  await expect(list.getByRole("button", { name: /^Annur/ })).toHaveCount(0);
+  await list.getByRole("button", { name: /^Sulur/ }).click();
+  await expect.poll(() => last()?.get("area")).toBe("p-sulur");
+  const summary = page.getByTestId("area-summary");
+  await expect(summary).toContainText("Sulur, Coimbatore");
+  await expect(summary).toContainText("46 customers · 31 requests in 90 days · 9 requests found no technician in 90 days · no technician based here");
+  await expect(table.getByRole("row", { name: "Ramya S" })).toBeVisible();
+  await expect(table.getByRole("row", { name: "Asha Raman" })).toHaveCount(0);
+  await expect(tabs(page).getByRole("button", { name: /^No technician found/ })).toContainText("1");
+  await shot(page, "customers-area", info.project.name);
+  expect(await noSideScroll(page)).toBe(true);
+
+  // An area with enough technicians says so, and offers nothing to fix.
+  await page.getByRole("button", { name: "Sulur" }).click();
+  await page.getByRole("dialog", { name: "Choose an area" }).getByRole("button", { name: /^Peelamedu/ }).click();
+  await expect(summary).toContainText("every request found a technician in 90 days · 9 technicians based here");
+  await expect(summary.getByRole("button", { name: "Find technicians here" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Show every area again" }).click();
+  await expect(summary).toHaveCount(0);
+  await expect.poll(() => last()?.get("area")).toBeNull();
+  await page.getByRole("button", { name: "All areas" }).click();
+  await page.getByRole("dialog", { name: "Choose an area" }).getByRole("button", { name: /^Area not known yet/ }).click();
+  await expect(summary).toContainText("5,068 customers who have not asked for help");
+  await expect(table.getByRole("row", { name: "Ramesh K" })).toBeVisible();
+  await expect(table.getByRole("row", { name: "Asha Raman" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Area not known" }).click();
+  await page.getByRole("dialog", { name: "Choose an area" }).getByRole("button", { name: /^Sulur/ }).click();
+  expect(errors).toEqual([]);
+  await summary.getByRole("button", { name: "Find technicians here" }).click();
+  await expect(page).toHaveURL(/\/admin\/coverage\?find=p-sulur$/);
+});
+
+test("no technician found: who asked, where, what happened, and the request still waiting goes to a technician", async ({ page }, info) => {
+  const last = queries(page);
+  const { errors } = await openPortal(page, "/admin/customers");
+  await tabs(page).getByRole("button", { name: /^No technician found/ }).click();
+  await expect.poll(() => last()?.get("tab")).toBe("missed");
+  const table = page.getByTestId("missed-table");
+  const waiting = table.getByRole("row", { name: "Request 5506" });
+  await expect(waiting).toContainText("Ramya S");
+  await expect(waiting).toContainText("Sulur");
+  await expect(waiting).toContainText("Still waiting");
+  await expect(table.getByRole("row", { name: "Request 5491" })).toContainText("Customer cancelled");
+  await expect(table.getByRole("row", { name: "Request 5471" })).toContainText("Given by hand to Arun K");
+  // Only a request still waiting can be given to someone.
+  await expect(table.getByRole("button", { name: "Give to a technician" })).toHaveCount(1);
+  await expect(table.getByRole("button", { name: "Find technicians in Sulur" })).toHaveCount(2);
+  await expect(table).toContainText("1–3 of 3 · last 90 days, newest first");
+  await shot(page, "customers-missed", info.project.name);
+  expect(await noSideScroll(page)).toBe(true);
+
+  await table.getByRole("row", { name: "Request 5491" }).click();
+  await expect(page).toHaveURL(/\/admin\/customers\/80$/);
+  await page.goBack();
+  await tabs(page).getByRole("button", { name: /^No technician found/ }).click();
+  await page.getByTestId("missed-table").getByRole("button", { name: "Give to a technician" }).click();
+  await expect(page).toHaveURL(/\/admin\/requests\/5506$/);
+  expect(errors).toEqual([]);
+});
+
+test("by area: where people ask for help and technicians are missing, most missed first", async ({ page }, info) => {
+  const { errors } = await openPortal(page, "/admin/customers");
+  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "By area" }).click();
+  await expect(tabs(page)).toHaveCount(0);
+  if (phone(page)) {
+    const cards = page.getByRole("list", { name: "Customers by area" }).getByRole("listitem");
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0)).toContainText("Sulur");
+    await expect(cards.nth(0)).toContainText("No technician");
+    await expect(cards.nth(2)).toContainText("Enough");
+    await expect(cards.nth(2).getByRole("button", { name: "Find technicians here" })).toHaveCount(0);
+    await expect(page.getByTestId("areas-table")).toBeHidden();
+  } else {
+    const table = page.getByTestId("areas-table");
+    const rows = table.locator(".ap-tr:not(.is-head)");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText("Sulur");
+    await expect(rows.nth(0)).toContainText("No technician");
+    await expect(rows.nth(1)).toContainText("Too few");
+    await expect(rows.nth(2)).toContainText("Enough");
+    await expect(rows.nth(2).getByRole("button")).toHaveCount(0);
+    await expect(table).toContainText("3 areas with customers · most missed first · requests from the last 90 days");
+  }
+  await expect(page.getByText(/5,068 customers have not asked yet/)).toBeVisible();
+  await shot(page, "customers-by-area", info.project.name);
+  expect(await noSideScroll(page)).toBe(true);
+  if (phone(page)) expect(await smallest(page)).toBeGreaterThanOrEqual(44);
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^resqnow-customer-areas-\d{4}-\d{2}-\d{2}\.csv$/);
+  const chunks: Buffer[] = [];
+  for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer);
+  expect(Buffer.concat(chunks).toString("utf8").split("\n")[1]).toBe("Sulur,Coimbatore,Tamil Nadu,46,31,9,0,No technician");
+
+  // An area opens its people.
+  if (phone(page)) await page.getByRole("button", { name: /^Annur/ }).click();
+  else await page.getByTestId("areas-table").getByRole("row", { name: "Annur, Coimbatore" }).click();
+  await expect(page.getByTestId("area-summary")).toContainText("Annur, Coimbatore");
+  await expect(page.getByTestId("customers-table").getByRole("row", { name: "Harish B" })).toBeVisible();
   expect(errors).toEqual([]);
 });

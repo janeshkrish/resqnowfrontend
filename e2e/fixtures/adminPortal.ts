@@ -248,15 +248,31 @@ export function portalWorld() {
   ];
   const customerRow = (over: Record<string, unknown>) => ({
     id: 0, name: "", email: "", phoneMasked: "+91 98••• ••210", joinedAt: iso(-100 * DAY), plan: null as string | null, status: "approved",
-    vehicles: ["car"], requests: 1, cancelled: 0, spent: 0, lastRequestAt: iso(-3 * DAY), liveRequestId: null as number | null, ...over,
+    vehicles: ["car"], requests: 1, cancelled: 0, spent: 0, lastRequestAt: iso(-3 * DAY), liveRequestId: null as number | null,
+    area: null as { ref: string; name: string; district: string; state: string } | null, lastRequestMissed: false, ...over,
   });
+  const place = (ref: string, name: string) => ({ ref, name, district: "Coimbatore", state: "Tamil Nadu" });
+  const SULUR = place("p-sulur", "Sulur"), ANNUR = place("p-annur", "Annur"), PEELAMEDU = place("p-peelamedu", "Peelamedu");
   const customers = {
     rows: [
-      customerRow({ id: 41, name: "Asha Raman", email: "asha@example.test", plan: "smart_care", vehicles: ["truck", "car"], requests: 3, spent: 1010, liveRequestId: 5502 }),
-      customerRow({ id: 80, name: "Harish B", email: "harish@example.test", phoneMasked: "+91 99••• ••830", requests: 6, cancelled: 4, spent: 1250 }),
+      customerRow({ id: 41, name: "Asha Raman", email: "asha@example.test", plan: "smart_care", vehicles: ["truck", "car"], requests: 3, spent: 1010, liveRequestId: 5502, area: PEELAMEDU }),
+      customerRow({ id: 80, name: "Harish B", email: "harish@example.test", phoneMasked: "+91 99••• ••830", requests: 6, cancelled: 4, spent: 1250, area: ANNUR }),
       customerRow({ id: 81, name: "Ramesh K", email: "ramesh@example.test", requests: 0, lastRequestAt: null, vehicles: [] }),
+      customerRow({ id: 82, name: "Ramya S", email: "ramya@example.test", phoneMasked: "+91 97••• ••231", joinedAt: iso(-2 * 3_600_000), requests: 2, lastRequestAt: iso(-3_600_000), area: SULUR, lastRequestMissed: true }),
     ],
-    counts: { all: 8214, active: 1964, members: 286, live: 8 }, joinedThisMonth: 312, total: 8214, page: 1, limit: 20, totalPages: 411,
+    counts: { all: 8214, active: 1964, members: 286, live: 8, missed: 3 }, joinedThisMonth: 312, total: 8214, page: 1, limit: 20, totalPages: 411,
+    numbers: { all: 8214, today: 11, todayBefore: 9, week: 74, weekBefore: 66, month: 312, monthBefore: 268, asked: 3146 },
+    areas: [
+      { ...SULUR, customers: 46, requests: 31, missed: 9, technicians: 0, cover: "none" },
+      { ...ANNUR, customers: 38, requests: 22, missed: 6, technicians: 1, cover: "few" },
+      { ...PEELAMEDU, customers: 412, requests: 388, missed: 0, technicians: 9, cover: "ok" },
+    ],
+    unknownArea: 5068, noTechnicianDays: 90,
+    missed: [
+      { id: 5506, at: iso(-3_600_000), service: "car-towing", vehicle: "car", area: SULUR, customer: { id: 82, name: "Ramya S", phoneMasked: "+91 97••• ••231" }, outcome: "waiting", technician: null },
+      { id: 5491, at: iso(-DAY), service: "bike-flat-tire", vehicle: "bike", area: ANNUR, customer: { id: 80, name: "Harish B", phoneMasked: "+91 99••• ••830" }, outcome: "cancelled", technician: null },
+      { id: 5471, at: iso(-3 * DAY), service: "car-battery", vehicle: "car", area: SULUR, customer: { id: 41, name: "Asha Raman", phoneMasked: "+91 98••• ••210" }, outcome: "given", technician: "Arun K" },
+    ],
   };
   const customer = {
     id: 41, name: "Asha Raman", email: "asha@example.test", phoneMasked: "+91 98••• ••210", phone: "9876500210", joinedAt: "2026-06-12T06:00:00.000Z", plan: "smart_care", status: "approved",
@@ -471,8 +487,16 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
       return reply(200, { success: true });
     }
     if (p === "/api/admin/portal/customers") {
-      const tab = url.searchParams.get("tab") || "all";
-      return reply(200, { ...w.customers, rows: w.customers.rows.filter((row) => tab === "all" || (tab === "live" ? row.liveRequestId != null : tab === "members" ? Boolean(row.plan) : true)) });
+      // Like the server: the numbers at the top stay, the tabs and the list follow the tile, the area and the tab.
+      const tab = url.searchParams.get("tab") || "all", area = url.searchParams.get("area"), joined = url.searchParams.get("joined");
+      const inArea = (where: { ref: string } | null) => !area || (area === "unknown" ? !where : where?.ref === area);
+      const people = w.customers.rows.filter((row) => inArea(row.area) && (joined !== "today" || Date.parse(row.joinedAt) > Date.now() - DAY));
+      const missed = w.customers.missed.filter((row) => inArea(row.area) && people.some((person) => person.id === row.customer.id));
+      const filtered = area || joined;
+      const counts = filtered ? { all: people.length, active: people.filter((row) => row.requests > 0).length, members: people.filter((row) => row.plan).length, live: people.filter((row) => row.liveRequestId != null).length, missed: missed.length } : w.customers.counts;
+      const rows = tab === "missed" ? [] : people.filter((row) => tab === "all" || (tab === "live" ? row.liveRequestId != null : tab === "members" ? Boolean(row.plan) : true));
+      const total = tab === "missed" ? missed.length : filtered || tab !== "all" ? rows.length : w.customers.total;
+      return reply(200, { ...w.customers, tab, counts, rows, missed: tab === "missed" ? missed : [], total, totalPages: Math.max(1, Math.ceil(total / 20)) });
     }
     if (p === "/api/admin/portal/customers/41") return reply(200, w.customer);
     if (/^\/api\/admin\/portal\/customers\/\d+$/.test(p)) return reply(200, { ...w.customer, id: Number(p.split("/").pop()), name: "Lakshmi Narayanan", email: "lakshmi.n@example.test", plan: null, live: null, signsInWith: "email", totals: { requests: 0, cancelled: 0, spent: 0, paidJobs: 0, ratingGiven: null, ratings: 0 }, requests: [], payments: [], vehicles: [], notes: [] });

@@ -34,8 +34,12 @@
         </intent>
     </queries>
 
+    <!-- No backups (checklist #22): the saved login would let a restored or transferred copy
+         sign in as this person. Everything that matters is on the server; people sign in again. -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

@@ -16,7 +16,7 @@ const Header = () => {
   const partnerRoute = isTechAuthenticated ? "/technician/dashboard" : "/technician/register";
   const navItems = [
     { label: "Platform", to: "/", activePath: "/" },
-    { label: "Why ResQNow", to: "/why-resqnow", activePath: "/why-resqnow", desktopOnly: true },
+    { label: "Why ResQNow", to: "/why-resqnow", activePath: "/why-resqnow" },
     { label: "Services", to: "/services", activePath: "/services" },
     { label: "Our Story", to: "/about", activePath: "/about" },
     { label: "Cities We Serve", to: "/cities", activePath: "/cities" },
@@ -63,8 +63,10 @@ const Header = () => {
           />
         </Link>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden lg:flex items-center gap-6 xl:gap-8 mx-4">
+        {/* Desktop Navigation: the full row from 1280px; below that the menu button (narrower
+            screens used to scroll sideways). min-w-0 + overflow-hidden keep the page from ever
+            growing wider than the screen, even with larger fonts. */}
+        <nav className="hidden xl:flex min-w-0 items-center gap-5 2xl:gap-8 mx-4 py-2 overflow-hidden">
           {navItems.map((item) => {
             const active = isActive(item.activePath);
             return (
@@ -101,7 +103,7 @@ const Header = () => {
 
         {/* Desktop Actions */}
         <div className="flex items-center gap-3 xl:gap-4 shrink-0">
-          <div className="hidden lg:flex items-center gap-3 xl:gap-5">
+          <div className="hidden xl:flex items-center gap-3 2xl:gap-5">
             <Link 
               to={partnerRoute}
               className="text-[14px] font-bold text-slate-600 hover:text-slate-900 px-4 py-2 rounded-full border border-slate-300 hover:border-slate-400 bg-white/50 hover:bg-white/80 transition-all whitespace-nowrap shadow-sm"
@@ -110,7 +112,7 @@ const Header = () => {
             </Link>
             <Link 
               to="/contact"
-              className="text-[14px] font-bold text-slate-500 hover:text-slate-900 transition-colors mr-2 whitespace-nowrap"
+              className="hidden 2xl:inline-block text-[14px] font-bold text-slate-500 hover:text-slate-900 transition-colors mr-2 whitespace-nowrap"
             >
               Contact
             </Link>
@@ -134,7 +136,7 @@ const Header = () => {
           </div>
 
           <button
-            className="lg:hidden text-slate-600 p-2 hover:bg-slate-100 rounded-xl transition-colors"
+            className="xl:hidden text-slate-600 p-2 hover:bg-slate-100 rounded-xl transition-colors"
             onClick={toggleMobileMenu}
             aria-label="Toggle menu"
           >
@@ -150,10 +152,10 @@ const Header = () => {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="lg:hidden absolute top-[90px] left-4 right-4 rounded-3xl bg-white/95 backdrop-blur-xl border border-white/50 shadow-[0_8px_32px_rgba(0,0,0,0.12)] overflow-hidden"
+            className="xl:hidden absolute top-[90px] left-4 right-4 rounded-3xl bg-white/95 backdrop-blur-xl border border-white/50 shadow-[0_8px_32px_rgba(0,0,0,0.12)] overflow-hidden"
           >
             <div className="container py-6 px-4 flex flex-col gap-2">
-              {navItems.filter(item => !item.desktopOnly).map((item) => (
+              {navItems.map((item) => (
                 <a
                   key={item.label}
                   href={item.to}

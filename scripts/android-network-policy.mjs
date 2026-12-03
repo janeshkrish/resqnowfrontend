@@ -9,6 +9,8 @@ const RELEASE_NETWORK_CONFIGS = [
   'android/app/src/release/res/xml/network_security_config.xml',
 ];
 const MAIN_MANIFEST = 'android/app/src/main/AndroidManifest.xml';
+const DATA_EXTRACTION_RULES = 'android/app/src/main/res/xml/data_extraction_rules.xml';
+const BACKUP_SECTIONS = ['cloud-backup', 'device-transfer'];
 const CAPACITOR_CONFIG = 'capacitor.config.ts';
 
 async function readIfPresent(file) {
@@ -52,6 +54,32 @@ export async function checkAndroidNetworkPolicy({root}) {
     if (!/android:networkSecurityConfig\s*=\s*"@xml\/network_security_config"/.test(manifest)) {
       problems.push(`${MAIN_MANIFEST}: must reference @xml/network_security_config`);
     }
+    // Checklist #22: the app's data holds sign-in tokens, so it must never be copied off the
+    // phone. Android backs up by default when allowBackup is left out.
+    const visibleManifest = manifest.replace(/<!--[\s\S]*?-->/g, '');
+    if (!/android:allowBackup\s*=\s*"false"/.test(visibleManifest)) {
+      problems.push(`${MAIN_MANIFEST}: must set allowBackup="false" (backups would copy sign-in tokens)`);
+    }
+    if (!/android:fullBackupContent\s*=\s*"false"/.test(visibleManifest)) {
+      problems.push(`${MAIN_MANIFEST}: must set fullBackupContent="false"`);
+    }
+    if (!/android:dataExtractionRules\s*=\s*"@xml\/data_extraction_rules"/.test(visibleManifest)) {
+      problems.push(`${MAIN_MANIFEST}: must reference @xml/data_extraction_rules (Android 12+ phone-to-phone transfer)`);
+    }
+  }
+
+  const rules = await readIfPresent(path.join(root, DATA_EXTRACTION_RULES));
+  if (rules === null) {
+    problems.push(`${DATA_EXTRACTION_RULES}: missing`);
+  } else {
+    const visible = rules.replace(/<!--[\s\S]*?-->/g, '');
+    for (const section of BACKUP_SECTIONS) {
+      const body = visible.match(new RegExp(`<${section}\\b[^>]*>([\\s\\S]*?)<\\/${section}>`))?.[1];
+      if (body === undefined) problems.push(`${DATA_EXTRACTION_RULES}: <${section}> must exclude everything`);
+      else if (/<include\b/.test(body) || !/<exclude\s+domain="root"\s+path="\."\s*\/>/.test(body)) {
+        problems.push(`${DATA_EXTRACTION_RULES}: <${section}> must exclude everything and include nothing`);
+      }
+    }
   }
 
   const capacitor = await readIfPresent(path.join(root, CAPACITOR_CONFIG));
@@ -66,6 +94,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const root = fileURLToPath(new URL('../', import.meta.url));
   checkAndroidNetworkPolicy({root}).then((problems) => {
     if (problems.length) { console.error(problems.join('\n')); process.exitCode = 1; }
-    else console.log('Android network policy: OK (HTTPS-only, system CAs).');
+    else console.log('Android network policy: OK (HTTPS-only, system CAs, no backups).');
   });
 }

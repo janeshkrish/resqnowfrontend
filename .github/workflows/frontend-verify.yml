@@ -76,6 +76,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Reuse downloaded Android libraries so a busy Maven server can't fail the build.
+          cache: gradle
+          cache-dependency-path: |
+            frontend/android/**/*.gradle*
+            frontend/android/gradle/wrapper/gradle-wrapper.properties
       - run: npm ci --ignore-scripts
       - name: Prepare explicitly synthetic native checks, never a release build
         run: node scripts/android-release-build.mjs --prepare-checks
@@ -83,7 +88,8 @@ jobs:
           ANDROID_CHECKS_ONLY: 'true'
       - run: node node_modules/@capacitor/cli/bin/capacitor sync android
       - run: node scripts/android-release-build.mjs --prepare-sdk
-      - run: bash android/gradlew -p android :app:testDebugUnitTest :app:compileDebugAndroidTestJavaWithJavac :app:assembleDebug --no-daemon
+      - name: Android unit tests and debug build (tries again only if a library download is refused)
+        run: bash scripts/gradle-retry.sh -p android :app:testDebugUnitTest :app:compileDebugAndroidTestJavaWithJavac :app:assembleDebug --no-daemon
       - name: Reject direct release producers without native Mappls configuration
         run: node scripts/android-release-guards.mjs
         env:
@@ -115,6 +121,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Reuse downloaded Android libraries so a busy Maven server can't fail the build.
+          cache: gradle
+          cache-dependency-path: |
+            frontend/android/**/*.gradle*
+            frontend/android/gradle/wrapper/gradle-wrapper.properties
       - run: npm ci --ignore-scripts
       - run: node scripts/android-release-build.mjs --prepare-checks
         env:
@@ -163,6 +174,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Reuse downloaded Android libraries so a busy Maven server can't fail the build.
+          cache: gradle
+          cache-dependency-path: |
+            frontend/android/**/*.gradle*
+            frontend/android/gradle/wrapper/gradle-wrapper.properties
       - run: npm ci --ignore-scripts
       - run: node scripts/android-release-build.mjs --prepare-sdk
       - name: Enable KVM only on this disposable Linux runner
@@ -214,6 +230,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Reuse downloaded Android libraries so a busy Maven server can't fail the build.
+          cache: gradle
+          cache-dependency-path: |
+            frontend/android/**/*.gradle*
+            frontend/android/gradle/wrapper/gradle-wrapper.properties
       - run: npm ci --ignore-scripts
       - run: node scripts/android-release-build.mjs --prepare-sdk
       - name: Enable KVM only on this disposable Linux runner

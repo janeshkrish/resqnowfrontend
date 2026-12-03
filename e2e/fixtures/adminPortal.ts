@@ -258,16 +258,18 @@ export function portalWorld() {
       customerRow({ id: 41, name: "Asha Raman", email: "asha@example.test", plan: "smart_care", vehicles: ["truck", "car"], requests: 3, spent: 1010, liveRequestId: 5502, area: PEELAMEDU }),
       customerRow({ id: 80, name: "Harish B", email: "harish@example.test", phoneMasked: "+91 99••• ••830", requests: 6, cancelled: 4, spent: 1250, area: ANNUR }),
       customerRow({ id: 81, name: "Ramesh K", email: "ramesh@example.test", requests: 0, lastRequestAt: null, vehicles: [] }),
+      customerRow({ id: 83, name: "Vignesh M", email: "vignesh@example.test", requests: 2 }),
       customerRow({ id: 82, name: "Ramya S", email: "ramya@example.test", phoneMasked: "+91 97••• ••231", joinedAt: iso(-2 * 3_600_000), requests: 2, lastRequestAt: iso(-3_600_000), area: SULUR, lastRequestMissed: true }),
     ],
     counts: { all: 8214, active: 1964, members: 286, live: 8, missed: 3 }, joinedThisMonth: 312, total: 8214, page: 1, limit: 20, totalPages: 411,
     numbers: { all: 8214, today: 11, todayBefore: 9, week: 74, weekBefore: 66, month: 312, monthBefore: 268, asked: 3146 },
     areas: [
-      { ...SULUR, customers: 46, requests: 31, missed: 9, technicians: 0, cover: "none" },
-      { ...ANNUR, customers: 38, requests: 22, missed: 6, technicians: 1, cover: "few" },
-      { ...PEELAMEDU, customers: 412, requests: 388, missed: 0, technicians: 9, cover: "ok" },
+      { ...SULUR, customers: 46, requests: 31, missed: 9, technicians: 0, reach: 0, cover: "none" },
+      // Nobody has a shop in Annur, but two technicians nearby reach it.
+      { ...ANNUR, customers: 38, requests: 22, missed: 6, technicians: 0, reach: 2, cover: "few" },
+      { ...PEELAMEDU, customers: 412, requests: 388, missed: 0, technicians: 9, reach: 14, cover: "ok" },
     ],
-    unknownArea: 5068, noTechnicianDays: 90,
+    unknownArea: 5068, unknownAsked: 412, enough: 2, noTechnicianDays: 90,
     missed: [
       { id: 5506, at: iso(-3_600_000), service: "car-towing", vehicle: "car", area: SULUR, customer: { id: 82, name: "Ramya S", phoneMasked: "+91 97••• ••231" }, outcome: "waiting", technician: null },
       { id: 5491, at: iso(-DAY), service: "bike-flat-tire", vehicle: "bike", area: ANNUR, customer: { id: 80, name: "Harish B", phoneMasked: "+91 99••• ••830" }, outcome: "cancelled", technician: null },

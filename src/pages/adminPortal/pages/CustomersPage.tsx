@@ -124,7 +124,7 @@ function AreaPicker({ areas, unknown, all, value, onPick }: { areas: CustomerAre
                 <ul>
                   {list.map((area) => (
                     <li key={area.ref}><button type="button" aria-pressed={value === area.ref} onClick={() => choose(area.ref)}>
-                      <span>{area.name}<small>{area.missed ? `${count(area.missed)} with no technician` : area.technicians ? plural(area.technicians, "technician") + " here" : "No technician here"}</small></span><em>{count(area.customers)}</em>
+                      <span>{area.name}<small>{area.missed ? `${count(area.missed)} found no technician` : reachWords(area, true)}</small></span><em>{count(area.customers)}</em>
                     </button></li>
                   ))}
                 </ul>
@@ -132,7 +132,7 @@ function AreaPicker({ areas, unknown, all, value, onPick }: { areas: CustomerAre
             ))}
             {!find && unknown ? (
               <li className="ca-group"><span className="is-sec">Not known</span><ul><li><button type="button" aria-pressed={value === UNKNOWN} onClick={() => choose(UNKNOWN)}>
-                <span>Area not known yet<small>Have not asked for help, so no place is saved</small></span><em>{count(unknown)}</em>
+                <span>Area not known yet<small>Not asked yet, or asked without a location</small></span><em>{count(unknown)}</em>
               </button></li></ul></li>
             ) : null}
             {find && !groups.length ? <li className="ca-none">No area called “{text.trim()}”</li> : null}
@@ -144,11 +144,11 @@ function AreaPicker({ areas, unknown, all, value, onPick }: { areas: CustomerAre
 }
 
 /** One area, picked: what it looks like there, and the way to bring technicians in when it needs them. */
-function AreaSummary({ area, unknown, days, onFind }: { area: CustomerAreaRow | null; unknown: number; days: number; onFind: (ref: string) => void }) {
+function AreaSummary({ area, unknown, asked, days, onFind }: { area: CustomerAreaRow | null; unknown: number; asked: number; days: number; onFind: (ref: string) => void }) {
   if (!area) {
     return (
       <div className="ca-banner" data-testid="area-summary">
-        <div><b>Area not known yet</b><span>{plural(unknown, "customer")} who {unknown === 1 ? "has" : "have"} not asked for help, so no place is saved.</span></div>
+        <div><b>Area not known yet</b><span>{notKnown(unknown, asked)}, so no place is saved.</span></div>
       </div>
     );
   }
@@ -158,16 +158,27 @@ function AreaSummary({ area, unknown, days, onFind }: { area: CustomerAreaRow | 
     <div className={bad ? "ca-banner is-bad" : "ca-banner"} data-testid="area-summary">
       <div>
         <b>{area.name}, {area.district}</b>
-        <span>{plural(area.customers, "customer")} · {plural(area.requests, "request")} in {days} days · {missed} · {area.technicians ? `${plural(area.technicians, "technician")} based here` : "no technician based here"}</span>
+        <span>{plural(area.customers, "customer")} · {plural(area.requests, "request")} in {days} days · {missed} · {reachWords(area)}</span>
       </div>
       {bad ? <Btn variant="dark" icon="person_search" onClick={() => onFind(area.ref)}>Find technicians here</Btn> : null}
     </div>
   );
 }
 
-const Area = ({ area }: { area: { name: string; district: string } | null }) => (
-  <span className="ca-area">{area ? <><b>{area.name}</b><span>{area.district}</span></> : <><b className="ca-unknown">Not known yet</b><span>No request yet</span></>}</span>
+const Area = ({ area, why }: { area: { name: string; district: string } | null; why: string }) => (
+  <span className="ca-area">{area ? <><b>{area.name}</b><span>{area.district}</span></> : <><b className="ca-unknown">Not known yet</b><span>{why}</span></>}</span>
 );
+/** Who can reach an area, the way the coverage map counts them; who is based there when the map could not be read. */
+function reachWords(area: CustomerAreaRow, short = false) {
+  if (area.reach == null) return area.technicians ? `${plural(area.technicians, "technician")} based here` : "no technician based here";
+  if (!area.reach) return short ? "No technician reaches here" : "no technician can reach here";
+  return `${plural(area.reach, "technician")} can reach here`;
+}
+/** Why some customers have no area: they have not asked, or never asked from somewhere with a location. */
+function notKnown(unknown: number, asked: number) {
+  const never = Math.max(0, unknown - asked);
+  return [never ? `${plural(never, "customer")} ${never === 1 ? "has" : "have"} not asked for help` : "", asked ? `${plural(asked, "customer")} asked without a location` : ""].filter(Boolean).join(" and ");
+}
 const Cover = ({ cover }: { cover: AreaCover }) => <span className={`ca-st is-${cover}`}><i aria-hidden="true" />{COVER[cover]}</span>;
 
 function PeopleTable({ data, onPage, onOpen }: { data: CustomerList; onPage: (page: number) => void; onOpen: (row: CustomerRow) => void }) {
@@ -178,7 +189,7 @@ function PeopleTable({ data, onPage, onOpen }: { data: CustomerList; onPage: (pa
       {data.rows.map((row) => (
         <Row key={row.id} cols={COLS} label={row.name || `Customer ${row.id}`} onClick={() => onOpen(row)}>
           <Cell><span className="ap-who"><span className="ap-av" aria-hidden="true">{initials(row.name || row.email)}</span><div><b>{row.name || "No name"}</b><span>{row.phoneMasked || row.email || "—"}</span></div></span></Cell>
-          <Cell><Area area={row.area} /></Cell>
+          <Cell><Area area={row.area} why={row.requests ? "No location on their requests" : "No request yet"} /></Cell>
           <Cell className="ap-faint">{row.joinedAt ? (day(row.joinedAt) === "Today" ? "Today" : dateLong(row.joinedAt)) : "—"}</Cell>
           <Cell right className="ap-num">{count(row.requests)}</Cell>
           <Cell right className="ap-num ap-strong">{rupees(row.spent)}</Cell>
@@ -204,7 +215,7 @@ function MissedTable({ data, onPage, onGive, onFind, onCustomer }: { data: Custo
         return (
           <Row key={row.id} cols={MISSED_COLS} label={`Request ${row.id}`} onClick={() => onCustomer(row)}>
             <Cell><span className="ap-who"><span className="ap-av" aria-hidden="true">{initials(row.customer.name)}</span><div><b>{row.customer.name || "No name"}</b><span>{row.customer.phoneMasked || "—"}</span></div></span></Cell>
-            <Cell><Area area={row.area} /></Cell>
+            <Cell><Area area={row.area} why="No location on this request" /></Cell>
             <Cell>{asked(row)}</Cell>
             <Cell><span className="ca-area"><b>{day(row.at)}, {clock(row.at)}</b><span>Request #{row.id}</span></span></Cell>
             <Cell>{outcome.tone === "plain" ? <span className="ap-faint">{outcome.label(row.technician)}</span> : <Pill tone={outcome.tone}>{outcome.label(row.technician)}</Pill>}</Cell>
@@ -226,13 +237,13 @@ function AreasView({ data, onPick, onFind }: { data: CustomerList; onPick: (ref:
   if (!areas.length) {
     return <Empty icon="map" title="No areas yet" sub="Areas come from the coverage map. Once a district is added there, each customer gets the area they asked for help in." />;
   }
-  const foot = `${plural(areas.length, "area")} with customers · most missed first · requests from the last ${data.noTechnicianDays} days`;
+  const foot = `${plural(areas.length, "area")} with customers or requests · most missed first · requests from the last ${data.noTechnicianDays} days`;
   return (
     <>
-      <p className="ca-note"><Icon name="info" />Most missed first. A customer's area is where they last asked for help{data.unknownArea ? `; ${plural(data.unknownArea, "customer")} have not asked yet, so theirs is not known` : ""}.</p>
+      <p className="ca-note"><Icon name="info" />Most missed first. A customer's area is where they last asked for help{data.unknownArea ? `; ${notKnown(data.unknownArea, data.unknownAsked ?? 0)}, so theirs is not known` : ""}. Cover counts every technician whose service radius reaches the area, as the coverage map does.</p>
       <div className="ca-wide">
         <Table label="Customers by area" testId="areas-table" cols={AREA_COLS} minWidth={1000}
-          head={["Area", { label: "Customers", right: true }, { label: `Requests, ${data.noTechnicianDays} days`, right: true }, { label: "No technician found", right: true }, { label: "Technicians here", right: true }, "Cover", ""]}
+          head={["Area", { label: "Customers", right: true }, { label: `Requests, ${data.noTechnicianDays} days`, right: true }, { label: "No technician found", right: true }, { label: "Can reach it", right: true }, "Cover", ""]}
           foot={<span>{foot}</span>}>
           {areas.map((area) => (
             <Row key={area.ref} cols={AREA_COLS} label={`${area.name}, ${area.district}`} onClick={() => onPick(area.ref)}>
@@ -240,7 +251,7 @@ function AreasView({ data, onPick, onFind }: { data: CustomerList; onPick: (ref:
               <Cell right className="ap-num">{count(area.customers)}</Cell>
               <Cell right className="ap-num">{count(area.requests)}</Cell>
               <Cell right className={area.missed ? "ap-num ca-hot" : "ap-num"}>{count(area.missed)}</Cell>
-              <Cell right className="ap-num">{count(area.technicians)}</Cell>
+              <Cell right className="ap-num">{count(area.reach ?? area.technicians)}</Cell>
               <Cell><Cover cover={area.cover} /></Cell>
               <Cell right>{area.cover !== "ok" ? (
                 <span className="ca-acts" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
@@ -257,8 +268,8 @@ function AreasView({ data, onPick, onFind }: { data: CustomerList; onPick: (ref:
             <header><button type="button" className="ca-cardname" onClick={() => onPick(area.ref)}><b>{area.name}</b><span>{area.district} · {area.state}</span></button><Cover cover={area.cover} /></header>
             <div className="ca-trio">
               <div><b>{count(area.customers)}</b><span>customers</span></div>
-              <div><b className={area.missed ? "ca-hot" : undefined}>{count(area.missed)}</b><span>no technician</span></div>
-              <div><b>{count(area.technicians)}</b><span>technicians</span></div>
+              <div><b className={area.missed ? "ca-hot" : undefined}>{count(area.missed)}</b><span>found no one</span></div>
+              <div><b>{count(area.reach ?? area.technicians)}</b><span>can reach</span></div>
             </div>
             {area.cover !== "ok" ? <Btn icon="person_search" onClick={() => onFind(area.ref)}>Find technicians here</Btn> : null}
           </li>
@@ -295,8 +306,8 @@ export default function CustomersPage() {
   const exportCsv = async () => {
     if (!data) return;
     if (view === "areas") {
-      download("customer-areas", ["Area", "District", "State", "Customers", `Requests, ${data.noTechnicianDays} days`, "No technician found", "Technicians here", "Cover"],
-        data.areas.map((row) => [row.name, row.district, row.state, row.customers, row.requests, row.missed, row.technicians, COVER[row.cover]]));
+      download("customer-areas", ["Area", "District", "State", "Customers", `Requests, ${data.noTechnicianDays} days`, "No technician found", "Technicians who can reach it", "Technicians based here", "Cover"],
+        data.areas.map((row) => [row.name, row.district, row.state, row.customers, row.requests, row.missed, row.reach ?? "", row.technicians, COVER[row.cover]]));
       toast.success(`Exported ${plural(data.areas.length, "area")}`);
       return;
     }
@@ -360,7 +371,7 @@ export default function CustomersPage() {
             {joined ? <button type="button" className="cu-chip" onClick={() => setJoined(null)} aria-label="Show all customers again">{JOINED_CHIP[joined]}<Icon name="close" /></button> : null}
             <SearchBox value={text} onChange={setText} placeholder="Name, phone, email or customer number" style={{ flex: "1 1 240px" }} />
           </div>
-          {area ? <AreaSummary area={picked} unknown={data.unknownArea} days={data.noTechnicianDays} onFind={findHere} /> : null}
+          {area ? <AreaSummary area={picked} unknown={data.unknownArea} asked={data.unknownAsked ?? 0} days={data.noTechnicianDays} onFind={findHere} /> : null}
           {nothing ? (
             data.numbers.all === 0 ? <Empty icon="group" title="No customers yet" sub="People who sign up in the app or on the website appear here." />
               : tab === "missed" ? <Empty icon="task_alt" title="Every request found a technician" sub={`Nothing in the last ${data.noTechnicianDays} days${area || joined || query ? " for these filters" : ""}.`} />

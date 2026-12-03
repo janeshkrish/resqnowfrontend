@@ -124,6 +124,10 @@ test("each customer's area: pick one, see how it is covered there, and go find t
   const table = page.getByTestId("customers-table");
   await expect(table.getByRole("row", { name: "Asha Raman" })).toContainText("Peelamedu");
   await expect(table.getByRole("row", { name: "Ramesh K" })).toContainText("Not known yet");
+  await expect(table.getByRole("row", { name: "Ramesh K" })).toContainText("No request yet");
+  // Asked for help, but never from somewhere with a location: not "No request yet".
+  await expect(table.getByRole("row", { name: "Vignesh M" })).toContainText("No location on their requests");
+  await expect(table.getByRole("row", { name: "Vignesh M" })).not.toContainText("No request yet");
   const ramya = table.getByRole("row", { name: "Ramya S" });
   await expect(ramya).toContainText("Sulur");
   await expect(ramya).toContainText("No technician found");
@@ -132,8 +136,8 @@ test("each customer's area: pick one, see how it is covered there, and go find t
   await pick.click();
   const list = page.getByRole("dialog", { name: "Choose an area" });
   await expect(list).toContainText("Coimbatore · Tamil Nadu");
-  await expect(list.getByRole("button", { name: /^Sulur/ })).toContainText("9 with no technician");
-  await expect(list.getByRole("button", { name: /^Peelamedu/ })).toContainText("9 technicians here");
+  await expect(list.getByRole("button", { name: /^Sulur/ })).toContainText("9 found no technician");
+  await expect(list.getByRole("button", { name: /^Peelamedu/ })).toContainText("14 technicians can reach here");
   await expect(list.getByRole("button", { name: /^Area not known yet/ })).toContainText("5,068");
   await shot(page, "customers-area-list", info.project.name);
   await page.keyboard.press("Escape");
@@ -147,7 +151,7 @@ test("each customer's area: pick one, see how it is covered there, and go find t
   await expect.poll(() => last()?.get("area")).toBe("p-sulur");
   const summary = page.getByTestId("area-summary");
   await expect(summary).toContainText("Sulur, Coimbatore");
-  await expect(summary).toContainText("46 customers · 31 requests in 90 days · 9 requests found no technician in 90 days · no technician based here");
+  await expect(summary).toContainText("46 customers · 31 requests in 90 days · 9 requests found no technician in 90 days · no technician can reach here");
   await expect(table.getByRole("row", { name: "Ramya S" })).toBeVisible();
   await expect(table.getByRole("row", { name: "Asha Raman" })).toHaveCount(0);
   await expect(tabs(page).getByRole("button", { name: /^No technician found/ })).toContainText("1");
@@ -157,7 +161,7 @@ test("each customer's area: pick one, see how it is covered there, and go find t
   // An area with enough technicians says so, and offers nothing to fix.
   await page.getByRole("button", { name: "Sulur" }).click();
   await page.getByRole("dialog", { name: "Choose an area" }).getByRole("button", { name: /^Peelamedu/ }).click();
-  await expect(summary).toContainText("every request found a technician in 90 days · 9 technicians based here");
+  await expect(summary).toContainText("every request found a technician in 90 days · 14 technicians can reach here");
   await expect(summary.getByRole("button", { name: "Find technicians here" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Show every area again" }).click();
@@ -165,7 +169,7 @@ test("each customer's area: pick one, see how it is covered there, and go find t
   await expect.poll(() => last()?.get("area")).toBeNull();
   await page.getByRole("button", { name: "All areas" }).click();
   await page.getByRole("dialog", { name: "Choose an area" }).getByRole("button", { name: /^Area not known yet/ }).click();
-  await expect(summary).toContainText("5,068 customers who have not asked for help");
+  await expect(summary).toContainText("4,656 customers have not asked for help and 412 customers asked without a location, so no place is saved.");
   await expect(table.getByRole("row", { name: "Ramesh K" })).toBeVisible();
   await expect(table.getByRole("row", { name: "Asha Raman" })).toHaveCount(0);
 
@@ -214,6 +218,8 @@ test("by area: where people ask for help and technicians are missing, most misse
     await expect(cards.nth(0)).toContainText("Sulur");
     await expect(cards.nth(0)).toContainText("No technician");
     await expect(cards.nth(2)).toContainText("Enough");
+    await expect(cards.nth(1)).toContainText("found no one");
+    await expect(cards.nth(1)).toContainText("can reach");
     await expect(cards.nth(2).getByRole("button", { name: "Find technicians here" })).toHaveCount(0);
     await expect(page.getByTestId("areas-table")).toBeHidden();
   } else {
@@ -223,11 +229,13 @@ test("by area: where people ask for help and technicians are missing, most misse
     await expect(rows.nth(0)).toContainText("Sulur");
     await expect(rows.nth(0)).toContainText("No technician");
     await expect(rows.nth(1)).toContainText("Too few");
+    await expect(table).toContainText("Can reach it");
     await expect(rows.nth(2)).toContainText("Enough");
     await expect(rows.nth(2).getByRole("button")).toHaveCount(0);
-    await expect(table).toContainText("3 areas with customers · most missed first · requests from the last 90 days");
+    await expect(table).toContainText("3 areas with customers or requests · most missed first · requests from the last 90 days");
   }
-  await expect(page.getByText(/5,068 customers have not asked yet/)).toBeVisible();
+  await expect(page.getByText(/4,656 customers have not asked for help and 412 customers asked without a location, so theirs is not known/)).toBeVisible();
+  await expect(page.getByText(/Cover counts every technician whose service radius reaches the area/)).toBeVisible();
   await shot(page, "customers-by-area", info.project.name);
   expect(await noSideScroll(page)).toBe(true);
   if (phone(page)) expect(await smallest(page)).toBeGreaterThanOrEqual(44);
@@ -238,7 +246,7 @@ test("by area: where people ask for help and technicians are missing, most misse
   expect(file.suggestedFilename()).toMatch(/^resqnow-customer-areas-\d{4}-\d{2}-\d{2}\.csv$/);
   const chunks: Buffer[] = [];
   for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer);
-  expect(Buffer.concat(chunks).toString("utf8").split("\n")[1]).toBe("Sulur,Coimbatore,Tamil Nadu,46,31,9,0,No technician");
+  expect(Buffer.concat(chunks).toString("utf8").split("\n")[1]).toBe("Sulur,Coimbatore,Tamil Nadu,46,31,9,0,0,No technician");
 
   // An area opens its people.
   if (phone(page)) await page.getByRole("button", { name: /^Annur/ }).click();

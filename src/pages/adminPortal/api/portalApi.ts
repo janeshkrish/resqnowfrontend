@@ -102,7 +102,8 @@ export type CustomerTab = "all" | "active" | "members" | "live" | "missed";
 /** One of the coverage map's places. A customer's area is where they last asked for help. */
 export type CustomerArea = { ref: string; name: string; district: string; state: string };
 export type AreaCover = "none" | "few" | "ok";
-export type CustomerAreaRow = CustomerArea & { customers: number; requests: number; missed: number; technicians: number; cover: AreaCover };
+/** `technicians` have their shop here; `reach` is how many the coverage map says can reach it (null when the map could not be read). */
+export type CustomerAreaRow = CustomerArea & { customers: number; requests: number; missed: number; technicians: number; reach: number | null; cover: AreaCover };
 export type MissedOutcome = "waiting" | "searching" | "cancelled" | "given" | "found" | "closed";
 /** A request that found no technician: who asked, where, and what happened after. */
 export type MissedRequest = {
@@ -113,7 +114,7 @@ export type CustomerNumbers = { all: number; today: number; todayBefore: number;
 export type CustomerJoined = "today" | "week" | "month" | "asked";
 export type CustomerList = Paged<CustomerRow> & {
   tab: CustomerTab; counts: Record<CustomerTab, number>; joinedThisMonth: number; numbers: CustomerNumbers;
-  areas: CustomerAreaRow[]; unknownArea: number; noTechnicianDays: number; missed: MissedRequest[];
+  areas: CustomerAreaRow[]; unknownArea: number; unknownAsked: number; enough: number; noTechnicianDays: number; missed: MissedRequest[];
 };
 export type CustomerQuery = { tab?: CustomerTab; joined?: CustomerJoined; area?: string; search?: string; page?: number; limit?: number };
 export const listCustomers = async (params: CustomerQuery) =>

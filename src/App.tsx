@@ -62,13 +62,11 @@ const RequestTracking = lazyWithReload(() => import("./components/RequestTrackin
 const Settings = lazyWithReload(() => import("./pages/Settings"));
 const Subscription = lazyWithReload(() => import("./pages/Subscription"));
 const MyRequests = lazyWithReload(() => import("./pages/MyRequests"));
-const Notifications = lazyWithReload(() => import("./pages/Notifications"));
 const Marketplace = lazyWithReload(() => import("./pages/Marketplace"));
 const MyGaragePage = lazyWithReload(() => import("./pages/MyGaragePage"));
 const VoiceThozhanPage = lazyWithReload(() => import("./pages/VoiceThozhanPage"));
 const HeyResQNow = lazyWithReload(() => import("./components/voice/HeyResQNow"));
 const ProductDetail = lazyWithReload(() => import("./pages/ProductDetail"));
-const ServiceCommunicationPage = lazyWithReload(() => import("./pages/ServiceCommunicationPage"));
 const MapPage = lazyWithReload(() => import("./pages/MapPage"));
 const TechnicianLayout = lazyWithReload(() => import("./components/technician/TechnicianLayout"));
 const TechnicianLanding = lazyWithReload(() => import("./pages/technician/TechnicianLanding"));
@@ -266,12 +264,13 @@ const App = () => {
                               <Route path="profile" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                               <Route path="subscription" element={<ProtectedRoute><Subscription /></ProtectedRoute>} />
                               <Route path="my-requests" element={<ProtectedRoute><MyRequests /></ProtectedRoute>} />
-                              <Route path="notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+                              {/* Checklist #21: these addresses showed made-up updates and a "sent" message that went nowhere. */}
+                              <Route path="notifications" element={<Navigate to="/my-requests" replace />} />
                               <Route path="my-garage" element={<ProtectedRoute><MyGaragePage /></ProtectedRoute>} />
                               <Route path="my-garage/add" element={<ProtectedRoute><MyGaragePage /></ProtectedRoute>} />
                               <Route path="marketplace" element={<Marketplace />} />
                               <Route path="marketplace/product/:id" element={<ProductDetail />} />
-                              <Route path="service-communication/:serviceId" element={<ProtectedRoute><ServiceCommunicationPage /></ProtectedRoute>} />
+                              <Route path="service-communication/:serviceId" element={<Navigate to="/my-requests" replace />} />
                               <Route path="map" element={<MapPage />} />
                               <Route path="job/:jobId" element={<JobDeepLink />} />
                             </Route>

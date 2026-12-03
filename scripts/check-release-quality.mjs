@@ -84,6 +84,7 @@ const viewportRules=[
   {project:'desktop',file:'home-active-request.spec.ts',reason:'The active request card is part of the phone home screen only.'},
   {project:'desktop',file:'live-radar.spec.ts',suite:'Live radar on a phone',reason:'The draggable sheet is phone-only'},
   {project:'phone',file:'live-radar.spec.ts',suite:'Live radar on a large screen',reason:'Side panel is for tablets and desktops'},
+  {project:'phone',file:'header-fit.spec.ts',suite:'the desktop top bar fits the screen',reason:'phones use their own header'},
 ];
 function assertBrowserReport(report,files,cwd){
   const label='Browser report';

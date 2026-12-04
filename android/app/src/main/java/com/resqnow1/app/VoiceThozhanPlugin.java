@@ -89,7 +89,8 @@ public class VoiceThozhanPlugin extends Plugin {
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            // Up to five guesses: on a noisy road the right words are often not the first one (engine.bestReading picks).
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
             if (Build.VERSION.SDK_INT >= 33) {
                 JSArray phrases = call.getArray("phrases");
                 if (phrases != null) {
@@ -159,6 +160,7 @@ public class VoiceThozhanPlugin extends Plugin {
         public void onResults(Bundle results) {
             JSObject data = new JSObject();
             data.put("text", firstResult(results));
+            data.put("alternatives", allResults(results));
             float[] scores = results == null ? null : results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
             if (scores != null && scores.length > 0 && scores[0] >= 0) data.put("confidence", (double) scores[0]);
             send("final", data);
@@ -179,6 +181,18 @@ public class VoiceThozhanPlugin extends Plugin {
             activeSession = null;
             owner.destroy();
         }
+    }
+
+    /** Every guess the recogniser made, best first, up to five. */
+    private static JSArray allResults(Bundle results) {
+        JSArray all = new JSArray();
+        ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (matches == null) return all;
+        for (int i = 0; i < Math.min(matches.size(), 5); i++) {
+            String match = matches.get(i);
+            if (match != null && !match.trim().isEmpty()) all.put(match.trim());
+        }
+        return all;
     }
 
     private static String firstResult(Bundle results) {

@@ -6,7 +6,7 @@ import { displayName, garageForFamily, brandById } from "@/lib/vehicleChoice";
 import type { Mood } from "@/components/voice/Thozhan";
 import { askVoiceAi } from "@/lib/voice/api";
 import {
-  aiContext, applyReply, calloutFor, detectLang, emptyDraft, formHandoff, hear, isExplicitCorrection, isMulti, mergeAiWithFeedback, mergeHeard, nextStep, understandReply,
+  aiContext, applyReply, bestReading, calloutFor, detectLang, emptyDraft, formHandoff, hear, isExplicitCorrection, isMulti, mergeAiWithFeedback, mergeHeard, nextStep, understandReply,
   type Said, type Step, type Via, type VoiceDraft,
 } from "@/lib/voice/engine";
 import { LINES, NOD, type L3, type Lang } from "@/lib/voice/lexicon";
@@ -434,6 +434,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
     refs.current.live = "";
     nodSeen.current = {};
     let finalText = "";
+    let guesses: string[] = [];
     let confidence: number | undefined;
     let error = "";
     const finish = () => {
@@ -442,6 +443,11 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
       listening.current = null;
       micOpen.current = false;
       setLive(""); setNod(null); setStatus("idle"); setMood("idle");
+      // Several guesses from the recogniser (noisy roads): keep the one that makes sense for what Thozhan asked.
+      if (finalText && guesses.length > 1) {
+        const d = refs.current.draft, step = refs.current.step;
+        finalText = bestReading(guesses, d, hadInput.current && d.service ? step : null, refs.current.garage).text || finalText;
+      }
       if (!error && finalText && (confidence === undefined || confidence >= 0.55)) {
         void handleInput(finalText, "voice");
         return;
@@ -467,7 +473,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
       const session = await listen(refs.current.lang, {
         onReady: () => { if (active()) { setStatus("listening"); deadline(30000); } },
         onPartial: (t) => { if (active()) { setStatus("listening"); refs.current.live = t; setLive(t); backchannel(t); } },
-        onFinal: (t, score) => { finalText = t.trim(); confidence = score; },
+        onFinal: (t, score, others) => { finalText = t.trim(); confidence = score; guesses = others?.length ? [finalText, ...others] : []; },
         onError: (code) => { error = code; },
         onEnd: finish,
       });

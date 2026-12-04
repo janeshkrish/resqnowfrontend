@@ -69,22 +69,34 @@ export function editDistance(a: string, b: string): number {
   return prev[b.length];
 }
 
-/** One spoken word against one name word: the same, the same sound, or one slip in a long word. */
-export function wordsMeet(spoken: string, name: string, { allowSuffix = false } = {}): boolean {
+/** Endings Tamil puts on a name ("Splendor-la", "Activa-ku", "காருக்கு"). Anything else after a name makes another word. */
+export const TAMIL_ENDINGS = ["ukkku", "ukku", "kkku", "kku", "ku", "ula", "la", "le", "ile", "il", "oda", "odu", "ai", "aa", "ah", "um", "u"];
+
+/**
+ * One spoken word against one name word: the same; the same with a Tamil ending; the same sound; or, unless
+ * `strict`, one slip in a word of five letters or more that starts with the same sound. ("please" is not a "Blaze",
+ * and "pittari", battery, does not start with the car maker "BYD".)
+ */
+export function wordsMeet(spoken: string, name: string, { allowSuffix = false, strict = false } = {}): boolean {
   if (spoken === name) return true;
-  if (allowSuffix && name.length >= 3 && spoken.startsWith(name)) return true;
   const a = soundKey(spoken), b = soundKey(name);
-  if (a === b) return true;
-  if (allowSuffix && b.length >= 3 && a.startsWith(b)) return true;
-  return b.length >= 5 && editDistance(a, b) <= 1;
+  if (a === b && b.length >= 2) return true;
+  if (allowSuffix && name.length >= 3) {
+    for (const ending of TAMIL_ENDINGS) {
+      if (!spoken.endsWith(ending) || spoken.length - ending.length < 3) continue;
+      const stem = spoken.slice(0, -ending.length);
+      if (stem === name || soundKey(stem) === b) return true;
+    }
+  }
+  return !strict && a.length >= 5 && b.length >= 5 && a[0] === b[0] && editDistance(a, b) <= 1;
 }
 
 /** Where a name ("splendor plus") appears in the spoken words, if it does; the last word may carry "-la", "-ku". */
-export function findPhrase(spoken: string[], name: string[]): number {
+export function findPhrase(spoken: string[], name: string[], { strict = false } = {}): number {
   if (!name.length || name.length > spoken.length) return -1;
   for (let i = 0; i + name.length <= spoken.length; i++) {
     let ok = true;
-    for (let j = 0; j < name.length && ok; j++) ok = wordsMeet(spoken[i + j], name[j], { allowSuffix: j === name.length - 1 });
+    for (let j = 0; j < name.length && ok; j++) ok = wordsMeet(spoken[i + j], name[j], { allowSuffix: j === name.length - 1, strict });
     if (ok) return i;
   }
   return -1;

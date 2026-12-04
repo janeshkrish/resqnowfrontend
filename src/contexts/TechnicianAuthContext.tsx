@@ -9,6 +9,7 @@ const TechnicianAuthContext = createContext<TechnicianAuthContextType>({
   token: null,
   isLoading: true,
   login: async () => ({}),
+  adoptLogin: () => {},
   register: async () => ({}),
   approveTechnician: async () => false,
   rejectTechnician: async () => false,

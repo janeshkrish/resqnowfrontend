@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { TechLanguageSheet } from "@/components/technician/app/TechUi";
@@ -10,6 +10,7 @@ import { useTechText } from "@/lib/technicianLanguage";
 import { TECH_LANGUAGES, type TechTextKey } from "@/lib/technicianText";
 import { cn } from "@/lib/utils";
 import { technicianLoginProblem, type TechnicianLoginProblem } from "@/services/technicianAuthService";
+import { pendingChoice } from "@/services/technicianPasswordService";
 
 type Problem = TechnicianLoginProblem | "empty" | "number";
 
@@ -17,6 +18,7 @@ const PROBLEM_TEXT: Record<Problem, [TechTextKey, TechTextKey]> = {
   empty: ["login.empty", "login.emptySub"],
   number: ["login.number", "login.numberSub"],
   wrong: ["login.wrong", "login.wrongSub"],
+  expired: ["login.expired", "login.expiredSub"],
   pending: ["login.pending", "login.pendingSub"],
   rejected: ["login.rejected", "login.rejectedSub"],
   wait: ["login.wait", "login.waitSub"],
@@ -52,8 +54,13 @@ const TechnicianLogin = () => {
   const { login, isAuthenticated } = useTechnicianAuth();
   const { lang, t } = useTechText();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [digits, setDigits] = useState("");
+  const [digits, setDigits] = useState(() => {
+    // Back from Forgot password with the number already typed.
+    const carried = (location.state as { digits?: unknown } | null)?.digits;
+    return typeof carried === "string" ? carried.replace(/\D/g, "").slice(-10) : "";
+  });
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -108,17 +115,22 @@ const TechnicianLogin = () => {
     setProblem(null);
     setBusy(true);
     try {
-      await login(digits, password, { signal: controller.signal });
+      const result = await login(digits, password, { signal: controller.signal });
+      // A temporary password from the office: choose their own before anything else.
+      if (result && "chooseNewPassword" in result) {
+        pendingChoice.set(result.chooseNewPassword);
+        navigate("/technician/new-password");
+      }
     } catch (error) {
       if (!controller.signal.aborted) setProblem(technicianLoginProblem(error));
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setBusy(false);
     }
-  }, [digits, login, password]);
+  }, [digits, login, navigate, password]);
 
   const badPhone = problem === "number" || (problem === "empty" && !digits);
-  const badPassword = problem === "wrong" || (problem === "empty" && !password);
+  const badPassword = problem === "wrong" || problem === "expired" || (problem === "empty" && !password);
 
   return (
     <div className={cn("lg is-partner", typing && "is-typing")} lang={lang} data-testid="technician-login">
@@ -203,7 +215,7 @@ const TechnicianLogin = () => {
               </button>
             </div>
             <p className="lgp-forgot">
-              <Link to="/technician/forgot-password">{t("login.forgot")}</Link>
+              <Link to="/technician/forgot-password" state={{ digits }}>{t("login.forgot")}</Link>
             </p>
             <button type="submit" className={cn("lg-go", busy && "is-busy")} disabled={busy}>
               {busy ? (

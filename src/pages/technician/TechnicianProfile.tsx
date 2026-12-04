@@ -8,6 +8,7 @@ import { AppAnalyticsConsent } from '@/components/AppAnalyticsConsent';
 import { AppUpdatePanel } from '@/components/AppUpdatePanel';
 import { useTheme } from "@/components/item-providers/ThemeProvider";
 import { TechBack, TechLanguageSheet, TechPage, TechSwitch } from "@/components/technician/app/TechUi";
+import { ChangePasswordForm } from "@/components/technician/ChangePasswordForm";
 import { useSocket } from "@/contexts/SocketContext";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
 import { apiFetch, apiUrl } from "@/lib/api";
@@ -499,13 +500,21 @@ const TechnicianProfile = () => {
                         </div>
                     </div>
                 );
+            case "password":
+                return (
+                    <div data-testid="technician-password">
+                        <TechBack onClick={() => handleTabChange("security")} />
+                        <h1 className="tp-h1 tp-pj">{t("change.title")}</h1>
+                        <ChangePasswordForm onDone={() => handleTabChange("security")} />
+                    </div>
+                );
             case "security":
                 return (
                     <div data-testid="technician-security">
                         {backToMe}
                         <h1 className="tp-h1 tp-pj">{t("security.title")}</h1>
                         <RecoveryEmailSettings role='technician' accountId={String(technician?.id || '')} />
-                        <button type="button" className="tp-big is-plain tp-press" style={{ marginTop: 16 }} onClick={()=>navigate('/technician/forgot-password')}>
+                        <button type="button" className="tp-big is-plain tp-press" style={{ marginTop: 16 }} onClick={() => handleTabChange("password")}>
                             <MaterialSymbol name="lock_reset" />
                             {t("security.password")}
                         </button>

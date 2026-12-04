@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Technician } from "@/types/technician";
 import { technicianAuthService } from "@/services/technicianAuthService";
 import { technicianAdminService } from "@/services/technicianAdminService";
-import { getTechnicianToken } from "@/lib/api";
+import { getTechnicianToken, setTechnicianToken } from "@/lib/api";
 import { stopNativeBackgroundTracking } from "@/lib/nativeBackgroundTracking";
 
 export const useTechnicianAuth = () => {
@@ -88,11 +88,19 @@ export const useTechnicianAuth = () => {
   }, [technician?.id]);
 
   const login = async (phone: string, password: string, options?: { signal?: AbortSignal }) => {
-    const technicianData = await technicianAuthService.login(phone, password, options);
+    const result = await technicianAuthService.login(phone, password, options);
+    if ("chooseNewPassword" in result) return result;
+    setTechnician(result.technician);
+    localStorage.setItem("resqnow_technician", JSON.stringify(result.technician));
+    return result;
+  };
+
+  /** A new login from choosing or changing the password: keep this phone logged in with it. */
+  const adoptLogin = useCallback((token: string, technicianData: Technician) => {
+    setTechnicianToken(token);
     setTechnician(technicianData);
     localStorage.setItem("resqnow_technician", JSON.stringify(technicianData));
-    return technicianData;
-  };
+  }, []);
 
   const register = async (data: any) => {
     const technicianData = await technicianAuthService.register(data);
@@ -113,6 +121,7 @@ export const useTechnicianAuth = () => {
     isAuthenticated: !!technician,
     isLoading,
     login,
+    adoptLogin,
     register,
     approveTechnician: technicianAdminService.approveTechnician,
     rejectTechnician: technicianAdminService.rejectTechnician,

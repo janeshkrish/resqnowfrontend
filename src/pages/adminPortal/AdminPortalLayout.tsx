@@ -13,7 +13,7 @@ import "./portal.css";
 /** Everything the server tells admins about: requests, payments, technicians, alerts and the bell. */
 export const PORTAL_EVENTS = [
   ...ADMIN_LIVE_EVENTS, "admin:notification", "admin:technician_audit_update", "admin:technician_activity_update",
-  "admin:technician_inactivity_alert", "admin:analytics_update", "admin:command_center_reassign",
+  "admin:technician_inactivity_alert", "admin:analytics_update", "admin:command_center_reassign", "admin:password_request",
 ] as const;
 
 type NavEntry =
@@ -33,6 +33,7 @@ const NAV: NavEntry[] = [
   { kind: "item", to: "/admin/technicians/new", icon: "add", label: "Add technician", sub: true },
   { kind: "item", to: "/admin/prospects", icon: "call", label: "Prospects", count: "prospects" },
   { kind: "item", to: "/admin/applications", icon: "how_to_reg", label: "Applications", count: "applications" },
+  { kind: "item", to: "/admin/password-help", icon: "lock_reset", label: "Password help", count: "passwordRequests", warn: true },
   { kind: "item", to: "/admin/customers", icon: "group", label: "Customers" },
   { kind: "section", label: "Money" },
   { kind: "item", to: "/admin/payments", icon: "payments", label: "Payments" },

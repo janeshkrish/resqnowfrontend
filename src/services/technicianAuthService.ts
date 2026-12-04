@@ -6,7 +6,7 @@ import { forgetPushDevice } from "@/lib/pushDevice";
 
 const BASE = "/api/technicians";
 
-function mapTechnicianData(data: Record<string, unknown>): Technician {
+export function mapTechnicianData(data: Record<string, unknown>): Technician {
   const settings = data.settings && typeof data.settings === "object" ? (data.settings as any) : {};
   const settingsAppearance = settings.appearance && typeof settings.appearance === "object" ? settings.appearance : {};
   const settingsNotifications = settings.notifications && typeof settings.notifications === "object" ? settings.notifications : {};
@@ -89,7 +89,11 @@ function mapTechnicianData(data: Record<string, unknown>): Technician {
   };
 }
 
-export type TechnicianLoginProblem = "wrong" | "pending" | "rejected" | "wait" | "offline" | "failed";
+export type TechnicianLoginProblem = "wrong" | "expired" | "pending" | "rejected" | "wait" | "offline" | "failed";
+
+/** A login with a temporary password from the office: the technician must choose their own password next. */
+export type ChooseNewPassword = { token: string; name: string | null; temporary: string };
+export type TechnicianLoginResult = { technician: Technician } | { chooseNewPassword: ChooseNewPassword };
 
 /** Why a log in failed, so the page can say it in the technician's language. */
 export function technicianLoginProblem(error: unknown): TechnicianLoginProblem {
@@ -123,12 +127,13 @@ export const technicianAuthService = {
     phone: string,
     password: string,
     options?: { signal?: AbortSignal }
-  ): Promise<Technician> => {
+  ): Promise<TechnicianLoginResult> => {
     const res = await apiFetch(
       `${BASE}/login`,
       {
         method: "POST",
-        body: JSON.stringify({ phone: phone.trim(), password }),
+        // This app can show the new-password screen after a temporary password.
+        body: JSON.stringify({ phone: phone.trim(), password, canChooseNewPassword: true }),
         signal: options?.signal,
         technician: true,
       }
@@ -148,15 +153,18 @@ export const technicianAuthService = {
         msg = "Login failed.";
       }
       const problem: TechnicianLoginProblem =
-        res.status === 401 || res.status === 404 ? "wrong"
+        res.status === 401 && responseStatus === "temporary_expired" ? "expired"
+        : res.status === 401 || res.status === 404 ? "wrong"
           : res.status === 403 && responseStatus === "pending_approval" ? "pending"
             : res.status === 403 && responseStatus === "rejected" ? "rejected"
               : res.status === 429 ? "wait" : "failed";
       throw Object.assign(new Error(msg), { problem });
     }
-    const { token, technician } = await res.json();
-    setTechnicianToken(token);
-    return mapTechnicianData(technician);
+    const body = await res.json();
+    // Not stored: this login can only choose the password. The app is not logged in until it is chosen.
+    if (body.mustChangePassword) return { chooseNewPassword: { token: String(body.token), name: body.name ? String(body.name) : null, temporary: password } };
+    setTechnicianToken(body.token);
+    return { technician: mapTechnicianData(body.technician) };
   },
 
   register: async (data: any) => {

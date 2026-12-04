@@ -37,7 +37,8 @@ describe("Live radar map", () => {
     expect(captured.camera).toMatchObject({
       mode: "fit",
       points: [{ lat: 11, lng: 77 }, { lat: 11.1, lng: 77.4 }],
-      padding: { top: 150, right: 32, bottom: 300, left: 24 },
+      // Room for the header and sheet, plus the chosen pin's name card above it and a pin's width at the sides.
+      padding: { top: 214, right: 128, bottom: 300, left: 120 },
     });
 
     const revision = captured.camera.revision;
@@ -45,6 +46,13 @@ describe("Live radar map", () => {
     expect(captured.camera.revision).toBe(revision);
     view.rerender(<NearbyMapCanvas {...base} pins={[first, second]} focus={[[11.2, 77.5]]} />);
     expect(captured.camera.revision).toBeGreaterThan(revision);
+  });
+
+  it("flies in close to a place the customer picked, and back out to frame them both when they let it go", () => {
+    const view = render(<NearbyMapCanvas {...base} pins={[pin("ev-A", 11.1, 77.4)]} focus={[[11.1, 77.4]]} zoomToFocus />);
+    expect(captured.camera).toMatchObject({ points: [{ lat: 11.1, lng: 77.4 }], maxZoom: 16 });
+    view.rerender(<NearbyMapCanvas {...base} pins={[pin("ev-A", 11.1, 77.4)]} focus={[[11.1, 77.4]]} />);
+    expect(captured.camera).toMatchObject({ points: [{ lat: 11, lng: 77 }, { lat: 11.1, lng: 77.4 }], maxZoom: 15 });
   });
 
   it("frames the area around the customer when nothing is focused", () => {

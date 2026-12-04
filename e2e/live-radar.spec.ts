@@ -199,6 +199,31 @@ test.describe("Live radar", () => {
     await expect(directions).toHaveAttribute("target", "_blank");
   });
 
+  test("the chosen place shows a name card, and picking another flies the map in to it", async ({ page }) => {
+    const { requests } = await openRadar(page);
+    await page.getByRole("tab", { name: /ev charging/i }).click();
+
+    // The nearest charger is chosen to start with: its pin carries its name and what matters.
+    const tag = page.locator(".rqr-ppin.is-sel .rqr-mcard");
+    await expect(tag).toContainText("Tata Power EZ Charge");
+    await expect(tag).toContainText("Open now");
+    await expect(tag).toContainText("CCS2");
+    await expect(page.locator(".rqr-mcard")).toHaveCount(1);
+    // Until something is picked the map stays out far enough to show the customer and the charger.
+    // (The map asks for pictures one level finer than its zoom, so a street-level view, zoom 16, asks for level 17.)
+    const closeTiles = () => requests.filter((path) => /^\/api\/public\/map-tiles\/17\//.test(path)).length;
+    expect(closeTiles()).toBe(0);
+
+    await card(page, "Green Plug Point").getByRole("button", { name: /open details for green plug point/i }).click();
+    await expect(page.locator(".rqr-ppin.is-sel .rqr-mcard")).toContainText("Green Plug Point");
+    await expect(page.locator(".rqr-mcard")).toHaveCount(1);
+    // The map flies in close to it (street-level pictures arrive) and its name card ends up on screen.
+    await expect.poll(closeTiles, { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect(page.locator(".rqr-ppin.is-sel .rqr-mcard")).toBeInViewport();
+    // Pins fade in quietly; nothing on the map bounces.
+    expect(await page.locator(".rqr-ppin").first().evaluate((el) => getComputedStyle(el).animationName)).toBe("rqrPinIn");
+  });
+
   test("shows fuel pumps with brand logos and today's prices", async ({ page }) => {
     await openRadar(page, "/map?layer=fuel");
 

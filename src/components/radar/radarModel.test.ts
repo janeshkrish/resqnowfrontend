@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { brandOf, initialsOf } from "@/lib/brands";
-import { placePinHtml, placePinSize, technicianPinHtml } from "./pins";
+import { placeDetail, placePinHtml, placePinSize, technicianPinHtml } from "./pins";
 import { etaMinutes, formatKm, normalizeTechnicians, toEvView, toFuelView, toTechnicianView } from "./radarModel";
 
 const resolve = (path: string) => `https://api.test${path}`;
@@ -79,8 +79,24 @@ describe("radar model", () => {
   it("shows only the logo on a pin when there is no power or price", () => {
     const pin = placePinHtml({ name: "Charger", initials: "CH", label: "", selected: false });
     expect(pin).toContain("rqr-ppin--icon");
-    expect(pin).not.toContain("<span>");
-    expect(placePinSize("", false)).toEqual({ width: 32, height: 32 });
-    expect(placePinSize("60 kW", false).width).toBeGreaterThan(32);
+    expect(pin).not.toContain("rqr-ppin__val");
+    expect(placePinSize("", false)).toEqual({ width: 30, height: 30 });
+    expect(placePinSize("60 kW", false).width).toBeGreaterThan(30);
+  });
+
+  it("only the chosen pin shows its name card, with how far, whether it is open and the plug", () => {
+    const detail = placeDetail({ km: "1.2 km", status: { tone: "open" }, connectors: ["CCS2", "Type 2"] });
+    expect(detail).toBe("1.2 km · Open now · CCS2");
+    expect(placeDetail({ km: "—", status: { tone: "none" } })).toBe("");
+
+    const chosen = placePinHtml({ name: "Tata Power <EZ>", initials: "TP", label: "60 kW", selected: true, detail });
+    expect(chosen).toContain('class="rqr-mcard"');
+    expect(chosen).toContain("Tata Power &lt;EZ&gt;");
+    expect(chosen).toContain("1.2 km · Open now · CCS2");
+    expect(placePinHtml({ name: "Tata Power", initials: "TP", label: "60 kW", selected: false, detail })).not.toContain("rqr-mcard");
+
+    const tech = technicianPinHtml({ name: "Ravi", initials: "RA", selected: true, detail: "9 min away · 2.1 km" });
+    expect(tech).toContain("rqr-mcard__name\">Ravi");
+    expect(tech).toContain("9 min away · 2.1 km");
   });
 });

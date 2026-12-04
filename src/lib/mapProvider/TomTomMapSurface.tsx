@@ -61,6 +61,9 @@ export function circleShape(circle: MapCircleSpec, steps = 48) {
   };
 }
 
+// Quiet and even: starts and settles gently, with no overshoot.
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
 const prefersStill = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 type Placed = { marker: MapLibreMarker; element: HTMLDivElement; html: MapMarkerSpec["html"]; spec: MapMarkerSpec };
@@ -112,6 +115,8 @@ export function TomTomMapSurface({
           zoom: 12,
           attributionControl: false,
           dragRotate: false,
+          // Sharp enough on every phone without drawing three times the pixels on the sharpest ones.
+          pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
           pitchWithRotate: false,
           touchPitch: false,
         });
@@ -202,9 +207,9 @@ export function TomTomMapSurface({
     if (!map || !loaded || !camera || appliedCamera.current === camera.revision) return;
     const first = appliedCamera.current === null;
     appliedCamera.current = camera.revision;
-    const duration = first || prefersStill() ? 0 : 600;
+    const still = first || prefersStill();
     if (camera.mode === "follow") {
-      map.easeTo({ center: [camera.center.lng, camera.center.lat], zoom: camera.zoom, bearing: camera.bearing ?? 0, duration });
+      map.easeTo({ center: [camera.center.lng, camera.center.lat], zoom: camera.zoom, bearing: camera.bearing ?? 0, duration: still ? 0 : 600, easing: easeInOut });
       return;
     }
     const points = camera.points;
@@ -220,12 +225,15 @@ export function TomTomMapSurface({
       left: camera.padding.left * sideScale, right: camera.padding.right * sideScale,
     };
     if (points.length === 1) {
-      map.easeTo({ center: [points[0].lng, points[0].lat], zoom: camera.maxZoom, padding, duration });
+      const target = { center: [points[0].lng, points[0].lat] as [number, number], zoom: camera.maxZoom, padding };
+      // A flight: out a little and back in when the place is further away, straight in when it is close.
+      if (still) map.easeTo({ ...target, duration: 0 });
+      else map.flyTo({ ...target, speed: 1.2, curve: 1.42, maxDuration: 1600, essential: true });
       return;
     }
     const lngs = points.map((p) => p.lng);
     const lats = points.map((p) => p.lat);
-    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: camera.maxZoom, duration });
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: camera.maxZoom, duration: still ? 0 : 900, easing: easeInOut });
   }, [camera, loaded]);
 
   const retry = useCallback(() => { setFailed(false); setAttempt((n) => n + 1); }, []);

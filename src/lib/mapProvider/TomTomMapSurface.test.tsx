@@ -14,6 +14,7 @@ vi.mock("@/pages/adminPortal/coverage/mapEngine", () => {
     sources: Record<string, { setData: ReturnType<typeof vi.fn> }> = { circles: { setData: vi.fn() }, lines: { setData: vi.fn() } };
     fitBounds = vi.fn();
     easeTo = vi.fn();
+    flyTo = vi.fn();
     remove = vi.fn();
     addControl = vi.fn();
     touchZoomRotate = { disableRotation: vi.fn() };
@@ -40,7 +41,7 @@ vi.mock("@/pages/adminPortal/coverage/mapEngine", () => {
   return { Map: FakeMap, Marker: FakeMarker, AttributionControl, ScaleControl: class {} };
 });
 
-type FakeMap = { options: { style: ReturnType<typeof tomTomStyle> }; emit: (name: string, event?: Record<string, unknown>) => void; fitBounds: ReturnType<typeof vi.fn>; easeTo: ReturnType<typeof vi.fn>; sources: Record<string, { setData: ReturnType<typeof vi.fn> }>; remove: ReturnType<typeof vi.fn> };
+type FakeMap = { options: { style: ReturnType<typeof tomTomStyle> }; emit: (name: string, event?: Record<string, unknown>) => void; fitBounds: ReturnType<typeof vi.fn>; easeTo: ReturnType<typeof vi.fn>; flyTo: ReturnType<typeof vi.fn>; sources: Record<string, { setData: ReturnType<typeof vi.fn> }>; remove: ReturnType<typeof vi.fn> };
 type FakeMarker = { options: { element: HTMLElement; anchor: string }; lngLat: [number, number]; removed: boolean };
 const lastMap = () => fake.maps.at(-1) as FakeMap;
 
@@ -104,7 +105,7 @@ describe("the live radar on TomTom's map", () => {
     view.rerender(<TomTomMapSurface {...props} camera={fit(1)} />);
     expect(map.fitBounds).toHaveBeenCalledOnce();
     view.rerender(<TomTomMapSurface {...props} camera={fit(2, [{ lat: 11, lng: 77 }])} />);
-    expect(map.easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [77, 11], zoom: 15 }));
+    expect(map.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [77, 11], zoom: 15 }));
   });
 
   it("passes a tap on the map itself back to the radar", async () => {

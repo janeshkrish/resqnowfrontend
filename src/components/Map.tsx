@@ -20,7 +20,7 @@ import {
   TechnicianProfile,
   type RowView,
 } from "@/components/radar/RadarParts";
-import { placePinHtml, placePinSize, technicianPinHtml, technicianPinSize } from "@/components/radar/pins";
+import { placeDetail, placePinHtml, placePinSize, technicianPinHtml, technicianPinSize } from "@/components/radar/pins";
 import {
   evRow,
   fuelRow,
@@ -84,6 +84,8 @@ const RadarMap = () => {
   const [snap, setSnap] = useState<Snap>("normal");
   const [detail, setDetail] = useState<Detail>(null);
   const [selected, setSelected] = useState<Record<Layer, string | null>>({ tech: null, ev: null, fuel: null });
+  // Once someone picks a place the map flies in to it; until then it frames them and the nearest one.
+  const [zoomedIn, setZoomedIn] = useState(false);
   const [radius, setRadius] = useState<Record<"ev" | "fuel", number>>({ ev: EV_SEARCH_RADIUS_METERS, fuel: FUEL_SEARCH_RADIUS_METERS });
   const [anchor, setAnchor] = useState<{ lat: number; lng: number } | null>(null);
   const [containerHeight, setContainerHeight] = useState(844);
@@ -98,6 +100,8 @@ const RadarMap = () => {
   const draggable = isMobile;
 
   useEffect(() => { requestLocation(); }, [requestLocation]);
+  // Finding them again brings the map back out to frame them.
+  const locateMe = useCallback(() => { setZoomedIn(false); requestLocation(); }, [requestLocation]);
   // Searches follow the customer, but only after a real move.
   useEffect(() => { setAnchor((current) => nextSearchAnchor(current, coordinates)); }, [coordinates]);
 
@@ -229,11 +233,13 @@ const RadarMap = () => {
       return params;
     }, { replace: true });
     setDetail(null);
+    setZoomedIn(false);
     if (snap === "full") setSnap("normal");
   };
 
   const select = useCallback((key: Layer, id: string, fromMap: boolean) => {
     setSelected((current) => ({ ...current, [key]: id }));
+    setZoomedIn(true);
     if (fromMap) {
       setDetail(null);
       setSnap((current) => (current === "full" ? "normal" : current));
@@ -265,7 +271,7 @@ const RadarMap = () => {
         const on = t.id === techId;
         return {
           id: `tech-${t.id}`, lat: t.latitude, lng: t.longitude, anchor: "bottom" as const, zIndex: on ? 400 : 150,
-          html: technicianPinHtml({ name: t.name, photo: view.photo, initials: view.initials, selected: on }),
+          html: technicianPinHtml({ name: t.name, photo: view.photo, initials: view.initials, selected: on, detail: `${view.etaMinutes} min away · ${view.km}` }),
           visual: { kind: 'technician' as const, accessibleLabel: t.name, label: view.initials, selected: on },
           ...technicianPinSize(on),
           onClick: () => select("tech", t.id, true),
@@ -281,7 +287,7 @@ const RadarMap = () => {
       const on = station.id === activeStation;
       return [{
         id: `${layer}-${station.id}`, lat: station.latitude, lng: station.longitude, zIndex: on ? 400 : 140,
-        html: placePinHtml({ name: station.name, logo: view.logo, initials: view.initials, label, selected: on }),
+        html: placePinHtml({ name: view.name, logo: view.logo, initials: view.initials, label, selected: on, detail: placeDetail(view) }),
         visual: { kind: layer === 'ev' ? 'ev' as const : 'fuel' as const, accessibleLabel: station.name, label, selected: on },
         ...placePinSize(label, on),
         onClick: () => select(layer, station.id, true),
@@ -401,6 +407,7 @@ const RadarMap = () => {
           userPosition={userPosition}
           pins={pins}
           focus={focus}
+          zoomToFocus={zoomedIn}
           topPadding={HEADER_CLEARANCE}
           bottomPadding={bottomPadding}
           rightPadding={isMobile ? 32 : 450}
@@ -412,7 +419,7 @@ const RadarMap = () => {
 
       <header className="rqr-hdr" data-native-map-overlay>
         <span className="rqr-hdr__pin" aria-hidden="true"><MaterialSymbol name={coordinates ? "near_me" : "location_off"} /></span>
-        <button type="button" className="rqr-hdr__loc rq-press" onClick={requestLocation} aria-label={`Your location: ${placeTitle}. Tap to refresh.`}>
+        <button type="button" className="rqr-hdr__loc rq-press" onClick={locateMe} aria-label={`Your location: ${placeTitle}. Tap to refresh.`}>
           <span className="rqr-hdr__place">{placeTitle}<MaterialSymbol name="keyboard_arrow_down" /></span>
           <span className="rqr-hdr__sub">{coordinates ? <span className="rq-h-live-dot" aria-hidden="true" /> : null}{placeSub}</span>
         </button>
@@ -442,7 +449,7 @@ const RadarMap = () => {
           type="button"
           className="rqr-locate rq-press"
           style={{ bottom: visibleSheet + 12 }}
-          onClick={requestLocation}
+          onClick={locateMe}
           disabled={locating}
           aria-label="Use my current location"
         >

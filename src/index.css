@@ -4260,66 +4260,112 @@
 
 .rqr-me::after { animation-delay: 0.9s; }
 
+/* Technician: a round photo pin with a small tip on the spot. Fades in, never bounces. */
 .rqr-pin {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 4px;
+  width: 40px;
+  height: 40px;
+  padding: 3px;
   box-sizing: border-box;
-  border-radius: 15px;
+  border-radius: 999px;
   background: #FFFFFF;
-  box-shadow: 0 8px 16px -6px rgba(40, 48, 72, 0.5);
+  box-shadow: 0 0 0 1px rgba(40, 48, 72, 0.08), 0 6px 14px -6px rgba(40, 48, 72, 0.45);
   cursor: pointer;
-  animation: rqrDrop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: rqrPinIn 0.22s ease-out both;
 }
 
 .rqr-pin::after {
   content: "";
   position: absolute;
-  bottom: -5px;
+  bottom: -4px;
   left: 50%;
   z-index: -1;
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  border-radius: 0 0 3px 0;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 0 0 2px 0;
   background: #FFFFFF;
   transform: rotate(45deg);
 }
 
-.rqr-logo--pin { width: 36px; height: 36px; border-radius: 11px; font-size: 12px; }
-.rqr-pin.is-sel { width: 56px; height: 56px; border-radius: 19px; background: #283048; box-shadow: 0 14px 24px -8px rgba(40, 48, 72, 0.7); }
+.rqr-logo--pin { width: 34px; height: 34px; border-radius: 999px; font-size: 12px; }
+.rqr-pin.is-sel { width: 48px; height: 48px; background: #283048; box-shadow: 0 10px 20px -8px rgba(40, 48, 72, 0.7); }
 .rqr-pin.is-sel::after { background: #283048; }
-.rqr-pin.is-sel .rqr-logo--pin { width: 48px; height: 48px; border-radius: 15px; font-size: 15px; }
+.rqr-pin.is-sel .rqr-logo--pin { width: 42px; height: 42px; font-size: 14px; }
 
+/* Charger or pump: a slim chip with the brand and its power or price. */
 .rqr-ppin {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 11px 0 5px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px 0 4px;
   box-sizing: border-box;
   border-radius: 999px;
   background: #FFFFFF;
   color: #283048;
   font-family: "Manrope", system-ui, sans-serif;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  box-shadow: 0 6px 14px -6px rgba(40, 48, 72, 0.5);
+  box-shadow: 0 0 0 1px rgba(40, 48, 72, 0.08), 0 4px 12px -5px rgba(40, 48, 72, 0.45);
   cursor: pointer;
-  animation: rqrDrop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: rqrPinIn 0.22s ease-out both;
 }
 
-.rqr-ppin.is-sel { height: 38px; padding: 0 13px 0 6px; background: #283048; color: #FFFFFF; font-size: 13.5px; box-shadow: 0 12px 22px -8px rgba(40, 48, 72, 0.75); }
-.rqr-ppin.is-sel .rqr-logo--xs { width: 26px; height: 26px; border-radius: 9px; font-size: 10px; }
+.rqr-ppin .rqr-logo--xs { border-radius: 999px; }
+.rqr-ppin.is-sel { height: 34px; padding: 0 12px 0 5px; background: #283048; color: #FFFFFF; font-size: 12.5px; box-shadow: 0 10px 20px -8px rgba(40, 48, 72, 0.7); }
+.rqr-ppin.is-sel .rqr-logo--xs { width: 24px; height: 24px; font-size: 9.5px; }
 /* No power or price to show: just the logo in a round pin. */
 .rqr-ppin--icon,
-.rqr-ppin--icon.is-sel { justify-content: center; padding: 0; width: 32px; }
-.rqr-ppin--icon.is-sel { width: 38px; }
+.rqr-ppin--icon.is-sel { justify-content: center; padding: 0; width: 30px; }
+.rqr-ppin--icon.is-sel { width: 34px; }
+
+/* The chosen pin's name card: its name and one line of facts, sitting just above it. */
+.rqr-mcard {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 220px;
+  padding: 6px 11px 7px;
+  box-sizing: border-box;
+  border-radius: 11px;
+  background: #FFFFFF;
+  color: #101828;
+  text-align: left;
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px rgba(40, 48, 72, 0.08), 0 12px 24px -12px rgba(40, 48, 72, 0.55);
+  transform: translateX(-50%);
+  animation: rqrCardIn 0.2s ease-out both;
+}
+
+.rqr-mcard::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 0 0 2px 0;
+  background: #FFFFFF;
+  transform: rotate(45deg);
+}
+
+.rqr-mcard__name,
+.rqr-mcard__meta { overflow: hidden; text-overflow: ellipsis; }
+.rqr-mcard__name { font-family: "Plus Jakarta Sans", "Manrope", system-ui, sans-serif; font-size: 12.5px; line-height: 16px; font-weight: 800; letter-spacing: -0.01em; }
+.rqr-mcard__meta { color: #667085; font-family: "Manrope", system-ui, sans-serif; font-size: 11px; line-height: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rqr-pin .rqr-mcard { bottom: calc(100% + 11px); }
 
 /* ---------- Cards ---------- */
 .rqr-carousel {
@@ -4775,7 +4821,8 @@
 
 @keyframes rqrSpin { to { transform: rotate(360deg); } }
 @keyframes rqrPulse { from { transform: scale(1); opacity: 0.9; } to { transform: scale(3.6); opacity: 0; } }
-@keyframes rqrDrop { 0% { transform: translateY(-16px) scale(0.6); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes rqrPinIn { 0% { opacity: 0; transform: scale(0.9); } 100% { opacity: 1; transform: none; } }
+@keyframes rqrCardIn { 0% { opacity: 0; transform: translate(-50%, 4px); } 100% { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes rqrRise { 0% { transform: translateY(14px); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes rqrShimmer { 0% { background-position: -320px 0; } 100% { background-position: 320px 0; } }
 
@@ -4786,6 +4833,7 @@
   .rqr-detail,
   .rqr-pin,
   .rqr-ppin,
+  .rqr-mcard,
   .rqr-me::before,
   .rqr-me::after,
   .rqr-skel,

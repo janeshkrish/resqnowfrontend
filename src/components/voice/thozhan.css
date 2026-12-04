@@ -1,14 +1,29 @@
 /* ResQNow-Thozhan, the voice way to send a service request (pages/VoiceThozhanPage.tsx).
-   ResQNow logo palette only: navy #283048, crimson #B01F2A (#D21E33 lighter, #8E1822 deeper), muted #667085, tile #F2F4F7, page #F6F7FB. */
+   ResQNow logo palette only: navy #283048, crimson #B01F2A (#D21E33 lighter, #8E1822 deeper), muted #667085, tile #F2F4F7, page #F6F7FB.
+
+   Glass, quietly: the header, the progress card and the bottom bar are frosted panes floating over a still, softly
+   lit page. Everything that moves moves only by transform and opacity, so the phone's graphics chip does the work:
+   nothing here animates a blur, a shadow, a size, a colour or a gradient, and nothing loops unless it means something. */
 
 .vt {
+  --vt-ink: #283048;
+  --vt-red: #b01f2a;
+  --vt-red-hi: #d21e33;
+  --vt-red-lo: #8e1822;
+  --vt-mute: #667085;
+  --vt-faint: #98a2b3;
+  --vt-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --vt-glass: rgba(255, 255, 255, 0.58);
+  --vt-glass-strong: rgba(255, 255, 255, 0.74);
+  --vt-pane: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 0 0 1px rgba(40, 48, 72, 0.07), 0 18px 40px -22px rgba(40, 48, 72, 0.42), 0 2px 6px -3px rgba(40, 48, 72, 0.12);
+  --vt-key: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(40, 48, 72, 0.08), 0 6px 14px -10px rgba(40, 48, 72, 0.4);
   position: fixed;
   inset: 0;
   z-index: 70;
   display: flex;
   justify-content: center;
-  background: #f6f7fb;
-  color: #283048;
+  background: #eef0f6;
+  color: var(--vt-ink);
   font-family: "Manrope", "Noto Sans Tamil", system-ui, sans-serif;
 }
 .vt button { font-family: inherit; -webkit-tap-highlight-color: transparent; cursor: pointer; }
@@ -23,151 +38,216 @@
   overflow: hidden;
   padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
   box-sizing: border-box;
+  /* The light the glass catches. Painted once: it never moves. */
+  background:
+    radial-gradient(70% 38% at 8% 4%, rgba(210, 30, 51, 0.13), rgba(210, 30, 51, 0) 70%),
+    radial-gradient(60% 34% at 100% 36%, rgba(40, 48, 72, 0.1), rgba(40, 48, 72, 0) 70%),
+    radial-gradient(80% 30% at 30% 100%, rgba(176, 31, 42, 0.1), rgba(176, 31, 42, 0) 70%),
+    linear-gradient(180deg, #f8f9fc 0%, #f1f3f8 100%);
 }
 @media (min-width: 640px) {
   .vt-frame { box-shadow: 0 0 0 1px rgba(40, 48, 72, 0.06), 0 30px 80px -40px rgba(40, 48, 72, 0.35); }
 }
-.vt-aurora { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.vt-aurora i { position: absolute; display: block; border-radius: 50%; filter: blur(64px); }
-.vt-aurora .a1 { width: 300px; height: 240px; left: -100px; top: 10px; background: rgba(210, 30, 51, 0.16); animation: vtDrift1 13s ease-in-out infinite alternate; }
-.vt-aurora .a2 { width: 280px; height: 260px; right: -120px; top: 300px; background: rgba(40, 48, 72, 0.1); animation: vtDrift2 15s ease-in-out infinite alternate; }
-.vt-aurora .a3 { width: 300px; height: 240px; left: 20px; bottom: -60px; background: rgba(176, 31, 42, 0.09); animation: vtDrift3 17s ease-in-out infinite alternate; }
-@keyframes vtDrift1 { to { transform: translate(60px, 40px); } }
-@keyframes vtDrift2 { to { transform: translate(-50px, 60px); } }
-@keyframes vtDrift3 { to { transform: translate(40px, -50px); } }
 
-/* The screen edge glows while listening. */
-@property --vtA { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-@keyframes vtSpinA { to { --vtA: 360deg; } }
-.vt-edge { position: absolute; inset: 0; z-index: 5; pointer-events: none; padding: 2.5px; background: conic-gradient(from var(--vtA), #b01f2a, #d21e33, #283048, #667085, #b01f2a); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity 0.6s ease; animation: vtSpinA 3.2s linear infinite; }
-.vt.is-listening .vt-edge { opacity: 1; }
+/* A frosted pane. Where a phone can't blur what is behind, it is simply more opaque. */
+.vt-glass { background: var(--vt-glass); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); box-shadow: var(--vt-pane); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .vt-glass { background: rgba(255, 255, 255, 0.92); }
+}
 
-/* Top bar */
-.vt-top { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 12px 16px 0; }
-.vt-name { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
-.vt-name b { font-family: "Plus Jakarta Sans", "Manrope", sans-serif; font-size: 18px; line-height: 22px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
-.vt-name b span { color: #b01f2a; }
-.vt-name small { display: flex; align-items: center; gap: 6px; color: #667085; font-size: 12px; line-height: 16px; font-weight: 700; }
-.vt-name small i { display: block; width: 7px; height: 7px; border-radius: 4px; background: #12b76a; box-shadow: 0 0 0 3px rgba(18, 183, 106, 0.15); }
-.vt-name small.is-live i { background: #b01f2a; box-shadow: 0 0 0 3px rgba(176, 31, 42, 0.18); }
-.vt-chip { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px; border: 0; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px rgba(40, 48, 72, 0.1); color: #283048; font-size: 12px; font-weight: 800; white-space: nowrap; }
-.vt-chip .rq-symbol { font-size: 16px; }
-.vt-round { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; border: 0; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px rgba(40, 48, 72, 0.1); color: #283048; }
-.vt-round .rq-symbol { font-size: 18px; }
+/* While the customer talks, a warm light rises behind the bottom bar. It only fades and breathes. */
+.vt-glow { position: absolute; left: -20%; right: -20%; bottom: -120px; height: 380px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.5s var(--vt-ease); }
+.vt-glow::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(210, 30, 51, 0.3), rgba(210, 30, 51, 0.12) 55%, rgba(210, 30, 51, 0) 100%); }
+.vt.is-listening .vt-glow { opacity: 1; }
+.vt.is-listening .vt-glow::before { animation: vtBreathe 2.4s ease-in-out infinite; }
 
-/* The character: big while it says hello, small once the conversation starts. */
-.vt-charbox { position: relative; z-index: 2; flex-shrink: 0; height: 236px; transition: height 0.85s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.vt.is-talking-phase .vt-charbox { height: 112px; }
-.vt-charbtn { position: absolute; left: 50%; top: 50%; width: 160px; height: 160px; margin: -80px 0 0 -80px; padding: 0; border: 0; border-radius: 50%; background: transparent; scale: 0.92; transition: scale 0.85s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.vt.is-talking-phase .vt-charbtn { scale: 0.56; }
-.vt-charbtn > .thz { animation: thzEnter 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both; }
-.vt-nod { position: absolute; left: calc(50% + 40px); top: 6px; z-index: 3; display: inline-flex; align-items: center; height: 30px; padding: 0 13px; border-radius: 15px 15px 15px 4px; background: #fff; box-shadow: 0 12px 22px -12px rgba(40, 48, 72, 0.5); color: #b01f2a; font-size: 13.5px; font-weight: 800; white-space: nowrap; animation: vtPop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* ---------------------------------------------------------------- header */
+.vt-top { position: relative; z-index: 6; flex-shrink: 0; padding: 10px 12px 0; }
+/* The app's phone rule gives every <header> a solid bar, its own blur and a line: none of that here, only the glass pane. */
+.vt header.vt-top { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 0; }
+.vt-bar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px; border-radius: 28px; }
+.vt-name { display: flex; flex-direction: column; justify-content: center; flex: 1; min-width: 0; padding-left: 2px; }
+.vt-name b { overflow: hidden; font-family: "Plus Jakarta Sans", "Manrope", sans-serif; font-size: 15.5px; line-height: 20px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; text-overflow: ellipsis; }
+.vt-name b span { color: var(--vt-red); }
+.vt-name small { display: flex; align-items: center; gap: 6px; color: var(--vt-mute); font-size: 11.5px; line-height: 15px; font-weight: 700; white-space: nowrap; }
+.vt-name small i { position: relative; display: block; flex-shrink: 0; width: 7px; height: 7px; border-radius: 4px; background: #12b76a; }
+.vt-name small i::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; background: inherit; opacity: 0; }
+.vt-name small.is-live i { background: var(--vt-red); }
+.vt-name small.is-live i::after { animation: vtPing 1.6s var(--vt-ease) infinite; }
+.vt-round, .vt-chip { display: flex; align-items: center; justify-content: center; flex-shrink: 0; height: 40px; border: 0; border-radius: 20px; background: var(--vt-glass-strong); box-shadow: var(--vt-key); color: var(--vt-ink); transition: transform 0.18s var(--vt-ease), opacity 0.2s; }
+.vt-round { width: 40px; padding: 0; }
+.vt-round .rq-symbol { font-size: 20px; }
+.vt-chip { gap: 6px; padding: 0 12px 0 9px; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+.vt-chip .rq-symbol { font-size: 18px; color: var(--vt-red); }
+.vt-chip > span { display: flex; flex-direction: column; align-items: flex-start; line-height: 14px; }
+.vt-chip small { color: var(--vt-faint); font-size: 9.5px; line-height: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.vt-round:active, .vt-chip:active { transform: scale(0.94); }
+/* Small phones: the full name always fits; the language key drops its icon. */
+@media (max-width: 380px) {
+  .vt-chip > .rq-symbol { display: none; }
+  .vt-chip { padding: 0 11px; }
+  .vt-name b { font-size: 15px; }
+}
+/* The plain fallback screens (checking voice, voice unavailable) use the same keys. */
+.vt-frame > p[role="status"] { margin: 40px 24px 16px; color: var(--vt-mute); font-weight: 700; text-align: center; }
+.vt-frame > .vt-chip { align-self: center; margin-top: 8px; }
 
-/* Hello */
-.vt-hello { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 0 20px 12px; overflow-y: auto; }
+/* ---------------------------------------------------------------- the character
+   Big while it says hello, small once the conversation starts. The box keeps one height: the character moves and
+   shrinks by transform alone, so the screen is never laid out again while it travels. */
+.vt-charbox { position: relative; z-index: 2; flex-shrink: 0; height: 112px; }
+.vt-charbtn { position: absolute; left: 50%; top: 50%; width: 160px; height: 160px; margin: -80px 0 0 -80px; padding: 0; border: 0; border-radius: 50%; background: transparent; transform: translate3d(0, 62px, 0) scale(0.92); transition: transform 0.8s var(--vt-ease); }
+.vt.is-talking-phase .vt-charbtn { transform: translate3d(0, 0, 0) scale(0.56); }
+.vt-charbtn > .thz { animation: thzEnter 0.9s var(--vt-ease) 0.1s both; }
+.vt-nod { position: absolute; left: calc(50% + 40px); top: 4px; z-index: 3; display: inline-flex; align-items: center; height: 30px; padding: 0 13px; border-radius: 15px 15px 15px 4px; background: var(--vt-glass-strong); box-shadow: var(--vt-key); color: var(--vt-red); font-size: 13.5px; font-weight: 800; white-space: nowrap; animation: vtPop 0.4s var(--vt-ease) both; }
+
+/* ---------------------------------------------------------------- hello */
+.vt-hello { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 128px 20px 12px; overflow-y: auto; }
 .vt-hi { text-align: center; font-family: "Plus Jakarta Sans", "Manrope", sans-serif; font-size: 26px; line-height: 33px; font-weight: 800; letter-spacing: -0.025em; text-wrap: balance; }
-.vt-hi .is-name { color: #b01f2a; }
-.vt-hi-sub { text-align: center; color: #667085; font-size: 15px; line-height: 22px; font-weight: 600; animation: vtIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.45s both; }
-.vt-trust { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px rgba(40, 48, 72, 0.08); font-size: 11.5px; font-weight: 800; animation: vtIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.6s both; }
+.vt-hi .is-name { color: var(--vt-red); }
+.vt-hi-sub { text-align: center; color: var(--vt-mute); font-size: 15px; line-height: 22px; font-weight: 600; animation: vtIn 0.6s var(--vt-ease) 0.45s both; }
+.vt-trust { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border-radius: 15px; background: var(--vt-glass-strong); box-shadow: var(--vt-key); font-size: 11.5px; font-weight: 800; animation: vtIn 0.6s var(--vt-ease) 0.6s both; }
 .vt-trust .rq-symbol { font-size: 15px; color: #12b76a; }
-.vt-try { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-top: 4px; }
-.vt-try > small { color: #98a2b3; font-size: 10.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; }
-.vt-try button { display: flex; align-items: center; gap: 8px; max-width: 92%; min-height: 38px; padding: 6px 12px; border: 0; border-radius: 18px 18px 5px 18px; background: rgba(255, 255, 255, 0.8); box-shadow: inset 0 0 0 1px rgba(40, 48, 72, 0.08); color: #283048; font-size: 13.5px; line-height: 18px; font-weight: 700; text-align: left; animation: vtRep 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.vt-try .rq-symbol { font-size: 16px; color: #b01f2a; }
-.vt-try em { flex-shrink: 0; font-style: normal; color: #98a2b3; font-size: 10.5px; font-weight: 800; }
+.vt-try { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; margin-top: 6px; }
+.vt-try > small { color: var(--vt-faint); font-size: 10.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; }
+.vt-try button { display: flex; align-items: center; gap: 8px; max-width: 92%; min-height: 40px; padding: 7px 13px; border: 0; border-radius: 20px 20px 6px 20px; background: var(--vt-glass-strong); box-shadow: var(--vt-key); color: var(--vt-ink); font-size: 13.5px; line-height: 18px; font-weight: 700; text-align: left; transition: transform 0.18s var(--vt-ease); animation: vtRep 0.45s var(--vt-ease) both; }
+.vt-try button:active { transform: scale(0.97); }
+.vt-try .rq-symbol { font-size: 16px; color: var(--vt-red); }
+.vt-try em { flex-shrink: 0; font-style: normal; color: var(--vt-faint); font-size: 10.5px; font-weight: 800; }
 
-/* The conversation */
-.vt-thread { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding: 8px 18px 6px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 34px); mask-image: linear-gradient(180deg, transparent 0, #000 34px); }
+/* ---------------------------------------------------------------- the conversation */
+.vt-thread { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding: 8px 18px 8px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 34px); mask-image: linear-gradient(180deg, transparent 0, #000 34px); }
 .vt-thread > * { flex-shrink: 0; }
-.vt-you { align-self: flex-end; max-width: 84%; padding: 9px 14px 11px; border-radius: 22px 22px 6px 22px; background: #fff; box-shadow: 0 12px 26px -18px rgba(40, 48, 72, 0.45), 0 0 0 1px rgba(40, 48, 72, 0.06); transform-origin: 100% 100%; animation: vtYou 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; transition: opacity 0.5s, scale 0.5s; }
-.vt-you small { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; color: #98a2b3; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.vt-you small .rq-symbol { font-size: 14px; color: #b01f2a; }
+.vt-you { align-self: flex-end; max-width: 84%; padding: 9px 14px 11px; border-radius: 22px 22px 6px 22px; background: rgba(255, 255, 255, 0.82); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(40, 48, 72, 0.06), 0 14px 28px -20px rgba(40, 48, 72, 0.5); transform-origin: 100% 100%; animation: vtYou 0.45s var(--vt-ease) both; transition: opacity 0.45s var(--vt-ease), transform 0.45s var(--vt-ease); }
+.vt-you small { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; color: var(--vt-faint); font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.vt-you small .rq-symbol { font-size: 14px; color: var(--vt-red); }
 .vt-you p { font-size: 16.5px; line-height: 24px; font-weight: 700; overflow-wrap: anywhere; }
-.vt-you .uw { display: inline-block; padding: 0 2px; border-radius: 6px; background-image: linear-gradient(90deg, rgba(176, 31, 42, 0.1), rgba(176, 31, 42, 0.14)); background-repeat: no-repeat; background-size: 0% 100%; transition: background-size 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.4s; animation: vtWord 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.vt-you .uw.is-key { background-size: 100% 100%; color: #b01f2a; }
-.vt-you.is-live { box-shadow: 0 0 0 1.5px rgba(176, 31, 42, 0.4), 0 14px 30px -16px rgba(176, 31, 42, 0.45); }
-.vt-you.is-tap { box-shadow: 0 12px 26px -18px rgba(40, 48, 72, 0.45), inset 0 0 0 1px rgba(176, 31, 42, 0.16); }
-.vt-you.is-old { opacity: 0.5; scale: 0.94; }
-.vt-caret { display: inline-block; width: 3px; height: 19px; margin-left: 1px; vertical-align: -3px; border-radius: 2px; background: #b01f2a; animation: vtBlink 1s steps(2) infinite; }
-.vt-say { align-self: flex-start; max-width: 96%; font-family: "Plus Jakarta Sans", "Manrope", "Noto Sans Tamil", sans-serif; font-size: 21px; line-height: 32px; font-weight: 700; letter-spacing: -0.012em; color: #283048; transition: font-size 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), line-height 0.5s, color 0.5s; }
-.vt-say.is-old { font-size: 15px; line-height: 22px; color: #98a2b3; }
+/* A word it understood is marked by a soft band that draws in from the left. */
+.vt-you .uw { position: relative; display: inline-block; padding: 0 2px; animation: vtWord 0.35s var(--vt-ease) both; }
+.vt-you .uw::before { content: ""; position: absolute; inset: 1px 0; z-index: -1; border-radius: 6px; background: rgba(176, 31, 42, 0.12); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.5s var(--vt-ease); }
+.vt-you .uw.is-key { color: var(--vt-red); }
+.vt-you .uw.is-key::before { transform: scaleX(1); }
+.vt-you p { isolation: isolate; }
+.vt-you.is-live { box-shadow: inset 0 1px 0 #fff, 0 0 0 1.5px rgba(176, 31, 42, 0.38), 0 14px 30px -16px rgba(176, 31, 42, 0.42); }
+.vt-you.is-tap { box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(176, 31, 42, 0.16), 0 14px 28px -20px rgba(40, 48, 72, 0.5); }
+.vt-you.is-old { opacity: 0.5; transform: scale(0.94); }
+.vt-caret { display: inline-block; width: 3px; height: 19px; margin-left: 1px; vertical-align: -3px; border-radius: 2px; background: var(--vt-red); animation: vtBlink 1s steps(2) infinite; }
+.vt-say { align-self: flex-start; max-width: 96%; font-family: "Plus Jakarta Sans", "Manrope", "Noto Sans Tamil", sans-serif; font-size: 21px; line-height: 32px; font-weight: 700; letter-spacing: -0.012em; color: var(--vt-ink); }
+.vt-say.is-old { font-size: 15px; line-height: 22px; color: var(--vt-faint); }
 .vt-say .kw { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 2px; }
-.vt-say .kw > span { display: inline-block; animation: vtRise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: inherit; }
+.vt-say .kw > span { display: inline-block; animation: vtRise 0.5s var(--vt-ease) both; animation-delay: inherit; }
 .vt-say .kwrap { display: inline-block; white-space: nowrap; }
-.vt-say .kc { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px 0 4px; margin: 0 1px; border-radius: 15px; background: #fff; box-shadow: 0 0 0 1px rgba(176, 31, 42, 0.16), 0 10px 20px -12px rgba(176, 31, 42, 0.45); color: #b01f2a; font-size: 15.5px; line-height: 30px; font-weight: 800; vertical-align: 1px; animation: vtChip 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.vt-say .kc::after { content: ""; position: absolute; inset: -3px; border-radius: 18px; border: 2px solid rgba(176, 31, 42, 0.45); opacity: 0; animation: vtRing 0.9s ease-out both; animation-delay: inherit; pointer-events: none; }
+.vt-say .kc { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px 0 4px; margin: 0 1px; border-radius: 15px; background: rgba(255, 255, 255, 0.86); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(176, 31, 42, 0.16), 0 10px 20px -14px rgba(176, 31, 42, 0.5); color: var(--vt-red); font-size: 15.5px; line-height: 30px; font-weight: 800; vertical-align: 1px; animation: vtChip 0.5s var(--vt-ease) both; }
+.vt-say .kc::after { content: ""; position: absolute; inset: -3px; border-radius: 18px; border: 1.5px solid rgba(176, 31, 42, 0.4); opacity: 0; animation: vtRing 0.8s var(--vt-ease) both; animation-delay: inherit; pointer-events: none; }
 .vt-say .kc img { width: 28px; height: 24px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(40, 48, 72, 0.25)); }
-.vt-say .kc .rq-symbol { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 12px; background: #fcedee; font-size: 15px; color: #b01f2a; }
-.vt-say.is-old .kc { height: 22px; padding: 0 8px 0 3px; font-size: 12px; line-height: 22px; color: #98a2b3; box-shadow: 0 0 0 1px rgba(40, 48, 72, 0.08); }
+.vt-say .kc .rq-symbol { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 12px; background: #fcedee; font-size: 15px; color: var(--vt-red); }
+.vt-say.is-old .kc { height: 22px; padding: 0 8px 0 3px; font-size: 12px; line-height: 22px; color: var(--vt-faint); box-shadow: 0 0 0 1px rgba(40, 48, 72, 0.08); }
 .vt-say.is-old .kc img { width: 20px; height: 16px; }
 .vt-say.is-old .kc .rq-symbol { width: 16px; height: 16px; font-size: 11px; }
-.vt-typing { align-self: flex-start; display: flex; gap: 6px; padding: 8px 2px; animation: vtIn 0.4s both; }
-.vt-typing i { display: block; width: 9px; height: 9px; border-radius: 50%; background: #b01f2a; animation: vtDot 1.1s ease-in-out infinite; }
-.vt-typing i:nth-child(2) { animation-delay: 0.15s; background: #283048; }
-.vt-typing i:nth-child(3) { animation-delay: 0.3s; background: #667085; }
-.vt-call { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 20px; background: #b01f2a; color: #fff; font-size: 14px; font-weight: 800; text-decoration: none; box-shadow: 0 12px 22px -12px rgba(176, 31, 42, 0.8); animation: vtRep 0.5s both; }
-.vt-place { align-self: flex-start; display: flex; align-items: center; gap: 10px; width: 90%; padding: 12px 14px; border-radius: 20px; background: #fff; box-shadow: 0 24px 44px -26px rgba(40, 48, 72, 0.5), 0 0 0 1px rgba(40, 48, 72, 0.06); animation: vtCard 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.vt-place > .rq-symbol { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 18px; background: #fcedee; color: #b01f2a; font-size: 20px; }
+.vt-typing { align-self: flex-start; display: flex; gap: 6px; padding: 10px 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.7); box-shadow: var(--vt-key); animation: vtIn 0.35s var(--vt-ease) both; }
+.vt-typing i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--vt-red); animation: vtDot 1.1s ease-in-out infinite; }
+.vt-typing i:nth-child(2) { animation-delay: 0.15s; background: var(--vt-ink); }
+.vt-typing i:nth-child(3) { animation-delay: 0.3s; background: var(--vt-mute); }
+.vt-call { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 22px; background: var(--vt-red); color: #fff; font-size: 14px; font-weight: 800; text-decoration: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 12px 22px -12px rgba(176, 31, 42, 0.8); animation: vtRep 0.45s var(--vt-ease) both; }
+.vt-place { align-self: flex-start; display: flex; align-items: center; gap: 10px; width: 90%; padding: 12px 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.86); box-shadow: var(--vt-pane); animation: vtCard 0.5s var(--vt-ease) both; }
+.vt-place > .rq-symbol { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 18px; background: #fcedee; color: var(--vt-red); font-size: 20px; }
 .vt-place span { display: flex; flex-direction: column; min-width: 0; }
 .vt-place b { font-size: 14.5px; font-weight: 800; }
-.vt-place small { font-size: 12px; line-height: 16px; font-weight: 600; color: #667085; }
+.vt-place small { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--vt-mute); }
 .vt-replies { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 100%; }
-.vt-replies > small { color: #98a2b3; font-size: 10.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; animation: vtRep 0.5s both; }
+.vt-replies > small { color: var(--vt-faint); font-size: 10.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; animation: vtRep 0.4s var(--vt-ease) both; }
 .vt-reps { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.vt-rep { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 4px 16px; border: 0; border-radius: 21px 21px 6px 21px; background: #fff; box-shadow: inset 0 0 0 1.5px rgba(40, 48, 72, 0.14); color: #283048; font-size: 14px; font-weight: 800; text-align: left; transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s; animation: vtRep 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.vt-rep { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 4px 16px; border: 0; border-radius: 22px 22px 6px 22px; background: rgba(255, 255, 255, 0.8); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(40, 48, 72, 0.13), 0 8px 18px -14px rgba(40, 48, 72, 0.5); color: var(--vt-ink); font-size: 14px; font-weight: 800; text-align: left; transition: transform 0.15s var(--vt-ease); animation: vtRep 0.4s var(--vt-ease) both; }
 .vt-rep:active { transform: scale(0.95); }
 .vt-rep.has-art { padding-left: 6px; }
 .vt-rep img { width: 30px; height: 26px; object-fit: contain; }
-.vt-rep.is-main { background: #b01f2a; color: #fff; box-shadow: 0 12px 22px -12px rgba(176, 31, 42, 0.8); }
-.vt-rep.is-on { background: #fcedee; color: #b01f2a; box-shadow: inset 0 0 0 2px #b01f2a; }
-.vt-rep.is-danger { box-shadow: inset 0 0 0 1.5px rgba(176, 31, 42, 0.5); color: #b01f2a; }
-.vt-rep:disabled { background: #e4e7ec; color: #98a2b3; box-shadow: none; cursor: default; }
+.vt-rep.is-main { background: var(--vt-red); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 12px 22px -12px rgba(176, 31, 42, 0.8); }
+.vt-rep.is-on { background: #fcedee; color: var(--vt-red); box-shadow: inset 0 0 0 2px var(--vt-red); }
+.vt-rep.is-danger { box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1.5px rgba(176, 31, 42, 0.5); color: var(--vt-red); }
+.vt-rep:disabled { background: rgba(228, 231, 236, 0.85); color: var(--vt-faint); box-shadow: none; cursor: default; }
 
-/* What ResQNow-Thozhan has so far: the four parts of the form, filling as you talk. */
-.vt-strip { position: relative; z-index: 2; flex-shrink: 0; height: 86px; margin: 0 12px 8px; border-radius: 24px; background: rgba(255, 255, 255, 0.88); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 18px 36px -24px rgba(40, 48, 72, 0.45), 0 0 0 1px rgba(40, 48, 72, 0.06); overflow: hidden; animation: vtIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; }
-.vt-strip-bar { position: absolute; left: 0; top: 0; height: 3px; border-radius: 0 2px 2px 0; background: #b01f2a; transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* ---------------------------------------------------------------- what ResQNow-Thozhan has so far
+   The four parts of the form, filling as you talk, on a pane of glass above the bottom bar. */
+.vt-strip { position: relative; z-index: 4; flex-shrink: 0; height: 86px; margin: 0 12px 10px; border-radius: 24px; overflow: hidden; animation: vtIn 0.5s var(--vt-ease) 0.2s both; }
+.vt-strip-bar { position: absolute; left: 0; top: 0; width: 100%; height: 3px; background: var(--vt-red); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.7s var(--vt-ease); }
 .vt-toks { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 10px 6px 8px; list-style: none; margin: 0; }
 .vt-tok { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; text-align: center; }
-.vt-tok-pic { position: relative; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: #f2f4f7; transition: background-color 0.4s, box-shadow 0.4s; }
-.vt-tok-pic img { width: 34px; height: 30px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(40, 48, 72, 0.25)); animation: vtTok 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.vt-tok-pic > .rq-symbol { font-size: 19px; color: #98a2b3; }
-.vt-tok.is-filled .vt-tok-pic { background: #fcedee; box-shadow: inset 0 0 0 1.5px rgba(176, 31, 42, 0.22); animation: vtBurst 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.vt-tok.is-filled .vt-tok-pic > .rq-symbol { color: #b01f2a; }
+.vt-tok-pic { position: relative; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(242, 244, 247, 0.9); box-shadow: inset 0 0 0 1px rgba(40, 48, 72, 0.05); }
+.vt-tok-pic::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid rgba(176, 31, 42, 0.45); opacity: 0; pointer-events: none; }
+.vt-tok-pic img { width: 34px; height: 30px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(40, 48, 72, 0.25)); animation: vtTok 0.45s var(--vt-ease) both; }
+.vt-tok-pic > .rq-symbol { font-size: 19px; color: var(--vt-faint); }
+.vt-tok.is-filled .vt-tok-pic { background: #fcedee; box-shadow: inset 0 0 0 1.5px rgba(176, 31, 42, 0.22); }
+.vt-tok.is-filled .vt-tok-pic::after { animation: vtRingOut 0.8s var(--vt-ease) both; }
+.vt-tok.is-filled .vt-tok-pic > .rq-symbol { color: var(--vt-red); }
 .vt-tok.is-active .vt-tok-pic { background: #fff; }
-.vt-tok.is-active .vt-tok-pic::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px dashed rgba(176, 31, 42, 0.55); animation: thzSpin 7s linear infinite; }
-.vt-tok-tick { position: absolute; right: -3px; bottom: -2px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 8px; background: #283048; color: #fff; box-shadow: 0 0 0 2px #fff; animation: vtTok 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both; }
+.vt-tok.is-active .vt-tok-pic::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px dashed rgba(176, 31, 42, 0.55); animation: thzSpin 8s linear infinite; }
+.vt-tok-tick { position: absolute; right: -3px; bottom: -2px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 8px; background: var(--vt-ink); color: #fff; box-shadow: 0 0 0 2px #fff; animation: vtTok 0.4s var(--vt-ease) 0.25s both; }
 .vt-tok-tick .rq-symbol { font-size: 12px; }
 .vt-tok b { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; line-height: 14px; font-weight: 800; }
-.vt-tok:not(.is-filled) b { color: #98a2b3; }
-.vt-tok small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; line-height: 12px; font-weight: 700; color: #98a2b3; }
-.vt-tok.is-filled small, .vt-tok.is-active small { color: #b01f2a; }
+.vt-tok:not(.is-filled) b { color: var(--vt-faint); }
+.vt-tok small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; line-height: 12px; font-weight: 700; color: var(--vt-faint); }
+.vt-tok.is-filled small, .vt-tok.is-active small { color: var(--vt-red); }
 
-/* The dock: the two voices drawn as one wave, and the mic */
-.vt-dock { position: relative; z-index: 2; flex-shrink: 0; height: 118px; }
-.vt-wave { position: absolute; left: 0; top: 0; width: 100%; height: 100px; pointer-events: none; }
-.vt-mic { position: absolute; left: 50%; top: 14px; display: flex; align-items: center; justify-content: center; width: 68px; height: 68px; margin-left: -34px; padding: 0; border: 0; border-radius: 50%; background: #b01f2a; color: #fff; box-shadow: 0 14px 28px -12px rgba(176, 31, 42, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25); transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s; }
+/* ---------------------------------------------------------------- the bottom bar
+   One pane of glass with Type, the microphone raised in the middle, and Start again. The two voices are drawn as one
+   wave just behind it, softened by the glass. */
+.vt-dock { position: relative; z-index: 5; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
+/* The raised microphone stands 26px above the bar: the caption keeps clear of it. */
+.vt-cap + .vt-nav { margin-top: 24px; }
+.vt-wave { position: absolute; left: 0; right: 0; bottom: 26px; height: 96px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 0.45s var(--vt-ease); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 78%, transparent 100%); }
+.vt-wave.is-you, .vt-wave.is-thozhan { opacity: 1; }
+/* Each band breathes (its height) and slides (its wave) at its own pace; the customer's voice moves faster. */
+.vt-band { position: absolute; inset: 0; transform-origin: 50% 42%; transform: scaleY(0.2); transition: transform 0.45s var(--vt-ease); }
+.vt-band svg { position: absolute; top: 0; left: 0; width: 200%; height: 100%; }
+.vt-band path { fill: rgba(40, 48, 72, 0.34); transition: fill 0.4s; }
+.vt-band.b1 path { fill: rgba(102, 112, 133, 0.3); }
+.vt-band.b2 path { fill: rgba(176, 31, 42, 0.26); }
+.vt-wave.is-you .vt-band path { fill: rgba(176, 31, 42, 0.34); }
+.vt-wave.is-you .vt-band.b1 path { fill: rgba(210, 30, 51, 0.28); }
+.vt-wave.is-you .vt-band.b2 path { fill: rgba(142, 24, 34, 0.28); }
+.vt-wave.is-you .vt-band, .vt-wave.is-thozhan .vt-band { animation: vtBand 1.6s ease-in-out infinite alternate; }
+.vt-wave.is-you .vt-band svg, .vt-wave.is-thozhan .vt-band svg { animation: vtSlide 3.2s linear infinite; }
+.vt-wave .vt-band.b1 { animation-duration: 1.25s; animation-delay: -0.4s; }
+.vt-wave .vt-band.b1 svg { animation-duration: 4.1s; animation-direction: reverse; }
+.vt-wave .vt-band.b2 { animation-duration: 1.9s; animation-delay: -0.9s; }
+.vt-wave .vt-band.b2 svg { animation-duration: 5.2s; }
+.vt-wave.is-you .vt-band svg { animation-duration: 2.2s; }
+.vt-wave.is-you .vt-band.b1 svg { animation-duration: 2.8s; }
+.vt-wave.is-you .vt-band.b2 svg { animation-duration: 3.4s; }
+.vt-cap { position: relative; min-height: 15px; padding: 0 28px; text-align: center; color: var(--vt-mute); font-size: 12px; line-height: 15px; font-weight: 700; }
+.vt-cap.is-top { color: var(--vt-red-lo); }
+.vt-nav { position: relative; display: grid; grid-template-columns: 1fr 96px 1fr; align-items: center; height: 68px; padding: 0 6px; border-radius: 34px; }
+.vt-side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 56px; padding: 0; border: 0; border-radius: 28px; background: transparent; color: var(--vt-ink); font-size: 11px; line-height: 13px; font-weight: 800; transition: transform 0.18s var(--vt-ease), background-color 0.2s; }
+.vt-side .rq-symbol { font-size: 22px; }
+.vt-side:active { transform: scale(0.94); background: rgba(255, 255, 255, 0.6); }
+.vt-mic { position: relative; justify-self: center; display: flex; align-items: center; justify-content: center; width: 66px; height: 66px; margin-top: -26px; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(120% 120% at 30% 20%, var(--vt-red-hi) 0%, var(--vt-red) 55%, var(--vt-red-lo) 100%); color: #fff; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.82), 0 0 0 6px rgba(40, 48, 72, 0.06), 0 16px 30px -12px rgba(176, 31, 42, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.3); transition: transform 0.2s var(--vt-ease); }
 .vt-mic:active { transform: scale(0.94); }
-.vt-mic .rq-symbol { font-size: 30px; }
-.vt-mic.is-live { background: #fff; color: #b01f2a; box-shadow: 0 0 0 7px rgba(176, 31, 42, 0.12), 0 14px 28px -12px rgba(176, 31, 42, 0.5); }
-.vt-mic:disabled { background: #e4e7ec; color: #98a2b3; box-shadow: none; }
-.vt-stop { display: block; width: 22px; height: 22px; border-radius: 7px; background: #b01f2a; }
-.vt-side { position: absolute; top: 25px; display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border: 0; border-radius: 23px; background: #fff; box-shadow: inset 0 0 0 1px rgba(40, 48, 72, 0.1); color: #283048; }
-.vt-side .rq-symbol { font-size: 21px; }
-.vt-cap { position: absolute; left: 44px; right: 44px; bottom: 8px; text-align: center; color: #667085; font-size: 12px; line-height: 15px; font-weight: 700; }
-/* Why the microphone didn't work, above the typing box it opened. */
-.vt-cap.is-top { top: 4px; bottom: auto; left: 16px; right: 16px; color: #8e1822; }
-.vt-type { position: absolute; left: 14px; right: 14px; bottom: 28px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border-radius: 26px; background: #fff; box-shadow: 0 0 0 1.5px rgba(176, 31, 42, 0.3), 0 16px 30px -16px rgba(40, 48, 72, 0.5); animation: vtIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.vt-type input { flex: 1; min-width: 0; height: 40px; border: 0; background: transparent; color: #283048; font: inherit; font-size: 16px; font-weight: 600; outline: none; }
-.vt-type input::placeholder { color: #98a2b3; }
-.vt-send { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex-shrink: 0; border: 0; border-radius: 20px; background: #b01f2a; color: #fff; }
+.vt-mic .rq-symbol { position: relative; z-index: 1; font-size: 30px; }
+/* Listening: the button turns white with a stop square, and two quiet rings travel out from it. */
+.vt-mic::before, .vt-mic::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(176, 31, 42, 0.45); opacity: 0; pointer-events: none; }
+.vt-mic.is-live { background: #fff; color: var(--vt-red); }
+.vt-mic.is-live::before { animation: vtRipple 1.8s var(--vt-ease) infinite; }
+.vt-mic.is-live::after { animation: vtRipple 1.8s var(--vt-ease) 0.9s infinite; }
+.vt-mic:disabled { background: #e4e7ec; color: var(--vt-faint); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.82), 0 0 0 6px rgba(40, 48, 72, 0.06); }
+.vt-stop { position: relative; z-index: 1; display: block; width: 22px; height: 22px; border-radius: 7px; background: var(--vt-red); }
+/* Typing: the same pane holds the box and the send button. */
+.vt-type { display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 8px 0 18px; border-radius: 30px; animation: vtIn 0.35s var(--vt-ease) both; }
+.vt-type input { flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; color: var(--vt-ink); font: inherit; font-size: 16px; font-weight: 600; outline: none; }
+.vt-type input::placeholder { color: var(--vt-faint); }
+.vt-type:focus-within { box-shadow: var(--vt-pane), 0 0 0 2px rgba(176, 31, 42, 0.35); }
+.vt-send { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 22px; background: var(--vt-red); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 16px -10px rgba(176, 31, 42, 0.8); transition: transform 0.18s var(--vt-ease); }
+.vt-send:active { transform: scale(0.92); }
+.vt-send:disabled { background: #e4e7ec; color: var(--vt-faint); box-shadow: none; }
 .vt-send .rq-symbol { font-size: 20px; }
+.vt :focus-visible { outline: 2px solid var(--vt-red); outline-offset: 2px; }
+.vt-type input:focus-visible { outline: none; }
 
-/* Hand-over: the conversation folds into the character, then the form opens. */
-.vt.is-handing .vt-thread, .vt.is-handing .vt-strip { animation: vtFold 0.9s cubic-bezier(0.55, 0, 0.2, 1) forwards; }
+/* Hand-over: the conversation folds up into the character, then the form opens. */
+.vt.is-handing .vt-thread, .vt.is-handing .vt-strip { animation: vtFold 0.7s cubic-bezier(0.55, 0, 0.2, 1) forwards; }
 
 /* Home card and request-form link */
 .vt-home-card { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 18px; border: 0; border-radius: 24px; background: #fff; color: #283048; text-align: left; overflow: hidden; box-shadow: 0 16px 34px -18px rgba(176, 31, 42, 0.45), 0 0 0 1px rgba(40, 48, 72, 0.05); }
-.vt-home-card::before { content: ""; position: absolute; top: -60px; right: -40px; width: 180px; height: 150px; border-radius: 999px; background: #f3b9bf; opacity: 0.5; filter: blur(40px); pointer-events: none; }
+.vt-home-card::before { content: ""; position: absolute; top: -60px; right: -40px; width: 180px; height: 150px; border-radius: 999px; background: radial-gradient(closest-side, rgba(243, 185, 191, 0.9), rgba(243, 185, 191, 0)); opacity: 0.6; pointer-events: none; }
 .vt-home-card > span { position: relative; }
 .vt-home-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .vt-home-text b { font-family: "Plus Jakarta Sans", "Manrope", sans-serif; font-size: 18px; line-height: 22px; font-weight: 800; letter-spacing: -0.02em; }
@@ -176,21 +256,26 @@
 .vt-form-link { display: inline-flex; align-items: center; gap: 8px; color: #b01f2a; font-weight: 800; text-decoration: none; }
 .vt-form-link .thz { flex-shrink: 0; }
 
-@keyframes vtIn { from { opacity: 0; transform: translateY(12px); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes vtWord { from { opacity: 0; transform: translateY(10px); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes vtRise { from { opacity: 0; transform: translateY(110%) rotate(5deg); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes vtChip { 0% { opacity: 0; transform: scale(0.3) rotate(-12deg); filter: blur(6px); } 60% { opacity: 1; transform: scale(1.06) rotate(1deg); filter: none; } 100% { opacity: 1; transform: none; } }
-@keyframes vtRing { 0% { opacity: 0.8; transform: scale(0.85); } 100% { opacity: 0; transform: scale(1.55); } }
-@keyframes vtYou { from { opacity: 0; transform: translateY(16px) scale(0.94); } to { opacity: 1; transform: none; } }
-@keyframes vtRep { from { opacity: 0; transform: translateY(10px) scale(0.9); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes vtCard { from { opacity: 0; transform: translateY(24px) scale(0.97); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes vtDot { 0%, 100% { translate: 0 0; opacity: 0.45; } 40% { translate: 0 -6px; opacity: 1; } }
-@keyframes vtPop { from { opacity: 0; transform: translateY(8px) scale(0.5); } to { opacity: 1; transform: none; } }
-@keyframes vtTok { 0% { opacity: 0; transform: scale(0.3) rotate(-14deg); } 65% { opacity: 1; transform: scale(1.1); } 100% { opacity: 1; transform: none; } }
-@keyframes vtBurst { 0% { box-shadow: 0 0 0 0 rgba(176, 31, 42, 0.5); } 100% { box-shadow: inset 0 0 0 1.5px rgba(176, 31, 42, 0.22), 0 0 0 18px rgba(176, 31, 42, 0); } }
+/* Motion. Transform and opacity only, eased out without overshoot. */
+@keyframes vtIn { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
+@keyframes vtWord { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
+@keyframes vtRise { from { opacity: 0; transform: translate3d(0, 100%, 0); } to { opacity: 1; transform: none; } }
+@keyframes vtChip { from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes vtRing { 0% { opacity: 0.7; transform: scale(0.9); } 100% { opacity: 0; transform: scale(1.35); } }
+@keyframes vtRingOut { 0% { opacity: 0.8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.45); } }
+@keyframes vtYou { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes vtRep { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
+@keyframes vtCard { from { opacity: 0; transform: translate3d(0, 16px, 0); } to { opacity: 1; transform: none; } }
+@keyframes vtDot { 0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.45; } 40% { transform: translate3d(0, -5px, 0); opacity: 1; } }
+@keyframes vtPop { from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes vtTok { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: none; } }
 @keyframes vtBlink { to { opacity: 0; } }
-@keyframes vtFold { to { opacity: 0; transform: translateY(-80px) scale(0.6); filter: blur(6px); } }
-
+@keyframes vtPing { 0% { opacity: 0.6; transform: scale(0.6); } 100% { opacity: 0; transform: scale(2.2); } }
+@keyframes vtRipple { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.75); } }
+@keyframes vtBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes vtBand { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
+@keyframes vtSlide { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+@keyframes vtFold { to { opacity: 0; transform: translate3d(0, -60px, 0) scale(0.7); } }
 @media (prefers-reduced-motion: reduce) {
   .vt *, .vt *::before, .vt *::after, .vt-home-card *, .vt-form-link * { animation: none !important; transition: none !important; }
 }
@@ -211,7 +296,7 @@
 @keyframes thzRipple{0%{transform:scale(1);opacity:.5}100%{transform:scale(1.8);opacity:0}}
 @keyframes thzBurstRing{0%{transform:scale(.92);opacity:.85}100%{transform:scale(2.3);opacity:0}}
 @keyframes thzSpark{0%{opacity:0;transform:rotate(var(--r)) translateX(calc(var(--thz)*.3)) scale(.4)}20%{opacity:1}100%{opacity:0;transform:rotate(var(--r)) translateX(calc(var(--thz)*1.1)) scale(.2)}}
-@keyframes thzEnter{0%{scale:.3;opacity:0;filter:blur(12px)}60%{opacity:1;filter:blur(0)}100%{scale:1;opacity:1;filter:none}}
+@keyframes thzEnter{0%{scale:.6;opacity:0}100%{scale:1;opacity:1}}
 .thz{position:relative;display:block;width:var(--thz);height:var(--thz);flex-shrink:0}
 .thz-float{position:absolute;inset:0;animation:thzBob 5s ease-in-out infinite}
 .thz-aura{position:absolute;inset:-48%;border-radius:50%;background:radial-gradient(circle,var(--a1,rgba(210,30,51,.2)) 0%,var(--a2,rgba(40,48,72,.07)) 42%,rgba(255,255,255,0) 70%);animation:thzGlow 4s ease-in-out infinite;pointer-events:none}

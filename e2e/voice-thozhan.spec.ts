@@ -530,3 +530,24 @@ for (const { service, family, say, pick } of EVERY_SERVICE) {
     expect(errors).toEqual([]);
   });
 }
+
+test("it stays smooth: everything that moves is moved by the graphics chip, and nothing redraws while nobody talks", async ({ page }) => {
+  const { errors } = await openVoice(page, "/thozhan", { heard: ["Ennoda bike puncture aayiduchu"] });
+  await tapMic(page);
+  await expect(page.locator(".vt-say").last()).toContainText("thaana?");
+  // Blur, shadows, sizes, colours and custom properties animate on the main thread and made the old screen lag.
+  const slow = await page.evaluate(() => document.getAnimations().flatMap((animation) => {
+    const target = (animation.effect as KeyframeEffect | null)?.target as Element | null;
+    // The eyes change shape with the mood: tiny, and only when the mood changes, never in a loop.
+    if (!target?.closest(".vt") || target.matches(".thz-eye")) return [];
+    const moved = new Set<string>();
+    for (const frame of (animation.effect as KeyframeEffect).getKeyframes()) for (const key of Object.keys(frame)) if (!["offset", "computedOffset", "easing", "composite"].includes(key)) moved.add(key);
+    if (animation instanceof CSSTransition) moved.add(animation.transitionProperty);
+    const name = (animation as CSSAnimation).animationName ?? (animation as CSSTransition).transitionProperty;
+    return [...moved].filter((key) => !["transform", "opacity", "translate", "scale", "rotate"].includes(key)).map((key) => `${name}: ${key}`);
+  }));
+  expect(slow).toEqual([]);
+  // The wave is drawn once and slid by CSS: no canvas redrawn every frame, and no glowing edge spinning out of sight.
+  await expect(page.locator(".vt-wave canvas, canvas.vt-wave, .vt-edge")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

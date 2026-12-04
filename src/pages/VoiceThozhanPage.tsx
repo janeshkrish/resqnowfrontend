@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Capacitor } from "@capacitor/core";
@@ -151,23 +151,25 @@ export default function VoiceThozhanPage() {
   return (
     <div className={cn("vt", listening && "is-listening", phase !== "hello" && "is-talking-phase", phase === "handing" && "is-handing")} data-testid="voice-thozhan">
       <div className="vt-frame">
-        <div className="vt-aurora" aria-hidden="true"><i className="a1" /><i className="a2" /><i className="a3" /></div>
-        <div className="vt-edge" aria-hidden="true" />
+        <div className="vt-glow" aria-hidden="true" />
 
         <header className="vt-top">
-          <span className="vt-name">
-            <b>ResQNow<span>-Thozhan</span></b>
-            <small aria-live="polite" aria-atomic="true" className={cn((listening || thinking || phase === "handing") && "is-live")}><i />{statusText}</small>
-          </span>
-          <button type="button" className="vt-chip" onClick={vt.cycleLang} aria-label="Change the language ResQNow-Thozhan speaks">
-            <MaterialSymbol name="translate" />{LANG_NAMES[lang]}{langPref === "auto" ? " · auto" : ""}
-          </button>
-          <button type="button" className="vt-round" onClick={vt.toggleMute} aria-label={vt.muted ? "Let ResQNow-Thozhan speak aloud" : "Mute ResQNow-Thozhan's voice"}>
-            <MaterialSymbol name={vt.muted ? "volume_off" : "volume_up"} />
-          </button>
-          <button type="button" className="vt-round" onClick={() => navigate(-1)} aria-label="Close ResQNow-Thozhan">
-            <MaterialSymbol name="close" />
-          </button>
+          <div className="vt-bar vt-glass">
+            <span className="vt-name">
+              <b>ResQNow<span>-Thozhan</span></b>
+              <small aria-live="polite" aria-atomic="true" className={cn((listening || thinking || phase === "handing") && "is-live")}><i />{statusText}</small>
+            </span>
+            <button type="button" className="vt-chip" onClick={vt.cycleLang} aria-label="Change the language ResQNow-Thozhan speaks">
+              <MaterialSymbol name="translate" />
+              <span>{LANG_NAMES[lang]}{langPref === "auto" ? <small>auto</small> : null}</span>
+            </button>
+            <button type="button" className="vt-round" onClick={vt.toggleMute} aria-label={vt.muted ? "Let ResQNow-Thozhan speak aloud" : "Mute ResQNow-Thozhan's voice"}>
+              <MaterialSymbol name={vt.muted ? "volume_off" : "volume_up"} />
+            </button>
+            <button type="button" className="vt-round" onClick={() => navigate(-1)} aria-label="Close ResQNow-Thozhan">
+              <MaterialSymbol name="close" />
+            </button>
+          </div>
         </header>
 
         <div className="vt-charbox">
@@ -271,8 +273,8 @@ export default function VoiceThozhanPage() {
         )}
 
         {phase !== "hello" ? (
-          <div className="vt-strip" aria-label="What ResQNow-Thozhan has so far">
-            <span className="vt-strip-bar" style={{ width: `${doneCount * 25}%` }} />
+          <div className="vt-strip vt-glass" aria-label="What ResQNow-Thozhan has so far">
+            <span className="vt-strip-bar" style={{ transform: `scaleX(${doneCount / 4})` }} />
             <ul className="vt-toks">
               {tokens.map((token) => (
                 <li key={token.label} className={cn("vt-tok", token.filled && "is-filled", token.active && "is-active")}>
@@ -293,20 +295,22 @@ export default function VoiceThozhanPage() {
           {showTyping ? (
             <>
               {vt.trouble ? <p className="vt-cap is-top" role="status">{caption}</p> : null}
-              <form className="vt-type" onSubmit={submitTyped}>
+              <form className="vt-type vt-glass" onSubmit={submitTyped}>
                 <input value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={UI.typeHere[lang]} aria-label="Type to ResQNow-Thozhan" autoFocus />
                 <button type="submit" className="vt-send" disabled={vt.busy} aria-label="Send"><MaterialSymbol name="arrow_forward" /></button>
               </form>
             </>
           ) : (
             <>
-              <button type="button" className="vt-side" style={{ left: 22 } as CSSProperties} onClick={() => { vt.stopCapture(); setTyping(true); }} aria-label="Type instead"><MaterialSymbol name="keyboard" /></button>
-              <button type="button" className={cn("vt-mic", listening && "is-live")} onClick={() => void vt.toggleMic()} disabled={phase === "handing" || vt.busy}
-                aria-label={listening ? "Stop listening" : "Talk to ResQNow-Thozhan"}>
-                {listening ? <span className="vt-stop" /> : <MaterialSymbol name="mic" />}
-              </button>
-              <button type="button" className="vt-side" style={{ right: 22 } as CSSProperties} onClick={() => navigate(0)} aria-label="Start again"><MaterialSymbol name="replay" /></button>
               <p className="vt-cap">{caption}</p>
+              <nav className="vt-nav vt-glass" aria-label="Talk to ResQNow-Thozhan">
+                <button type="button" className="vt-side" onClick={() => { vt.stopCapture(); setTyping(true); }} aria-label="Type instead"><MaterialSymbol name="keyboard" /><span>Type</span></button>
+                <button type="button" className={cn("vt-mic", listening && "is-live")} onClick={() => void vt.toggleMic()} disabled={phase === "handing" || vt.busy}
+                  aria-label={listening ? "Stop listening" : "Talk to ResQNow-Thozhan"}>
+                  {listening ? <span className="vt-stop" /> : <MaterialSymbol name="mic" />}
+                </button>
+                <button type="button" className="vt-side" onClick={() => navigate(0)} aria-label="Start again"><MaterialSymbol name="replay" /><span>Start again</span></button>
+              </nav>
             </>
           )}
         </div>

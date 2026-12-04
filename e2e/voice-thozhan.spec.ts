@@ -56,6 +56,7 @@ async function openVoice(page: Page, path: string, { enabled = true, ai = false,
       return play.call(this);
     };
     // The microphone: each tap hears the next phrase, half of it first as the words come in.
+    // "first guess || second guess" gives the recogniser's other guesses too, as a real one does on a noisy road.
     class FakeRecognition {
       lang = ""; continuous = false; interimResults = true; maxAlternatives = 1;
       onresult: ((e: unknown) => void) | null = null; onerror: ((e: unknown) => void) | null = null; onend: (() => void) | null = null;
@@ -63,13 +64,14 @@ async function openVoice(page: Page, path: string, { enabled = true, ai = false,
         const langs = (w.__langs as string[] | undefined) ?? [];
         langs.push(this.lang);
         w.__langs = langs;
-        const phrase = (w.__heard as string[]).shift();
+        const [phrase, ...others] = ((w.__heard as string[]).shift() ?? "").split(" || ");
         setTimeout(() => {
           if (micBlocked) { this.onerror?.({ error: "not-allowed" }); this.onend?.(); return; }
           if (!phrase) { this.onerror?.({ error: "no-speech" }); this.onend?.(); return; }
           const words = phrase.split(" ");
           this.onresult?.({ results: { length: 1, 0: { isFinal: false, 0: { transcript: words.slice(0, Math.ceil(words.length / 2)).join(" ") } } } });
-          setTimeout(() => { this.onresult?.({ results: { length: 1, 0: { isFinal: true, 0: { transcript: phrase, confidence } } } }); this.onend?.(); }, 350);
+          const guesses = Object.fromEntries([phrase, ...others.slice(0, this.maxAlternatives - 1)].map((transcript, i) => [i, i ? { transcript } : { transcript, confidence }]));
+          setTimeout(() => { this.onresult?.({ results: { length: 1, 0: { isFinal: true, length: Object.keys(guesses).length, ...guesses } } }); this.onend?.(); }, 350);
         }, 250);
       }
       stop() {}
@@ -227,6 +229,18 @@ test("an uncertain transcript can be corrected before it changes the request", a
   await page.getByLabel("Type to ResQNow-Thozhan").fill("My car does not have a puncture. The battery is dead.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator(".vt-tok").first()).toContainText("Battery");
+  expect(errors).toEqual([]);
+});
+
+test("on a noisy road, the recogniser's second guess in slang is the one Thozhan books", async ({ page }) => {
+  const { errors } = await openVoice(page, "/thozhan", { heard: ["my bike has a pension || baik la punjar aayiduchu"] });
+  await tapMic(page);
+  // The customer's own words, as the guess that made sense, not the noise.
+  await expect(page.locator(".vt-you").first()).toContainText("baik la punjar aayiduchu");
+  await expect(page.locator(".vt-tok").first()).toContainText("Puncture");
+  await expect(page.locator(".vt-tok").nth(1)).toContainText("Bike");
+  expect(await noSideScroll(page)).toBe(true);
+  await shot(page, "noisy-second-guess");
   expect(errors).toEqual([]);
 });
 

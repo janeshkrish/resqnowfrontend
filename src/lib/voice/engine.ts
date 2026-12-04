@@ -17,7 +17,8 @@ import {
   ANSWER_WORDS, CALLOUT_LINES, FAMILY_WORDS, GENERIC_VEHICLE, HIGHWAY, LITRE_QUESTIONS, NO, SERVICE_WORDS, SKIP, YES, litresIn,
   type L3, type Lang,
 } from "./lexicon";
-import { findPhrase, normalize } from "./words";
+import { canonical } from "./variants";
+import { findPhrase, normalize, wordsMeet } from "./words";
 import { requestDraftKey } from "@/lib/requestDrafts";
 
 export const VOICE_SERVICES: ServiceKey[] = ["flat-tire", "battery", "fuel", "towing", "lockout", "mechanical", "winching", "ev-charging", "sos", "other"];
@@ -137,13 +138,32 @@ export function detectLang(text: string): Lang | null {
 type FoundVehicle = { family: VehicleFamily; choice: VehicleChoice; quote: string; complete: boolean };
 
 // Model names that are everyday words or bare numbers count only when the brand is said too.
-const NEEDS_BRAND = new Set(["city", "boss", "partner", "magic", "dream", "street", "sport", "venue", "access", "pleasure", "passion", "glamour",
+const NEEDS_BRAND = new Set(["punch", "super", "classic", "hunter", "freedom", "discover", "wagon", "safari", "city", "boss", "partner", "magic", "dream", "street", "sport", "venue", "access", "pleasure", "passion", "glamour",
   "shine", "x", "s1", "indie", "ace", "star city plus", "cliq", "navi", "aviator", "plus", "pro", "max", "one", "go", "life", "storm", "tour", "patrol"]);
 
 const modelWords = (model: CatalogModel) => normalize(model.model).split(" ");
 const brandNames = (brand: CatalogBrand) => Array.from(new Set([brand.name, brand.short].map((n) => normalize(n)).filter(Boolean)));
 const familyOfModel = (model: CatalogModel): VehicleFamily => (model.evClass ? "ev" : model.family);
 const garageFamily = (vehicle: Vehicle): VehicleFamily => (findCatalogModel(vehicle.make, vehicle.model, "ev") ? "ev" : vehicleTypeOf(vehicle.type));
+
+/**
+ * A popular model's first name ("Pulsar", "Bullet", "Jupiter"): enough to know the maker and the kind of
+ * vehicle, never enough to pick the exact model, which Thozhan then asks for.
+ */
+let lineIndex: Map<string, { brands: Set<string>; families: Set<VehicleFamily> }> | null = null;
+function modelLines() {
+  if (lineIndex) return lineIndex;
+  lineIndex = new Map();
+  for (const model of VEHICLE_CATALOG) {
+    const first = modelWords(model)[0];
+    if (!model.popular || !first || first.length < 4 || /\d/.test(first) || NEEDS_BRAND.has(first)) continue;
+    const entry = lineIndex.get(first) ?? { brands: new Set<string>(), families: new Set<VehicleFamily>() };
+    entry.brands.add(model.brandId);
+    entry.families.add(familyOfModel(model));
+    lineIndex.set(first, entry);
+  }
+  return lineIndex;
+}
 
 /** The vehicle a sentence names: one of the customer's own, a catalog model, or just a brand. */
 export function findVehicle(text: string, family: VehicleFamily | null, garage: Vehicle[], { lenient = false } = {}): FoundVehicle | null {
@@ -165,19 +185,41 @@ export function findVehicle(text: string, family: VehicleFamily | null, garage: 
     const brand = CATALOG_BRANDS.find((b) => b.id === brandId);
     return Boolean(brand && brandNames(brand).some((n) => said(n.split(" "))));
   };
-  let best: { model: CatalogModel; score: number } | null = null;
-  for (const model of VEHICLE_CATALOG) {
-    const fam = familyOfModel(model);
-    if (family && family !== fam && !(family === "ev" && model.evClass)) continue;
-    // "Splendor+" is also just "Splendor" when spoken.
-    const full = modelWords(model);
-    const words = said(full) ? full : full.length > 1 && full[full.length - 1] === "plus" && said(full.slice(0, -1)) ? full.slice(0, -1) : null;
-    if (!words) continue;
-    const key = words.join(" ");
-    if ((NEEDS_BRAND.has(key) || /^\d+$/.test(key) || key.length < 3) && !lenient && !brandSaid(model.brandId)) continue;
-    const score = key.length * 10 + (brandSaid(model.brandId) ? 50 : 0) + (model.popular ? 5 : 0) + (model.status === "sale" ? 2 : 0) + (family === fam ? 20 : 0);
-    if (!best || score > best.score) best = { model, score };
-  }
+  // First a model named exactly; a near-miss spelling only when nothing is, and only for a popular model or with
+  // its maker said too ("please" is not a Kinetic Blaze, "Apache" is not an Amaze).
+  const scan = (nearMiss: boolean) => {
+    let found: { model: CatalogModel; score: number } | null = null;
+    for (const model of VEHICLE_CATALOG) {
+      const fam = familyOfModel(model);
+      if (family && family !== fam && !(family === "ev" && model.evClass)) continue;
+      if (nearMiss && !model.popular && !brandSaid(model.brandId)) continue;
+      // "Splendor+" is also just "Splendor" when spoken.
+      const full = modelWords(model);
+      const sayModel = (words: string[]) => findPhrase(spoken, words, { strict: !nearMiss }) >= 0;
+      const words = sayModel(full) ? full : full.length > 1 && full[full.length - 1] === "plus" && sayModel(full.slice(0, -1)) ? full.slice(0, -1) : null;
+      if (!words) continue;
+      const key = words.join(" ");
+      if ((NEEDS_BRAND.has(key) || /^\d+$/.test(key) || key.length < 3) && !lenient && !brandSaid(model.brandId)) continue;
+      const score = key.length * 10 + (brandSaid(model.brandId) ? 50 : 0) + (model.popular ? 5 : 0) + (model.status === "sale" ? 2 : 0) + (family === fam ? 20 : 0);
+      if (!found || score > found.score) found = { model, score };
+    }
+    return found;
+  };
+  const line = () => {
+    for (const [first, entry] of modelLines()) {
+      if (entry.brands.size !== 1 || !spoken.some((word) => wordsMeet(word, first, { allowSuffix: true, strict: true }))) continue;
+      const brand = CATALOG_BRANDS.find((b) => b.id === [...entry.brands][0]);
+      const petrol = [...entry.families].filter((f) => f !== "ev");
+      const fam: VehicleFamily | null = family ? (entry.families.has(family) ? family : null) : petrol.length === 1 ? petrol[0] : entry.families.size === 1 ? [...entry.families][0] : null;
+      if (!brand || !fam || !brandsFor(fam).some((b) => b.id === brand.id)) continue;
+      return { family: fam, choice: { ...clearedChoice("choose"), catalogBrandId: brand.id, vehicleBrand: brand.name }, quote: first[0].toUpperCase() + first.slice(1), complete: false } as FoundVehicle;
+    }
+    return null;
+  };
+  const exactModel = scan(false);
+  const lineFirst = exactModel ? null : line();
+  if (lineFirst && !CATALOG_BRANDS.some((b) => b.id !== lineFirst.choice.catalogBrandId && brandSaid(b.id))) return lineFirst;
+  const best = exactModel ?? scan(true);
   if (best) {
     const fam = family === "ev" || best.model.evClass ? "ev" : best.model.family;
     const model = fam === "ev" && !best.model.evClass ? null : best.model;
@@ -213,6 +255,9 @@ function isNegated(text: string, match: RegExpMatchArray, fuel = false): boolean
     || /^\s+(?:illa(?:i)?\b|இல்லை|அல்ல|(?:is |was |are )(?:fine|okay|ok|intact)\b|(?:(?:is|was|are)\s+not|(?:is|was|are)n['’]?t)\s+(?:flat|punctured|damaged|dead|broken)\b)/i.test(after);
 }
 
+/** A place named after a service is where someone is, not what they need: "near the petrol bunk". */
+const PLACE_AFTER = /^\s+(?:bunk|pump|station|shed|showroom|shop|kadai|bank|office)\b/i;
+
 function findKeyword<T extends string>(text: string, words: Array<[T, RegExp]>) {
   let match: { key: T; quote: string } | null = null;
   const decided = new Set<T>();
@@ -220,7 +265,7 @@ function findKeyword<T extends string>(text: string, words: Array<[T, RegExp]>) 
   for (const part of text.split(CORRECTION).reverse()) {
     for (const [key, re] of words) {
       if (decided.has(key)) continue;
-      const hits = matchesIn(part, re);
+      const hits = matchesIn(part, re).filter((m) => !PLACE_AFTER.test(part.slice(m.index! + m[0].length)));
       if (!hits.length) continue;
       decided.add(key);
       const positive = hits.find(m => !isNegated(part, m, key === "fuel"));
@@ -307,7 +352,10 @@ export type Heard = {
 };
 
 /** Everything a free sentence says: the problem, the vehicle, and any answers it already gives. */
-export function hear(text: string, draft: VoiceDraft, garage: Vehicle[]): Heard {
+export function hear(spokenText: string, draft: VoiceDraft, garage: Vehicle[]): Heard {
+  // Read in the words Thozhan knows ("punjar" → "puncture"), but quote the customer's own words back.
+  const words = canonical(spokenText);
+  const text = words.text;
   const quotes: Record<string, string> = {};
   const { match: serviceMatch, denied: deniedServices } = findKeyword(text, SERVICE_WORDS);
   let service = serviceMatch?.key ?? null;
@@ -319,6 +367,11 @@ export function hear(text: string, draft: VoiceDraft, garage: Vehicle[]): Heard 
   if (!family && GENERIC_VEHICLE.test(text)) quotes.family = (GENERIC_VEHICLE.exec(text) ?? [""])[0];
   const vehicle = ambiguousFamily ? null : findVehicle(text, family ?? draft.family, garage) ?? (family ? null : findVehicle(text, null, garage));
   if (vehicle) { family = vehicle.family; quotes.vehicle = vehicle.quote; }
+  // "Bike battery charge illa, start aagala": a petrol bike's battery, not an electric vehicle's charge.
+  if (service === "ev-charging" && family && family !== "ev" && /battery|won'?t start|start aagala|not starting|பேட்டரி/i.test(text)) {
+    service = "battery";
+    quotes.service = (/battery|won'?t start|start aagala|not starting|பேட்டரி/i.exec(text) ?? [""])[0];
+  }
   const svc = service ?? (draft.service && !deniedServices.includes(draft.service) ? draft.service : null);
   let evSwitched = false;
   if (svc === "ev-charging" && !ambiguousFamily) family = "ev";
@@ -332,7 +385,37 @@ export function hear(text: string, draft: VoiceDraft, garage: Vehicle[]): Heard 
       if (found) { answers[q.id] = found.value; quotes[q.id] = found.quote; }
     }
   }
+  for (const key of Object.keys(quotes)) quotes[key] = words.said(quotes[key]);
   return { service, deniedServices, family, ambiguousFamily, familyWord: familyWord && !GENERIC_VEHICLE.test(familyWord) ? familyWord : "", vehicle, answers, quotes, highway: HIGHWAY.test(text), evSwitched };
+}
+
+/**
+ * The recogniser's guesses, best first: which one makes sense for this request? On a noisy road "punch her in the
+ * bike" may come first and "puncture in the bike" second. Each guess earns points for what Thozhan understands in
+ * it (an answer to the question asked, a problem, a vehicle, answers); a later guess wins only with more points,
+ * so when they make equal sense the recogniser's own first choice stands.
+ */
+export function bestReading(guesses: string[], draft: VoiceDraft, step: Step | null, garage: Vehicle[]): { text: string; index: number } {
+  const texts = guesses.map((guess) => guess.trim());
+  const sense = (text: string) => {
+    if (!text) return -1;
+    const heard = hear(text, draft, garage);
+    let points = 0;
+    if (step && understandReply(step, draft, text, garage)) points += 4;
+    if (heard.service) points += 3;
+    if (heard.family) points += 2;
+    if (heard.vehicle) points += 1;
+    points += Math.min(2, Object.keys(heard.answers).length);
+    if (heard.ambiguousFamily) points -= 1;
+    return points;
+  };
+  let index = 0;
+  let best = sense(texts[0] ?? "");
+  for (let i = 1; i < texts.length; i++) {
+    const points = sense(texts[i]);
+    if (points > best) { best = points; index = i; }
+  }
+  return { text: texts[index] ?? "", index };
 }
 
 export type Said = { line: L3 | "understood" | "evSwitch" | "safetyHighway"; urgent?: boolean; call?: string };
@@ -491,12 +574,16 @@ export function applyReply(draft: VoiceDraft, step: Step, value: AnswerValue, ga
 
 /** A spoken or typed answer to the current step, if the words make it clear. */
 export function understandReply(step: Step, draft: VoiceDraft, text: string, garage: Vehicle[]): { value: AnswerValue; quote?: string } | null {
-  const t = text.trim();
-  if (!t) return null;
+  const raw = text.trim();
+  if (!raw) return null;
+  // Answers are read in the words Thozhan knows; names, places and landmarks are kept exactly as said.
+  const words = canonical(raw);
+  const keepAsSaid = step.kind === "name" || step.kind === "drop" || step.kind === "landmark" || step.kind === "brand" || step.kind === "model";
+  const t = keepAsSaid ? raw : words.text;
   switch (step.kind) {
     case "service": case "family": {
       const { match: m } = step.kind === "service" ? findKeyword(t, SERVICE_WORDS) : findFamily(t);
-      return m ? { value: m.key, quote: m.quote } : null;
+      return m ? { value: m.key, quote: words.said(m.quote) } : null;
     }
     case "garage": {
       const mine = garageForFamily(garage, draft.family!);
@@ -525,7 +612,7 @@ export function understandReply(step: Step, draft: VoiceDraft, text: string, gar
       const q = questionOf(draft.service, step.id);
       if (!q || !draft.service) return null;
       const found = hearAnswer(draft.service, q, t, contextOf(draft));
-      if (found) return { value: found.value, quote: found.quote };
+      if (found) return { value: found.value, quote: words.said(found.quote) };
       if ((q.id === "hurt" || q.id === "inside") && /^[^\s,.!?]+[,.!?]*$/u.test(t)) {
         if (YES.test(t)) return { value: "yes", quote: t };
         if (NO.test(t)) return { value: "no", quote: t };

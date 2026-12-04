@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listen, setNaturalVoice, silence, speak } from "./speech";
 
-type NativeEvent = { sessionId?: string; text?: string; error?: string };
+type NativeEvent = { sessionId?: string; text?: string; error?: string; confidence?: number; alternatives?: string[] };
 const native = vi.hoisted(() => ({
   enabled: false,
   listen: vi.fn(), stop: vi.fn(), addListener: vi.fn(),
@@ -128,6 +128,22 @@ describe("recognition attempt ownership", () => {
     expect(native.listen.mock.calls[0][0].phrases).toEqual(expect.arrayContaining([
       "ResQNow", "puncture", "பஞ்சர்", "battery", "பேட்டரி", "petrol", "பெட்ரோல்",
     ]));
+    // Android takes at most 32 words to listen for, each under 60 letters.
+    const phrases: string[] = native.listen.mock.calls[0][0].phrases;
+    expect(phrases.length).toBeLessThanOrEqual(32);
+    expect(new Set(phrases).size).toBe(phrases.length);
+    expect(phrases.every((phrase) => phrase.length <= 60)).toBe(true);
+    session.abort?.();
+  });
+
+  it("passes the phone's other guesses along with its best one", async () => {
+    native.enabled = true;
+    const heard = handlers();
+    const session = await listen("tg", heard);
+    await flush();
+    const { sessionId } = native.listen.mock.calls[0][0];
+    callbacks.get("final")?.({ sessionId, text: "bike pension", confidence: 0.6, alternatives: ["bike pension", "bike puncture", ""] });
+    expect(heard.onFinal).toHaveBeenCalledWith("bike pension", 0.6, ["bike puncture"]);
     session.abort?.();
   });
 

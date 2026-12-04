@@ -13,21 +13,21 @@ export type L3 = Record<Lang, string> & { say?: string };
 const L = (en: string, tg: string, ta: string, say?: string): L3 => ({ en, tg, ta, ...(say ? { say } : {}) });
 
 export const NOT_SURE = /not sure|don'?t know|dont know|theriyala|theriyadhu|தெரியல|தெரியாது/i;
-export const YES = /^(yes|yeah|yep|ok|okay|correct|right|aamaa|aama|amaa|adhe|sari|seri|ஆமா|ஆமாம்|அதே|சரி)(?=$|[\s,.!?])/i;
-export const NO = /^(no|nope|illa|illai|vera|different|another|இல்லை|இல்ல|வேறு)(?=$|[\s,.!?])/i;
-export const SKIP = /^(skip|no|none|illa|theriyala|don'?t know|வேண்டாம்|இல்லை)\b/i;
+export const YES = /^(yes|yeah|yep|ya|ok|okay|correct|right|aamaa|aama|amaa|aamam|amam|aamaam|haan|haa|adhe|sari|seri|ஆமா|ஆமாம்|அதே|சரி|ஹான்)(?=$|[\s,.!?])/i;
+export const NO = /^(no|nope|illa|illai|ille|illey|vendaam|vendam|venaam|venam|venda|vera|different|another|இல்லை|இல்ல|வேண்டாம்|வேணாம்|வேறு)(?=$|[\s,.!?])/i;
+export const SKIP = /^(skip|no|none|illa|ille|theriyala|don'?t know|vendaam|venaam|வேண்டாம்|வேணாம்|இல்லை)\b/i;
 
 /** Which service a sentence is about. Order matters: the first rule that matches wins. */
 export const SERVICE_WORDS: Array<[ServiceKey, RegExp]> = [
   ["sos", /emergency|\bsos\b|kaappathunga|help me|காப்பாத்துங்க|அவசர/i],
   ["ev-charging", /charge (illa|theernduchu|poyiduchu|kammi|low|zero|dead|mudinjiduchu)|out of charge|no charge|charging|சார்ஜ்/i],
-  ["winching", /ditch|kuzhi|pallam|\bmud\b|sethu|chetru|\bsand\b|slipped|fell into|thanni-?la|drain|பள்ளம்|சேறு|குழி/i],
-  ["flat-tire", /\b(?:flat|punctured)\s+t[yi]re\b|\bt[yi]re\s+punct\w*|டயர்\s*பஞ்சர்|punct\w*|punchar|pancher|\bflat\b|\bt[yi]re|tyar|பஞ்சர்|டயர்/i],
-  ["battery", /battery|start aagala|won'?t start|not starting|பேட்டரி|ஸ்டார்ட் ஆக/i],
+  ["winching", /ditch|kuzhi|pallam|pallath|\bmud\b|sethu|chetru|\bsand\b|slipped|fell into|thanni-?la|drain|பள்ளம்|சேறு|குழி/i],
+  ["flat-tire", /\b(?:flat|punctured)\s+t[yi]re\b|\bt[yi]re\s+punct\w*|டயர்\s*பஞ்சர்|punct\w*|punchar|pancher|\bflat\b|\bburst\b|\bt[yi]res?\b|tyar|பஞ்சர்|டயர்/i],
+  ["battery", /battery|start aagala|won'?t start|not starting|jump ?start|பேட்டரி|ஸ்டார்ட் ஆக/i],
   ["fuel", /petrol|diesel|\bfuel\b|\bcng\b|பெட்ரோல்|டீசல்|எரிபொருள்/i],
   ["lockout", /\bkeys?\b|saavi|chaavi|locked|lockout|சாவி/i],
-  ["towing", /\btow\w*|breakdown|broke down|nikkudhu|nindhuduchu|accident|crash|டோயிங்|விபத்து|பழுது/i],
-  ["mechanical", /engine|smoke|noise|sound|overheat|heat|brake|gear|leak|mechanic|repair|பிரேக்|புகை|சத்தம்|இன்ஜின்/i],
+  ["towing", /\btow\w*|breakdown|broke down|\bcrane\b|recovery vehicle|nikkudhu|nindhuduchu|accident|crash|டோயிங்|விபத்து|பழுது/i],
+  ["mechanical", /engine|smoke|noise|sound|overheat|heat|brake|gear|leak|mechanic|repair|\bchain\b|clutch|accelerat\w*|\bcable\b|radiator|silencer|பிரேக்|புகை|சத்தம்|இன்ஜின்/i],
 ];
 
 /** Which kind of vehicle. "vandi" and "vaaganam" say a vehicle but not which. */

@@ -9273,6 +9273,66 @@ fieldset.tp-field { min-width: 0; padding: 0; border: 0; }
   .lgp-title { font-size: 32px; line-height: 40px; }
 }
 
+/* Technician password screens (forgot, choose a new one). On a phone: a plain white page with a back
+   arrow and the language. On a computer the partner picture stays on the left, as on the login page. */
+.lgp-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin: 0 -10px 8px; }
+.lgp-back { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--lg-ink); cursor: pointer; transition: background 0.15s ease; }
+.lgp-back:hover { background: #F2F4F7; }
+.lgp-back .rq-symbol { font-size: 26px; }
+.lgp-chip { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px 0 11px; border: 1.5px solid var(--lg-line); border-radius: 999px; background: #FFFFFF; color: var(--lg-ink); font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.lgp-chip .rq-symbol { font-size: 19px; }
+.lgp-back:focus-visible,
+.lgp-chip:focus-visible,
+.lgp-quiet:focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 2px; }
+.lgp-lead { margin: -8px 0 20px; color: var(--lg-sub); font-size: 16px; line-height: 24px; font-weight: 600; }
+.lgp-lead b { color: var(--lg-ink); font-weight: 800; }
+.lgp-faint { color: var(--lg-faint); }
+.lgp-steps { display: grid; gap: 14px; margin: 0 0 20px; padding: 16px; border-radius: 16px; background: #F6F7F9; list-style: none; }
+.lgp-steps li { display: flex; align-items: flex-start; gap: 12px; color: var(--lg-ink); font-size: 15px; line-height: 21px; font-weight: 700; }
+.lgp-steps i { display: grid; place-items: center; flex: 0 0 26px; height: 26px; margin-top: -2px; border-radius: 999px; background: var(--lg-ink); color: #FFFFFF; font-size: 13px; font-style: normal; font-weight: 800; }
+.lg.is-plain form .lg-go { margin-top: 16px; }
+.lg-go .rq-symbol { font-size: 22px; }
+a.lg-go { box-sizing: border-box; color: #FFFFFF; }
+.lgp-rule { display: flex; align-items: center; gap: 8px; margin: 10px 2px 0; color: var(--lg-sub); font-size: 14.5px; line-height: 20px; font-weight: 700; }
+.lgp-rule .rq-symbol { flex-shrink: 0; color: var(--lg-faint); font-size: 20px; }
+.lgp-rule.is-met,
+.lgp-rule.is-met .rq-symbol { color: #067647; }
+.lgp-sent { display: flex; flex-direction: column; align-items: flex-start; animation: lgUp 0.35s ease both; }
+.lgp-sent-ic { display: grid; place-items: center; width: 64px; height: 64px; margin: 4px 0 18px; border-radius: 20px; background: #ECFDF3; color: #067647; }
+.lgp-sent-ic .rq-symbol { font-size: 32px; }
+.lgp-card { margin: 0 0 8px; padding: 16px; border: 1.5px solid var(--lg-hair); border-radius: 16px; }
+.lgp-card h2 { margin: 0 0 12px; color: var(--lg-faint); font-family: inherit !important; font-size: 12.5px; line-height: 16px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.lg.is-partner:lang(ta) .lgp-card h2,
+.lg.is-partner:lang(hi) .lgp-card h2 { font-size: 14px; letter-spacing: 0; text-transform: none; }
+.lgp-card ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.lgp-card li { display: flex; align-items: flex-start; gap: 12px; color: var(--lg-ink); font-size: 15px; line-height: 21px; font-weight: 700; }
+.lgp-card li .rq-symbol { flex-shrink: 0; color: var(--lg-brand); font-size: 22px; }
+.lgp-quiet { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin-top: 6px; border: 0; border-radius: 12px; background: transparent; color: var(--lg-ink); font-size: 15px; font-weight: 700; text-decoration: underline; text-decoration-color: #C8CDD6; text-underline-offset: 3px; cursor: pointer; }
+@media (max-width: 959px) {
+  .lg.is-plain .lg-art { display: none; }
+  .lg.is-partner.is-plain .lg-panel { margin-top: 0; border-radius: 0; }
+  .lg.is-partner.is-plain .lg-panel-in { padding-top: calc(env(safe-area-inset-top, 0px) + 6px); }
+  .lg.is-partner.is-plain.is-typing .lgp-steps,
+  .lg.is-partner.is-plain.is-typing .lgp-chip { display: none; }
+}
+@media (min-width: 960px) {
+  .lgp-bar { margin: -12px -10px 16px; }
+}
+
+/* Me → Password in the technician app. */
+.tp-pw-alert { display: flex; align-items: flex-start; gap: 10px; }
+.tp-pw-alert .rq-symbol { flex-shrink: 0; font-size: 20px; }
+.tp-pw-alert b { display: block; font-size: 15px; line-height: 21px; font-weight: 800; }
+.tp-pw-alert span:not(.rq-symbol) { display: block; font-weight: 600; }
+.tp-input.is-bad { border-color: #D92D20; }
+.tp-pw-show { flex-shrink: 0; min-height: 44px; padding: 0 2px 0 8px; border: 0; background: transparent; color: #283048; font-size: 15px; font-weight: 800; cursor: pointer; }
+.tp-pw-rule { display: flex; align-items: center; gap: 8px; margin: 8px 2px 0; color: #475467; font-size: 14px; line-height: 19px; font-weight: 700; }
+.tp-pw-rule .rq-symbol { flex-shrink: 0; color: #98A2B3; font-size: 20px; }
+.tp-pw-rule.is-met,
+.tp-pw-rule.is-met .rq-symbol { color: #067647; }
+.tp-pw-forgot { margin: 10px 0 0; text-align: center; }
+.tp-pw-forgot a { display: inline-flex; align-items: center; min-height: 48px; color: #B01F2A; font-size: 15.5px; font-weight: 800; }
+
 /* ------------------------------------------------------------------ */
 /* Admin: live requests, the Monitor panel, Watch list, Replay and the */
 /* technician record. Light, on the ResQNow tokens.                    */

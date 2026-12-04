@@ -34,6 +34,12 @@ function read(): Stored | null {
   return null;
 }
 
+/** This phone's registered push token, if it belongs to this owner. */
+export function rememberedPushToken(owner: PushOwner): string | null {
+  const stored = read();
+  return stored && stored.owner === owner ? stored.token : null;
+}
+
 /** Call after a token was registered with the server for this owner. */
 export function rememberPushToken(token: string, owner: PushOwner) {
   if (!token) return;

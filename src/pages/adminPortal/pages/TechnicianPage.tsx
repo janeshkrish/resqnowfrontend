@@ -16,6 +16,7 @@ import {
 } from "../api/portalApi";
 import { dateLong, day, duration, initials, rupees, service, servicePicture, vehicleLabel } from "../format";
 import { DeleteTechnicianDialog, useVisibility } from "../TechnicianDialogs";
+import { TemporaryPasswordDialog } from "../TemporaryPassword";
 import { Btn, Card, Cell, Columns, Empty, ErrorState, Icon, Kpis, KV, Loading, Pill, Row, Switch, Table, Timeline, UnderTabs, usePortalHeader } from "../ui";
 
 type TabKey = "overview" | "jobs" | "reliability" | "reviews" | "profile" | "pricing" | "payouts" | "activity";
@@ -42,6 +43,7 @@ export default function TechnicianPage() {
   const setTab = (next: string) => setSearch((current) => { const copy = new URLSearchParams(current); copy.set("tab", next); return copy; }, { replace: true });
   const [openId, setOpenId] = useState<RecordId | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const visibility = useVisibility();
 
   const valid = Boolean(technicianId);
@@ -91,6 +93,7 @@ export default function TechnicianPage() {
           {t.currentRequestId ? <Btn icon="monitoring" onClick={() => setOpenId(t.currentRequestId)}>Live job</Btn> : null}
           {t.phone ? <a className="ap-btn" href={`tel:${t.phone.replace(/\s+/g, "")}`}><Icon name="call" />Call</a> : null}
           <Btn icon="edit" onClick={() => navigate(`/admin/technicians/${technicianId}/edit`)}>Edit</Btn>
+          {t.status === "approved" ? <Btn icon="key" onClick={() => setResetting(true)}>Temporary password</Btn> : null}
           <Btn icon={hidden ? "visibility" : "visibility_off"} disabled={visibility.busy || !p} onClick={() => void visibility.set(technicianId, t.name, hidden)}>{hidden ? "Show again" : "Hide from new jobs"}</Btn>
         </div>
       </div>
@@ -104,6 +107,7 @@ export default function TechnicianPage() {
       {tab === "payouts" ? <PayoutsTab technicianId={technicianId} /> : null}
       {tab === "activity" ? <ActivityTab technicianId={technicianId} name={t.name} /> : null}
       {openId != null ? <RequestMonitorPanel requestId={openId} onClose={() => setOpenId(null)} /> : null}
+      {resetting ? <TemporaryPasswordDialog technicianId={technicianId} name={text(p?.proprietor_name) || t.name} phone={text(p?.phone) || t.phone || ""} onClose={() => setResetting(false)} /> : null}
       {deleting ? <DeleteTechnicianDialog technician={{ id: technicianId, name: t.name, onJob: Boolean(t.currentRequestId), dues: data.kpis.duesOwed }} onClose={() => setDeleting(false)}
         onDeleted={() => { void queryClient.invalidateQueries({ queryKey: ["portal"] }); navigate("/admin/technicians"); }} /> : null}
     </div>

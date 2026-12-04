@@ -36,7 +36,7 @@ function RecoverySettingsForm({ role }: { role: RecoveryRole }) {
     {!status && !error && <p>Checking recovery email…</p>}
     {status && (!status.hasPassword ? <p>Use your existing Google or mobile sign-in. This account has no password to reset.</p>
       : !status.email ? <p>A real email address is needed for recovery. Contact support to update your account email.</p>
-      : status.verified ? <><p>Recovery email verified: {status.email}</p><Link className='text-primary underline' to={`${role==='technician'?'/technician':''}/forgot-password`}>Reset password by email</Link></>
+      : status.verified ? <><p>Recovery email verified: {status.email}</p><Link className='text-primary underline' to={role==='technician'?'/technician/forgot-password/email':'/forgot-password'}>Reset password by email</Link></>
       : <form onSubmit={submit} className='space-y-3'>
         <p>Verify {status.email} now so you can recover your account if you forget your password.</p>
         <label className='block space-y-2'><span>Current password</span><Input type='password' autoComplete='current-password' required value={password} onChange={e=>setPassword(e.target.value)}/></label>

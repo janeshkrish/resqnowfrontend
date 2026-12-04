@@ -9,7 +9,7 @@ class Recognizer {
   onstart?: () => void;
   onend?: () => void;
   onerror?: (event: { error: string }) => void;
-  onresult?: (event: { results: { isFinal: boolean; 0: { transcript: string; confidence?: number } }[] }) => void;
+  onresult?: (event: { results: Array<{ isFinal: boolean; length?: number; [i: number]: { transcript: string; confidence?: number } }> }) => void;
   constructor() { Recognizer.active = this; Recognizer.instances.push(this); }
   start() {}
   stop() { this.onend?.(); }
@@ -77,6 +77,27 @@ describe("customer speech capture", () => {
     expect(Recognizer.instances).toHaveLength(2);
     await act(async () => { hook.result.current.stopCapture(); });
     expect(hook.result.current.status).toBe("idle");
+    hook.unmount();
+  });
+  it("passes the recogniser's other guesses along, best first, without repeats", async () => {
+    vi.stubGlobal("SpeechRecognition", Recognizer);
+    const final = vi.fn();
+    await listen("tg", { onFinal: final, onEnd: vi.fn(), onPartial: vi.fn(), onError: vi.fn() });
+    expect((Recognizer.active as unknown as { maxAlternatives: number }).maxAlternatives).toBe(5);
+    Recognizer.active.onresult?.({ results: [{ isFinal: true, length: 3, 0: { transcript: "my bike has a pension", confidence: 0.8 }, 1: { transcript: "my bike has a puncture" }, 2: { transcript: "my bike has a pension " } }] });
+    Recognizer.active.onend?.();
+    expect(final).toHaveBeenCalledWith("my bike has a pension", 0.8, ["my bike has a puncture"]);
+  });
+  it("on a noisy road, books what the customer meant even when it was the recogniser's second guess", async () => {
+    vi.stubGlobal("SpeechRecognition", Recognizer);
+    const hook = renderHook(() => useVoiceThozhan({ garage: [], ai: false, onHandoff: vi.fn() }));
+    await act(async () => { await hook.result.current.toggleMic(); });
+    await act(async () => {
+      Recognizer.active.onresult?.({ results: [{ isFinal: true, length: 2, 0: { transcript: "my bike has a pension", confidence: 0.7 }, 1: { transcript: "my bike has a puncture" } }] });
+      Recognizer.active.onend?.();
+    });
+    expect(hook.result.current.draft.service).toBe("flat-tire");
+    expect(hook.result.current.draft.family).toBe("bike");
     hook.unmount();
   });
   it("uses a persisted Tamil recognition preference before the first utterance", async () => {

@@ -21,8 +21,39 @@ rootApi.interceptors.response.use((response) => response, (error) => {
 
 export type Paged<T> = { rows: T[]; total: number; page: number; limit: number; totalPages: number };
 
-export type NavCounts = { live: number; alerts: number; applications: number; payouts: number; complaints: number; prospects?: number };
+export type NavCounts = { live: number; alerts: number; applications: number; payouts: number; complaints: number; prospects?: number; passwordRequests?: number };
 export const getNavCounts = async () => (await adminApi.get<NavCounts>("/portal/nav-counts")).data;
+
+/** A technician who forgot their password and asked for a call. `technician` is null when nobody has the number. */
+export type PasswordRequest = {
+  id: RecordId;
+  status: "open" | "done" | "closed";
+  outcome: "temporary_password" | "self" | "not_them" | "remembered" | "duplicate" | "unknown_number" | "other" | null;
+  phone: string;
+  askedCount: number;
+  callAttempts: number;
+  createdAt: string | null;
+  lastAskedAt: string | null;
+  lastCallAt: string | null;
+  handledAt: string | null;
+  handledBy: string | null;
+  technician: null | {
+    id: RecordId; shopName: string; ownerName: string; phone: string; alternatePhone: string | null; area: string | null;
+    services: string[]; experience: number | null; status: string; joinedAt: string | null; lastLoginAt: string | null;
+  };
+};
+export type PasswordCloseReason = "not_them" | "remembered" | "duplicate" | "unknown_number" | "other";
+/** Shown once, to read out on the call. Never kept: only its hash is stored. */
+export type TemporaryPassword = { password: string; expiresAt: string; hours: number };
+export const listPasswordRequests = async (status: "open" | "done") =>
+  (await adminApi.get<{ rows: PasswordRequest[]; counts: { open: number; done: number } }>("/portal/password-requests", { params: { status } })).data;
+export const markPasswordCallUnanswered = async (id: RecordId) => (await adminApi.post(`/portal/password-requests/${id}/no-answer`)).data;
+export const givePasswordForRequest = async (id: RecordId) =>
+  (await adminApi.post<TemporaryPassword>(`/portal/password-requests/${id}/temporary-password`, { checked: true })).data;
+export const giveTechnicianTemporaryPassword = async (technicianId: RecordId) =>
+  (await adminApi.post<TemporaryPassword>(`/portal/technicians/${technicianId}/temporary-password`, { checked: true })).data;
+export const closePasswordRequest = async (id: RecordId, reason: PasswordCloseReason) =>
+  (await adminApi.post(`/portal/password-requests/${id}/close`, { reason })).data;
 
 export type TodayAlert = { requestId: RecordId; code: string; text: string; level: string; since: string | null; service: string | null; customer: string | null; technician: string | null };
 export type Today = {

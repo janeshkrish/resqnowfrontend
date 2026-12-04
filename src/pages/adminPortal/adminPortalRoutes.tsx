@@ -18,6 +18,7 @@ const ProspectsPage = lazyWithReload(() => import("./pages/ProspectsPage"));
 const TechnicianPage = lazyWithReload(() => import("./pages/TechnicianPage"));
 const TechnicianFormPage = lazyWithReload(() => import("./pages/TechnicianFormPage"));
 const ApplicationsPage = lazyWithReload(() => import("./pages/ApplicationsPage"));
+const PasswordHelpPage = lazyWithReload(() => import("./pages/PasswordHelpPage"));
 const CustomersPage = lazyWithReload(() => import("./pages/CustomersPage"));
 const CustomerPage = lazyWithReload(() => import("./pages/CustomerPage"));
 const PaymentsPage = lazyWithReload(() => import("./pages/PaymentsPage"));
@@ -58,6 +59,7 @@ export const adminPortalRoutes = [
     <Route path="technicians/:technicianId" element={lazy(<TechnicianPage />)} />
     <Route path="technicians/:technicianId/edit" element={lazy(<TechnicianFormPage mode="edit" />)} />
     <Route path="applications/:technicianId?" element={lazy(<ApplicationsPage />)} />
+    <Route path="password-help/:requestId?" element={lazy(<PasswordHelpPage />)} />
     <Route path="customers" element={lazy(<CustomersPage />)} />
     <Route path="customers/:customerId" element={lazy(<CustomerPage />)} />
     <Route path="payments" element={lazy(<PaymentsPage />)} />

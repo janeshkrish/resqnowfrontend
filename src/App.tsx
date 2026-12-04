@@ -67,6 +67,8 @@ const MapPage = lazyWithReload(() => import("./pages/MapPage"));
 const TechnicianLayout = lazyWithReload(() => import("./components/technician/TechnicianLayout"));
 const TechnicianLanding = lazyWithReload(() => import("./pages/technician/TechnicianLanding"));
 const TechnicianLogin = lazyWithReload(() => import("./pages/technician/TechnicianLogin"));
+const TechnicianPasswordHelp = lazyWithReload(() => import("./pages/technician/TechnicianPasswordHelp"));
+const TechnicianNewPassword = lazyWithReload(() => import("./pages/technician/TechnicianNewPassword"));
 const TechnicianRegister = lazyWithReload(() => import("./pages/technician/TechnicianRegister"));
 const TechnicianVerification = lazyWithReload(() => import("./pages/technician/TechnicianVerification"));
 const TechnicianDashboard = lazyWithReload(() => import("./pages/technician/TechnicianDashboard"));
@@ -224,7 +226,10 @@ const App = () => {
                             <Route path='/forgot-password' element={<PasswordRecovery role='user' mode='request' />} />
                             <Route path='/reset-password' element={<PasswordRecovery role='user' mode='reset' />} />
                             <Route path='/verify-recovery-email' element={<PasswordRecovery role='user' mode='verify' />} />
-                            <Route path='/technician/forgot-password' element={<PasswordRecovery role='technician' mode='request' />} />
+                            {/* Technicians: the office calls back and gives a temporary password; email stays for those who set it up. */}
+                            <Route path='/technician/forgot-password' element={<TechnicianPasswordHelp />} />
+                            <Route path='/technician/forgot-password/email' element={<PasswordRecovery role='technician' mode='request' />} />
+                            <Route path='/technician/new-password' element={<TechnicianNewPassword />} />
                             <Route path='/technician/reset-password' element={<PasswordRecovery role='technician' mode='reset' />} />
                             <Route path='/technician/verify-recovery-email' element={<PasswordRecovery role='technician' mode='verify' />} />
                             <Route path="/register" element={<Register />} />

@@ -13,7 +13,7 @@ type NativeVoice = {
   stop(options: { sessionId: string; discard?: boolean }): Promise<void>;
   speak(options: { text: string; lang: string }): Promise<void>;
   silence(): Promise<void>;
-  addListener(event: "ready" | "partial" | "final" | "error" | "end", listener: (data: { text?: string; error?: string; confidence?: number; sessionId?: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "ready" | "partial" | "final" | "error" | "end", listener: (data: { text?: string; error?: string; confidence?: number; sessionId?: string; alternatives?: string[] }) => void): Promise<PluginListenerHandle>;
 };
 
 const NativeVoice = registerPlugin<NativeVoice>("VoiceThozhan");
@@ -32,7 +32,7 @@ type WebRecognition = {
   lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number;
   start(): void; stop(): void; abort(): void;
   onstart: (() => void) | null;
-  onresult: ((event: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string; confidence?: number } }> }) => void) | null;
+  onresult: ((event: { results: ArrayLike<{ isFinal: boolean; length?: number } & ArrayLike<{ transcript: string; confidence?: number }>> }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
 };
@@ -42,7 +42,19 @@ const webRecognition = (): (new () => WebRecognition) | null => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
 
-export type ListenHandlers = { onReady?: () => void; onPartial: (text: string) => void; onFinal: (text: string, confidence?: number) => void; onError: (code: string) => void; onEnd: () => void };
+/**
+ * `onFinal`: the recogniser's best guess, how sure it is, and, when it offers them, its other guesses. On a noisy
+ * road the right words are often the second or third guess; Thozhan picks the one that makes sense (engine.bestReading).
+ */
+export type ListenHandlers = { onReady?: () => void; onPartial: (text: string) => void; onFinal: (text: string, confidence?: number, alternatives?: string[]) => void; onError: (code: string) => void; onEnd: () => void };
+const otherGuesses = (best: string, all: Array<string | undefined> | undefined) =>
+  Array.from(new Set((all ?? []).map((text) => (text ?? "").trim()).filter((text) => text && text !== best))).slice(0, 4);
+/** The words to listen for, given to Android's recogniser (it takes up to 32): the problems, the vehicles and our name. */
+export const LISTEN_FOR = [
+  "ResQNow", "puncture", "பஞ்சர்", "tyre", "tubeless", "stepney", "battery", "பேட்டரி", "self start", "jump start",
+  "petrol", "பெட்ரோல்", "diesel", "டீசல்", "towing", "tow", "breakdown", "crane", "key", "saavi", "சாவி",
+  "engine", "clutch", "chain", "bike", "பைக்", "scooty", "car", "கார்", "lorry", "லாரி", "electric vehicle",
+];
 export type Listening = { stop: () => void; abort?: () => void };
 
 /** Whether this device can listen at all; when it can't, the screen opens on typing. */
@@ -78,9 +90,10 @@ export async function listen(lang: Lang, handlers: ListenHandlers): Promise<List
     try {
       const session = await listenIn(code, {
         onReady: () => { if (active() && !stopped) handlers.onReady?.(); },
-        onFinal: (text, score) => {
+        onFinal: (text, score, others) => {
           if (!active() || failed) return;
-          if (score === undefined) handlers.onFinal(text);
+          if (others?.length) handlers.onFinal(text, score, others);
+          else if (score === undefined) handlers.onFinal(text);
           else handlers.onFinal(text, score);
         },
         onPartial: text => { if (active() && !failed) handlers.onPartial(text); },
@@ -136,16 +149,17 @@ async function listenIn(code: string, handlers: ListenHandlers, signal: AbortSig
     try {
       await subscribe("ready", d => { if (relevant(d.sessionId)) handlers.onReady?.(); });
       await subscribe("partial", d => { if (relevant(d.sessionId)) handlers.onPartial(d.text ?? ""); });
-      await subscribe("final", d => { if (relevant(d.sessionId)) handlers.onFinal(d.text ?? "", d.confidence); });
+      await subscribe("final", d => {
+        if (!relevant(d.sessionId)) return;
+        const text = d.text ?? "", others = otherGuesses(text.trim(), d.alternatives);
+        if (others.length) handlers.onFinal(text, d.confidence, others);
+        else handlers.onFinal(text, d.confidence);
+      });
       await subscribe("error", d => { if (relevant(d.sessionId)) handlers.onError(d.error ?? "error"); });
       await subscribe("end", d => { if (relevant(d.sessionId)) { cleanup(); handlers.onEnd(); } });
       if (active) {
         requested = true;
-        void NativeVoice.listen({ lang: code, sessionId, phrases: [
-          'ResQNow', 'puncture', 'பஞ்சர்', 'battery', 'பேட்டரி', 'petrol', 'பெட்ரோல்',
-          'diesel', 'டீசல்', 'towing', 'டோயிங்', 'flat tyre', 'tubeless', 'lockout',
-          'bike', 'பைக்', 'car', 'கார்', 'lorry', 'லாரி', 'electric vehicle',
-        ] }).catch(error => {
+        void NativeVoice.listen({ lang: code, sessionId, phrases: LISTEN_FOR }).catch(error => {
           if (active) { cleanup(); handlers.onError(error?.code || "unavailable"); handlers.onEnd(); }
         });
       }
@@ -165,8 +179,9 @@ async function listenIn(code: string, handlers: ListenHandlers, signal: AbortSig
   rec.lang = code;
   rec.continuous = false;
   rec.interimResults = true;
-  rec.maxAlternatives = 1;
+  rec.maxAlternatives = 5;
   let final = "";
+  let others: string[] = [];
   let confidence: number | undefined;
   let ended = false;
   const cleanup = () => {
@@ -185,6 +200,8 @@ async function listenIn(code: string, handlers: ListenHandlers, signal: AbortSig
     const results = Array.from(event.results);
     const complete = results.filter((r) => r.isFinal);
     final = complete.map((r) => r[0].transcript.trim()).join(" ").trim();
+    // The other guesses, for a sentence heard in one piece (a sentence in pieces keeps the best guess of each piece).
+    others = complete.length === 1 ? otherGuesses(final, Array.from({ length: complete[0].length ?? 1 }, (_, i) => complete[0][i]?.transcript)) : [];
     const scores = complete.map((r) => r[0].confidence).filter((score): score is number => score !== undefined && Number.isFinite(score) && score >= 0);
     confidence = scores.length ? Math.min(...scores) : undefined;
     handlers.onPartial(results.map((r) => r[0].transcript.trim()).join(" ").trim());
@@ -197,7 +214,8 @@ async function listenIn(code: string, handlers: ListenHandlers, signal: AbortSig
     cleanup();
     // Unfinalized words remain available for review in the hook.
     if (final) {
-      if (confidence === undefined) handlers.onFinal(final);
+      if (others.length) handlers.onFinal(final, confidence, others);
+      else if (confidence === undefined) handlers.onFinal(final);
       else handlers.onFinal(final, confidence);
     }
     handlers.onEnd();

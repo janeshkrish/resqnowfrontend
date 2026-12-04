@@ -56,7 +56,7 @@ function RecoveryForm({ role, mode }: RecoveryProps) {
         </>}
         <Button className='w-full' type='submit' disabled={busy}>{busy ? 'Please wait…' : mode === 'request' ? 'Send reset link' : mode === 'reset' ? 'Reset password' : 'Verify recovery email'}</Button>
       </form>}
-      {mode !== 'request' && <Link className='block text-primary underline' to={`${prefix}/forgot-password`}>Request a new reset link</Link>}
+      {mode !== 'request' && <Link className='block text-primary underline' to={`${prefix}/forgot-password${role === 'technician' ? '/email' : ''}`}>Request a new reset link</Link>}
       {mode === 'verify' && <p className='text-sm'>For a new verification link, sign in and open your account’s security settings.</p>}
       <Link className='block text-primary underline' to={`${prefix}/login`}>Back to sign in</Link>
       <Link className='block text-sm underline' to='/contact'>Contact support</Link>

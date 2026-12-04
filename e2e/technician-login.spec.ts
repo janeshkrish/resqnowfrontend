@@ -108,7 +108,8 @@ test("logs in and opens the technician's Home", async ({ page }) => {
   await password(page).fill(PASSWORD);
   await go(page).click();
   await expect(page).toHaveURL(/\/technician\/dashboard$/);
-  expect(logins).toEqual([{ phone: PHONE, password: PASSWORD }]);
+  // The app says it can show the choose-a-new-password screen; older apps leave this out.
+  expect(logins).toEqual([{ phone: PHONE, password: PASSWORD, canChooseNewPassword: true }]);
   expect(errors).toEqual([]);
 });
 

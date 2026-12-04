@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { PlatformMapSurface as MapplsMapSurface } from "@/lib/mapProvider/PlatformMapSurface";
+// The live radar is on TomTom's map; every other map in the app stays on Mappls.
+import { TomTomMapSurface } from "@/lib/mapProvider/TomTomMapSurface";
 import type { MapCameraSpec, MapCircleSpec, MapMarkerSpec, MapPoint } from "@/lib/mapProvider/types";
 
 type Position = [number, number];
@@ -36,7 +37,7 @@ type Props = {
 
 const point = ([lat, lng]: Position): MapPoint => ({ lat, lng });
 const userHtml = '<div class="rqr-me" aria-hidden="true"></div>';
-// Mappls reports a pin tap to the map as well; a map tap this soon after a pin tap is the same tap.
+// The map hears a pin tap as well; a map tap this soon after a pin tap is the same tap.
 const PIN_TAP_WINDOW_MS = 350;
 
 export function NearbyMapCanvas({
@@ -92,7 +93,7 @@ export function NearbyMapCanvas({
     revision: lastCamera.current.revision,
   };
   return (
-    <MapplsMapSurface
+    <TomTomMapSurface
       ariaLabel={ariaLabel}
       className="radar-map h-full w-full"
       markers={markers}

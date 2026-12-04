@@ -6,6 +6,9 @@ const HOME = { latitude: 11.0168, longitude: 76.9558 };
 // 1x1 grey PNG for technician profile photos.
 const PHOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN88OBBPQAIFgNRS5mDwQAAAABJRU5ErkJggg==", "base64");
 
+// A one-pixel light grey map picture that the browser can decode, standing in for TomTom's.
+const TILE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN49+EzAAWhAtKtRH/EAAAAAElFTkSuQmCC", "base64");
+
 const technicians = [
   {
     id: "t1", name: "Arun Kumar", service_type: "towing", specialties: ["towing", "flat_tyre"], vehicle_types: ["car", "bike"],
@@ -58,6 +61,8 @@ async function openRadar(page: Page, path = "/map", overrides: Overrides = {}) {
     const radius = url.searchParams.get("radius") ?? "";
     const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (url.pathname.startsWith("/uploads/")) return route.fulfill({ contentType: "image/png", body: PHOTO });
+    // The radar's map pictures, from TomTom through our server.
+    if (url.pathname.startsWith("/api/public/map-tiles/")) return route.fulfill({ contentType: "image/png", body: TILE });
     if (url.pathname === "/api/technicians/nearby") return reply(200, technicians);
     if (url.pathname === "/api/public/reverse-geocode") return reply(200, { address: { suburb: "Race Course", road: "Race Course Road", city: "Coimbatore" } });
     if (url.pathname === "/api/public/fuel-prices") return reply(200, fuelPrices);
@@ -122,6 +127,20 @@ test.describe("Live radar", () => {
     await expect(page.locator(".rqr-pin")).toHaveCount(2);
     await expect(page.getByRole("button", { name: /request service|book now/i })).toHaveCount(0);
     await expect(page.getByText(/request service/i)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("the radar is drawn on TomTom's map, through our server, with TomTom credited", async ({ page }) => {
+    const browserAsked: string[] = [];
+    page.on("request", (request) => browserAsked.push(request.url()));
+    const { requests, errors } = await openRadar(page);
+    await expect(page.locator('[data-map-provider="tomtom"]')).toBeVisible();
+    await expect(page.locator(".rqr-pin")).toHaveCount(2);
+    await expect.poll(() => requests.filter((path) => /^\/api\/public\/map-tiles\/\d+\/\d+\/\d+\.png$/.test(path)).length).toBeGreaterThan(0);
+    await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText("TomTom", { useInnerText: false });
+    // The key stays on the server: the browser never calls TomTom itself, and no other map loads here.
+    expect(browserAsked.filter((url) => /tomtom\.com|key=/i.test(url))).toEqual([]);
+    expect(browserAsked.filter((url) => /mapplsSdk|mappls\.com/i.test(url))).toEqual([]);
     expect(errors).toEqual([]);
   });
 
@@ -257,7 +276,8 @@ test.describe("Live radar on a phone", () => {
     await expect(card(page, "Arun Kumar")).toHaveClass(/is-sel/);
     await expect(sheet(page)).toHaveAttribute("data-snap", "normal");
 
-    await page.locator('.rqr-pin[aria-label="Priya Motors"]').click();
+    // The map frames the customer and the chosen technician, so Priya's pin can sit just off screen: tap it where it is.
+    await page.locator('.rqr-pin[aria-label="Priya Motors"]').dispatchEvent("click");
     await expect(card(page, "Priya Motors")).toHaveClass(/is-sel/);
     await expect(card(page, "Arun Kumar")).not.toHaveClass(/is-sel/);
     await expect(page.locator('.rqr-pin.is-sel[aria-label="Priya Motors"]')).toBeVisible();

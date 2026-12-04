@@ -4,8 +4,8 @@ import { NearbyMapCanvas, type RadarPin } from "./NearbyMapCanvas";
 import type { MapMarkerSpec, MapCameraSpec, MapCircleSpec, MapPolylineSpec } from "@/lib/mapProvider/types";
 
 let captured: { markers: MapMarkerSpec[]; camera: MapCameraSpec; circles: MapCircleSpec[]; polylines: MapPolylineSpec[] };
-vi.mock("@/lib/mapProvider/MapplsMapSurface", () => ({
-  MapplsMapSurface: (props: typeof captured & { onMapClick?: () => void }) => {
+vi.mock("@/lib/mapProvider/TomTomMapSurface", () => ({
+  TomTomMapSurface: (props: typeof captured & { onMapClick?: () => void }) => {
     captured = props;
     return <div>
       {props.markers.filter((marker) => marker.onClick).map((marker) =>

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { brandOf, initialsOf } from "@/lib/brands";
 import { placeDetail, placePinHtml, placePinSize, technicianPinHtml } from "./pins";
-import { etaMinutes, formatKm, normalizeTechnicians, toEvView, toFuelView, toTechnicianView } from "./radarModel";
+import { byFastest, clock12, etaMinutes, evFilterOptions, formatKm, hoursText, matchesEvFilters, normalizeTechnicians, openStatus, toEvView, toFuelView, toTechnicianView } from "./radarModel";
 
 const resolve = (path: string) => `https://api.test${path}`;
 
@@ -98,5 +98,53 @@ describe("radar model", () => {
     const tech = technicianPinHtml({ name: "Ravi", initials: "RA", selected: true, detail: "9 min away · 2.1 km" });
     expect(tech).toContain("rqr-mcard__name\">Ravi");
     expect(tech).toContain("9 min away · 2.1 km");
+  });
+});
+
+describe("charger hours, plugs and filters", () => {
+  it("reads opening hours the way people say them", () => {
+    expect(clock12("22:00")).toBe("10 pm");
+    expect(clock12("06:30")).toBe("6:30 am");
+    expect(clock12("00:00")).toBe("12 am");
+    expect(hoursText("06:00-22:00")).toBe("6 am – 10 pm");
+    expect(hoursText("Open 24 hours")).toBe("Open 24 hours");
+    expect(openStatus(true, "06:00-22:00")).toEqual({ text: "Open till 10 pm", tone: "open" });
+    expect(openStatus(false, "08:00-20:00")).toEqual({ text: "Closed · opens 8 am", tone: "closed" });
+    expect(openStatus(true, "00:00-23:59")).toEqual({ text: "Open 24 hours", tone: "open" });
+    expect(openStatus(undefined)).toEqual({ text: "Hours not listed", tone: "none" });
+  });
+
+  it("keeps each plug's own power, and never makes one up", () => {
+    const base = { id: "a", name: "A", latitude: 1, longitude: 2, distance: 900 };
+    const listed = toEvView({ ...base, chargingPower: 60, connectors: [{ type: "CCS2", current: "DC", kw: 60, count: 2 }, { type: "Type 2", kw: 22 }] });
+    expect(listed.plugs).toEqual([
+      { type: "CCS2", current: "DC", kw: 60, count: 2 },
+      { type: "Type 2", current: "AC", kw: 22, count: null },
+    ]);
+    expect(listed.fast).toBe(true);
+    expect(listed.current).toBe("DC");
+    const named = toEvView({ ...base, connectorTypes: ["CCS2", "Bharat AC-001"] });
+    expect(named.plugs).toEqual([
+      { type: "CCS2", current: "DC", kw: null, count: null },
+      { type: "Bharat AC-001", current: "AC", kw: null, count: null },
+    ]);
+    expect(named.fast).toBe(false);
+    expect(toEvView(base).plugs).toEqual([]);
+    expect(toEvView({ ...base, availability: { status: "available", availablePoints: 1, totalPoints: 4 } }).live).toEqual({ free: 1, total: 4 });
+    expect(toEvView({ ...base, availability: { status: "unknown" } }).live).toBeNull();
+  });
+
+  it("offers only filters that match chargers nearby", () => {
+    const base = { name: "A", latitude: 1, longitude: 2 };
+    const list = [
+      toEvView({ ...base, id: "1", isOpen: true, chargingPower: 60, connectors: [{ type: "CCS2", kw: 60 }] }),
+      toEvView({ ...base, id: "2", isOpen: false, connectorTypes: ["Type 2"] }),
+      toEvView({ ...base, id: "3", connectorTypes: ["CCS2"] }),
+    ];
+    expect(evFilterOptions(list).map((o) => o.label)).toEqual(["Open now", "Fast · 50 kW+", "CCS2", "Type 2"]);
+    expect(list.filter((e) => matchesEvFilters(e, new Set(["open"]))).map((e) => e.id)).toEqual(["1"]);
+    expect(list.filter((e) => matchesEvFilters(e, new Set(["plug:CCS2"]))).map((e) => e.id)).toEqual(["1", "3"]);
+    expect([...list].sort(byFastest)[0].id).toBe("1");
+    expect(evFilterOptions([toEvView({ ...base, id: "4" })])).toEqual([]);
   });
 });

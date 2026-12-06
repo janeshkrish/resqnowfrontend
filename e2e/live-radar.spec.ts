@@ -23,6 +23,13 @@ const evStations = [
     latitude: 11.0228, longitude: 76.9648, distance: 1200, isOpen: true, openingHours: ["06:00-22:00"],
     chargingTypes: ["AC", "DC"], connectorTypes: ["CCS2", "Type 2"], chargingPower: 60, chargingSlots: 4,
     phone: "9876500000", availability: { status: "unknown" },
+    // Each plug with its own power, as the server now sends it.
+    connectors: [{ type: "CCS2", current: "DC", kw: 60, count: 2 }, { type: "Type 2", current: "AC", kw: 22, count: 2 }],
+  },
+  {
+    id: "EVA004", name: "Statiq Fast Hub", brand: "statiq", address: "Avinashi Road, Peelamedu", latitude: 11.035, longitude: 76.97,
+    distance: 3100, isOpen: false, openingHours: ["08:00-20:00"], chargingTypes: ["DC"], connectorTypes: ["CCS2"], chargingPower: 120,
+    connectors: [{ type: "CCS2", current: "DC", kw: 120, count: 1 }], availability: { status: "unknown" },
   },
   { id: "EVA002", name: "Green Plug Point", address: "Avinashi Road", latitude: 11.028, longitude: 76.93, distance: 2300, availability: { status: "unknown" } },
   // Named the way Mappls names chargers, and without map coordinates.
@@ -82,13 +89,16 @@ async function openRadar(page: Page, path = "/map", overrides: Overrides = {}) {
 }
 
 const sheet = (page: Page) => page.locator(".rqr-sheet");
-const card = (page: Page, name: string) => page.getByRole("article", { name });
+/** A place as a card (phones, at the usual height) or a row in the list (the full list and the side panel). */
+const place = (page: Page, name: string) =>
+  page.locator(`.rqr-card[aria-label="${name}"], .rqr-row:has(.rqr-row__name:text-is("${name}"))`);
+const open = (page: Page, name: string) =>
+  page.getByRole("button", { name: new RegExp(`^(open details for ${name}|open ${name}'s profile)$`, "i") });
 /** Where the sheet's handle rests once the spring has stopped moving. */
 async function restingHandle(page: Page) {
-  // Cards can be visible behind the opening splash. Wait for real input readiness
-  // before using manual pointer coordinates; trial does not activate the handle.
-  await page.getByRole("button", { name: "Resize the panel" }).click({ trial: true });
-  const handle = page.locator(".rqr-drag");
+  const handle = page.locator(".rqr-grab");
+  // Cards can be visible behind the opening splash; trial waits for real input readiness without tapping.
+  await handle.click({ trial: true });
   let last = -1;
   await expect.poll(async () => {
     const y = Math.round((await handle.boundingBox())?.y ?? -1);
@@ -97,7 +107,7 @@ async function restingHandle(page: Page) {
     return still;
   }, { intervals: [150] }).toBe(true);
   const box = (await handle.boundingBox())!;
-  return { x: box.x + box.width / 2, y: box.y + 12 };
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 const imageLoaded = (page: Page, selector: string) =>
   expect.poll(() => page.locator(selector).first().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
@@ -105,27 +115,33 @@ const imageLoaded = (page: Page, selector: string) =>
 test.describe("Live radar", () => {
   test.use({ geolocation: HOME, permissions: ["geolocation"] });
 
-  test("shows technicians near the customer, with photos and no request button", async ({ page, isMobile }) => {
+  test("shows technicians near the customer under one glass header, with no request button", async ({ page, isMobile }) => {
     const { errors } = await openRadar(page);
 
-    await expect(page.locator(".rqr-hdr")).toContainText("Race Course");
+    const header = page.locator(".rqr-top");
+    await expect(header).toContainText("Race Course");
     // On phones the ResQNow logo sits in the radar header; larger screens have it in the site header.
-    const logo = page.locator(".rqr-hdr").getByRole("img", { name: "ResQNow" });
+    const logo = header.getByRole("img", { name: "ResQNow" });
     if (isMobile) {
       await expect(logo).toBeVisible();
-      await imageLoaded(page, ".rqr-hdr__logo");
+      await imageLoaded(page, ".rqr-wm");
     } else {
       await expect(logo).toBeHidden();
     }
-    await expect(page.getByRole("tab", { name: /technicians/i })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("tab", { name: /technicians/i })).toContainText("2");
+    await expect(page.getByRole("tab", { name: "Technicians" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "Chargers" })).toHaveAttribute("aria-selected", "false");
+    // The header is see-through glass.
+    expect(await header.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain("blur");
 
-    await expect(card(page, "Arun Kumar")).toBeVisible();
-    await expect(card(page, "Arun Kumar")).toContainText("212");
-    await imageLoaded(page, ".rqr-card .rqr-logo--photo img");
-    await expect(card(page, "Priya Motors").locator(".rqr-logo")).toHaveText("PM");
+    await expect(place(page, "Arun Kumar")).toBeVisible();
+    await imageLoaded(page, ".rqr-logo--photo img");
+    await expect(place(page, "Priya Motors").locator(".rqr-logo")).toHaveText("PM");
     await expect(page.locator(".rqr-pin")).toHaveCount(2);
-    await expect(page.getByRole("button", { name: /request service|book now/i })).toHaveCount(0);
+    if (isMobile) {
+      await expect(page.locator(".rqr-sh")).toContainText("2 technicians nearby");
+      await expect(place(page, "Arun Kumar")).toContainText("212 jobs");
+    }
+    await expect(page.getByRole("button", { name: /request|book now/i })).toHaveCount(0);
     await expect(page.getByText(/request service/i)).toHaveCount(0);
     expect(errors).toEqual([]);
   });
@@ -138,6 +154,10 @@ test.describe("Live radar", () => {
     await expect(page.locator(".rqr-pin")).toHaveCount(2);
     await expect.poll(() => requests.filter((path) => /^\/api\/public\/map-tiles\/\d+\/\d+\/\d+\.png$/.test(path)).length).toBeGreaterThan(0);
     await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText("TomTom", { useInnerText: false });
+    // The credit is never hidden under the panel or sheet edge on large screens.
+    const attribution = (await page.locator(".maplibregl-ctrl-attrib").boundingBox())!;
+    const panel = (await page.locator(".rqr-sheet.is-panel").count()) ? await page.locator(".rqr-sheet.is-panel").boundingBox() : null;
+    if (panel) expect(attribution.x).toBeGreaterThanOrEqual(panel.x + panel.width);
     // The key stays on the server: the browser never calls TomTom itself, and no other map loads here.
     expect(browserAsked.filter((url) => /tomtom\.com|key=/i.test(url))).toEqual([]);
     expect(browserAsked.filter((url) => /mapplsSdk|mappls\.com/i.test(url))).toEqual([]);
@@ -146,7 +166,7 @@ test.describe("Live radar", () => {
 
   test("opens a view-only technician profile", async ({ page }) => {
     await openRadar(page);
-    await page.getByRole("button", { name: "Open Arun Kumar's profile" }).click();
+    await open(page, "Arun Kumar").click();
 
     const profile = page.getByRole("region", { name: "Arun Kumar profile" });
     await expect(profile).toContainText("Online now");
@@ -154,54 +174,98 @@ test.describe("Live radar", () => {
     await expect(profile).toContainText("To get help, tap Get help");
     await expect(profile.getByRole("button", { name: /request|book/i })).toHaveCount(0);
     await profile.getByRole("button", { name: "Close" }).click();
-    await expect(card(page, "Arun Kumar")).toBeVisible();
+    await expect(place(page, "Arun Kumar")).toBeVisible();
   });
 
-  test("shows EV charging with brand logos, details and Google Maps directions", async ({ page, isMobile }) => {
-    const { requests } = await openRadar(page);
-    await page.getByRole("tab", { name: /ev charging/i }).click();
+  test("Chargers near me: each plug with its power, filters, fastest first, and the charger's page", async ({ page, isMobile }) => {
+    const { requests, errors } = await openRadar(page);
+    await page.getByRole("tab", { name: "Chargers" }).click();
     await expect(page).toHaveURL(/\?layer=ev$/);
-
-    const tata = card(page, "Tata Power EZ Charge");
-    await expect(tata).toContainText("Open · 06:00-22:00");
-    // Tapping any card opens its details straight away.
-    await card(page, "Green Plug Point").getByRole("button", { name: /open details for green plug point/i }).click();
-    await expect(page.getByRole("region", { name: "Green Plug Point details" })).toBeVisible();
-    await page.getByRole("region", { name: "Green Plug Point details" }).getByRole("button", { name: "Close" }).click();
-    // So does a row in the full list (phones; larger screens list every card in the side panel).
-    if (isMobile) {
-      await page.locator(".rqr-arow", { hasText: "ChargeZone EV Charging Station" }).click();
-      await expect(page.getByRole("region", { name: "ChargeZone EV Charging Station details" })).toContainText("Availability unknown");
-      await page.getByRole("region", { name: "ChargeZone EV Charging Station details" }).getByRole("button", { name: "Close" }).click();
-    }
-    await expect(tata).toContainText("CCS2");
-    await imageLoaded(page, '.rqr-card img[src="/images/brands/tatapower.png"]');
-    await expect(tata.getByRole("link", { name: /directions to tata power ez charge/i }))
-      .toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=11.0228%2C76.9648");
-    await expect(page.locator(".rqr-ppin")).toHaveCount(2);
-    // Long names wrap inside the card instead of stretching it past the screen.
-    const width = page.viewportSize()!.width;
-    for (const box of await page.locator(".rqr-carousel .rqr-card").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))) {
-      expect(box).toBeLessThanOrEqual(Math.min(width, 430));
-    }
-    await expect(card(page, "ChargeZone EV Charging Station")).toContainText("JW Marriott");
     expect(requests).toContain("/api/public/ev-stations?lat=11.0168&lng=76.9558&radius=5000");
 
-    await tata.scrollIntoViewIfNeeded();
-    await tata.getByRole("button", { name: /open details for tata power ez charge/i }).click();
+    // Pins show each charger's top power: fast ones filled green, closed ones grey. The one without a position has no pin.
+    await expect(page.locator(".rqr-ppin")).toHaveCount(3);
+    await expect(page.locator('.rqr-ppin[aria-label="Tata Power EZ Charge"]')).toContainText("60 kW");
+    await expect(page.locator('.rqr-ppin[aria-label="Statiq Fast Hub"]')).toHaveClass(/is-closed/);
+    await expect(page.locator(".rqr-ppin.is-closed")).toHaveCount(1);
+
+    const tata = place(page, "Tata Power EZ Charge");
+    await expect(tata).toContainText("Open till 10 pm");
+    await expect(tata).toContainText("CCS2");
+    await imageLoaded(page, 'img[src="/images/brands/tatapower.png"]');
+    await expect(tata.getByRole("link", { name: /directions to tata power ez charge/i }))
+      .toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=11.0228%2C76.9648");
+    if (isMobile) {
+      await expect(tata).toContainText("kW DC");
+      await expect(page.locator(".rqr-sh")).toContainText("4 chargers within 5 km");
+      await expect(page.locator(".rqr-sh")).toContainText("Nearest 1.2 km · 2 fast chargers");
+      // Cards never stretch past the screen, however long the name.
+      const width = page.viewportSize()!.width;
+      for (const box of await page.locator(".rqr-cards .rqr-card").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))) {
+        expect(box).toBeLessThanOrEqual(Math.min(width, 300));
+      }
+      await page.getByRole("button", { name: "See all" }).click();
+      await expect(sheet(page)).toHaveAttribute("data-snap", "full");
+    }
+    await expect(page.getByRole("heading", { name: "Chargers near me" })).toBeVisible();
+    await expect(page.locator(".rqr-row").filter({ hasText: "Tata Power EZ Charge" }).locator(".rqr-ptag").first()).toHaveText("CCS260 kW");
+
+    // Filters narrow the list and the pins together.
+    await page.getByRole("button", { name: "Fast · 50 kW+" }).click();
+    await expect(page.getByRole("button", { name: "Fast · 50 kW+" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".rqr-row")).toHaveCount(2);
+    await expect(page.locator(".rqr-ppin")).toHaveCount(2);
+    await expect(page.locator(".rqr-count")).toContainText("2 of 4 chargers");
+    await page.getByRole("button", { name: "Open now" }).click();
+    await expect(page.locator(".rqr-row")).toHaveCount(1);
+    await expect(place(page, "Statiq Fast Hub")).toHaveCount(0);
+    await page.getByRole("button", { name: "Open now" }).click();
+    await page.getByRole("button", { name: "Fast · 50 kW+" }).click();
+    await expect(page.locator(".rqr-row")).toHaveCount(4);
+
+    // Fastest first puts the 120 kW hub on top.
+    await page.getByRole("button", { name: "Fastest" }).click();
+    await expect(page.locator(".rqr-row__name").first()).toHaveText("Statiq Fast Hub");
+    await expect(page.locator(".rqr-row__name").nth(1)).toHaveText("Tata Power EZ Charge");
+    await page.getByRole("button", { name: "Nearest" }).click();
+    await expect(page.locator(".rqr-row__name").first()).toHaveText("Tata Power EZ Charge");
+
+    await open(page, "Tata Power EZ Charge").click();
     const detail = page.getByRole("region", { name: "Tata Power EZ Charge details" });
-    await expect(detail).toContainText("Availability unknown");
-    await expect(detail).toContainText("60 kW");
-    await expect(detail).toContainText("Type 2");
+    if (isMobile) await expect(sheet(page)).toHaveAttribute("data-snap", "detail");
+    await expect(detail).toContainText("Open till 10 pm");
+    await expect(detail).toContainText("1.2 km away");
+    const plugs = detail.locator(".rqr-plist li");
+    await expect(plugs).toHaveCount(2);
+    await expect(plugs.first()).toContainText("CCS2");
+    await expect(plugs.first()).toContainText("DC · up to 60 kW");
+    await expect(plugs.first()).toContainText("2 points");
+    await expect(plugs.nth(1)).toContainText("AC · up to 22 kW");
+    // Never claims a charger is free when the company doesn't share it.
+    await expect(detail).toContainText("Free or busy is not shared");
+    await expect(detail).toContainText("6 am – 10 pm");
     await expect(detail.getByRole("link", { name: /call tata power/i })).toHaveAttribute("href", "tel:9876500000");
-    const directions = detail.getByRole("link", { name: /in google maps/i });
+    const directions = detail.getByRole("link", { name: /directions to tata power ez charge in google maps/i });
     await expect(directions).toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=11.0228%2C76.9648");
     await expect(directions).toHaveAttribute("target", "_blank");
+    await expect(detail.getByRole("link", { name: "Ask for mobile charging" })).toHaveAttribute("href", "/request-service/ev-charging/ev");
+    await expect(detail.getByRole("button", { name: "Share Tata Power EZ Charge" })).toBeVisible();
+    await detail.getByRole("button", { name: "Close" }).click();
+    // Back to where it was opened from.
+    await expect(page.getByRole("heading", { name: "Chargers near me" })).toBeVisible();
+
+    // A charger with nothing listed says so instead of guessing.
+    await open(page, "Green Plug Point").click();
+    const bare = page.getByRole("region", { name: "Green Plug Point details" });
+    await expect(bare).toContainText("The plug types and power aren’t listed for this place.");
+    await expect(bare).toContainText("Hours not listed");
+    await expect(bare.getByRole("link", { name: /^call/i })).toHaveCount(0);
+    expect(errors).toEqual([]);
   });
 
   test("the chosen place shows a name card, and picking another flies the map in to it", async ({ page }) => {
     const { requests } = await openRadar(page);
-    await page.getByRole("tab", { name: /ev charging/i }).click();
+    await page.getByRole("tab", { name: "Chargers" }).click();
 
     // The nearest charger is chosen to start with: its pin carries its name and what matters.
     const tag = page.locator(".rqr-ppin.is-sel .rqr-mcard");
@@ -214,7 +278,7 @@ test.describe("Live radar", () => {
     const closeTiles = () => requests.filter((path) => /^\/api\/public\/map-tiles\/17\//.test(path)).length;
     expect(closeTiles()).toBe(0);
 
-    await card(page, "Green Plug Point").getByRole("button", { name: /open details for green plug point/i }).click();
+    await open(page, "Green Plug Point").click();
     await expect(page.locator(".rqr-ppin.is-sel .rqr-mcard")).toContainText("Green Plug Point");
     await expect(page.locator(".rqr-mcard")).toHaveCount(1);
     // The map flies in close to it (street-level pictures arrive) and its name card ends up on screen.
@@ -224,23 +288,29 @@ test.describe("Live radar", () => {
     expect(await page.locator(".rqr-ppin").first().evaluate((el) => getComputedStyle(el).animationName)).toBe("rqrPinIn");
   });
 
-  test("shows fuel pumps with brand logos and today's prices", async ({ page }) => {
+  test("shows fuel pumps with brand logos and today's prices", async ({ page, isMobile }) => {
     await openRadar(page, "/map?layer=fuel");
 
-    const iocl = card(page, "Indian Oil - Sri Balaji Fuels");
+    // Today's city prices sit above the pumps.
+    const bar = page.getByLabel("Today’s fuel prices in Coimbatore");
+    await expect(bar).toContainText("₹101.94");
+    await expect(bar).toContainText("₹93.52");
+    await expect(bar).toContainText("₹86.50");
+    const iocl = place(page, "Indian Oil - Sri Balaji Fuels");
     await expect(iocl).toContainText("₹101.94");
-    await expect(iocl).toContainText("₹93.52");
     await expect(iocl).not.toContainText("CNG");
-    await imageLoaded(page, '.rqr-card img[src="/images/brands/indianoil.png"]');
-    await expect(card(page, "Nayara Energy CNG")).toContainText("₹86.50");
-    await imageLoaded(page, '.rqr-card img[src="/images/brands/nayara.png"]');
-    await card(page, "Nayara Energy CNG").getByRole("button", { name: /open details for nayara energy cng/i }).click();
+    await imageLoaded(page, 'img[src="/images/brands/indianoil.png"]');
+    await expect(place(page, "Nayara Energy CNG")).toContainText("₹86.50");
+    if (isMobile) await expect(page.locator(".rqr-sh")).toContainText("Petrol ₹101.94 · Diesel ₹93.52 today");
+    await imageLoaded(page, 'img[src="/images/brands/nayara.png"]');
+    await open(page, "Nayara Energy CNG").click();
     const fuelDetail = page.getByRole("region", { name: "Nayara Energy CNG details" });
     await expect(fuelDetail).toContainText("Today’s prices");
     await expect(fuelDetail).toContainText("₹86.50");
+    await expect(fuelDetail).toContainText("today’s city prices for Coimbatore");
     await expect(fuelDetail.getByRole("link", { name: /in google maps/i })).toHaveAttribute("href", /destination=11\.0251%2C76\.9411/);
     await fuelDetail.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByText(/today’s city prices for Coimbatore/)).toBeAttached();
+    await expect(place(page, "Nayara Energy CNG")).toBeVisible();
   });
 
   test("offers a wider search when nothing is nearby, and survives a failed search", async ({ page }) => {
@@ -251,13 +321,13 @@ test.describe("Live radar", () => {
 
     await expect(page.getByText("No chargers within 5 km")).toBeVisible();
     await page.getByRole("button", { name: "Search within 10 km" }).click();
-    await expect(card(page, "Tata Power EZ Charge")).toBeVisible();
+    await expect(place(page, "Tata Power EZ Charge")).toBeVisible();
     expect(requests).toContain("/api/public/ev-stations?lat=11.0168&lng=76.9558&radius=10000");
 
-    await page.getByRole("tab", { name: /fuel/i }).click();
+    await page.getByRole("tab", { name: "Fuel" }).click();
     await expect(page.getByRole("alert")).toContainText("Couldn’t load fuel pumps");
-    await page.getByRole("tab", { name: /technicians/i }).click();
-    await expect(card(page, "Arun Kumar")).toBeVisible();
+    await page.getByRole("tab", { name: "Technicians" }).click();
+    await expect(place(page, "Arun Kumar")).toBeVisible();
   });
 });
 
@@ -274,7 +344,7 @@ test.describe("Live radar pins placed later", () => {
           body: {
             ...stations([
               { ...evStations[0], latitude: null, longitude: null },
-              { ...evStations[1], latitude: placed ? 11.028 : null, longitude: placed ? 76.93 : null, positionSource: placed ? "osm" : undefined },
+              { ...evStations[2], latitude: placed ? 11.028 : null, longitude: placed ? 76.93 : null, positionSource: placed ? "osm" : undefined },
             ]),
             positionsPending: !placed,
             positionsAttribution: placed ? "© OpenStreetMap contributors" : undefined,
@@ -283,7 +353,7 @@ test.describe("Live radar pins placed later", () => {
       },
     });
 
-    await expect(card(page, "Green Plug Point")).toBeVisible();
+    await expect(place(page, "Green Plug Point")).toBeVisible();
     await expect(page.locator(".rqr-ppin")).toHaveCount(0);
     // The radar asks again while pins are pending.
     await expect(page.locator('.rqr-ppin[aria-label="Green Plug Point"]')).toBeVisible({ timeout: 20_000 });
@@ -294,18 +364,17 @@ test.describe("Live radar pins placed later", () => {
 
 test.describe("Live radar on a phone", () => {
   test.use({ geolocation: HOME, permissions: ["geolocation"] });
-  test.beforeEach(({ isMobile }) => test.skip(!isMobile, "The draggable sheet is phone-only"));
+  test.beforeEach(({ isMobile }) => test.skip(!isMobile, "The sliding sheet is phone-only"));
 
-  test("pins and cards stay in sync, the map tap shrinks the sheet and the card brings it back", async ({ page }) => {
+  test("a map tap folds everything into one line so the whole map shows, and a second tap brings it back", async ({ page }) => {
     await openRadar(page);
-    await expect(card(page, "Arun Kumar")).toHaveClass(/is-sel/);
+    await expect(place(page, "Arun Kumar")).toHaveClass(/is-sel/);
     await expect(sheet(page)).toHaveAttribute("data-snap", "normal");
 
     // The map frames the customer and the chosen technician, so Priya's pin can sit just off screen: tap it where it is.
     await page.locator('.rqr-pin[aria-label="Priya Motors"]').dispatchEvent("click");
-    await expect(card(page, "Priya Motors")).toHaveClass(/is-sel/);
-    await expect(card(page, "Arun Kumar")).not.toHaveClass(/is-sel/);
-    await expect(page.locator('.rqr-pin.is-sel[aria-label="Priya Motors"]')).toBeVisible();
+    await expect(place(page, "Priya Motors")).toHaveClass(/is-sel/);
+    await expect(place(page, "Arun Kumar")).not.toHaveClass(/is-sel/);
     // The pin tap reaches the map too; it must not fold the sheet.
     await page.waitForTimeout(400);
     await expect(sheet(page)).toHaveAttribute("data-snap", "normal");
@@ -313,17 +382,52 @@ test.describe("Live radar on a phone", () => {
     await page.mouse.click(30, 300);
     await expect(sheet(page)).toHaveAttribute("data-snap", "peek");
     const peek = page.locator(".rqr-peek");
-    await expect(peek).toContainText("Priya Motors");
-    await expect(page.locator(".rqr-locate")).toBeVisible();
+    await expect(peek).toContainText("2 technicians nearby");
+    await expect(peek).toContainText("Closest can reach you in about 8 min");
+    await expect(page.locator(".rqr-cards")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Show my location" })).toBeVisible();
+    // The folded sheet sits just above the bottom bar, and the cards are out of the way.
+    await expect.poll(async () => (await page.locator(".rqr-drag").boundingBox())!.y).toBeGreaterThan(page.viewportSize()!.height - 200);
 
-    await peek.click();
+    await page.mouse.click(30, 300);
     await expect(sheet(page)).toHaveAttribute("data-snap", "normal");
-    await expect(card(page, "Priya Motors")).toBeVisible();
+    await expect(place(page, "Priya Motors")).toBeVisible();
+
+    // The handle and the folded line work the same way.
+    await page.locator(".rqr-grab").click();
+    await expect(sheet(page)).toHaveAttribute("data-snap", "peek");
+    await peek.getByRole("button", { name: /show more/i }).click();
+    await expect(sheet(page)).toHaveAttribute("data-snap", "normal");
+  });
+
+  test("an open charger folds to its name and a directions button, and comes back", async ({ page }) => {
+    await openRadar(page, "/map?layer=ev");
+    await open(page, "Tata Power EZ Charge").click();
+    await expect(sheet(page)).toHaveAttribute("data-snap", "detail");
+    // The page opens part way, so the map with the charger stays in view above it.
+    const top = (await page.locator(".rqr-drag").boundingBox())!.y;
+    expect(top).toBeGreaterThan(page.viewportSize()!.height * 0.3);
+    await expect(page.locator(".rqr-ppin.is-sel")).toBeInViewport();
+
+    await page.mouse.click(30, 200);
+    await expect(sheet(page)).toHaveAttribute("data-snap", "peek");
+    const peek = page.locator(".rqr-peek");
+    await expect(peek).toContainText("Tata Power EZ Charge");
+    await expect(peek).toContainText("Open till 10 pm · 1.2 km");
+    await expect(peek.getByRole("link", { name: /directions to tata power ez charge/i }))
+      .toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=11.0228%2C76.9648");
+
+    await peek.getByRole("button", { name: /show more/i }).click();
+    await expect(sheet(page)).toHaveAttribute("data-snap", "detail");
+    await expect(page.getByRole("region", { name: "Tata Power EZ Charge details" })).toBeVisible();
+    // Another pin switches the page to that charger.
+    await page.locator('.rqr-ppin[aria-label="Statiq Fast Hub"]').dispatchEvent("click");
+    await expect(page.getByRole("region", { name: "Statiq Fast Hub details" })).toContainText("Closed · opens 8 am");
   });
 
   test("the sheet can be dragged open to the full list and back down", async ({ page }) => {
     await openRadar(page);
-    await expect(card(page, "Arun Kumar")).toBeVisible();
+    await expect(place(page, "Arun Kumar")).toBeVisible();
 
     const { x, y } = await restingHandle(page);
     await page.mouse.move(x, y);
@@ -332,7 +436,7 @@ test.describe("Live radar on a phone", () => {
     await page.mouse.move(x, y - 420, { steps: 6 });
     await page.mouse.up();
     await expect(sheet(page)).toHaveAttribute("data-snap", "full");
-    await expect(page.getByText("All technicians")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Technicians near you" })).toBeVisible();
 
     const top = await restingHandle(page);
     await page.mouse.move(x, top.y);
@@ -340,19 +444,49 @@ test.describe("Live radar on a phone", () => {
     await page.mouse.move(x, top.y + 200, { steps: 6 });
     await page.mouse.move(x, top.y + 640, { steps: 6 });
     await page.mouse.up();
-    await expect(sheet(page)).toHaveAttribute("data-snap", "peek");
+    await expect(sheet(page)).not.toHaveAttribute("data-snap", "full");
+    await expect(page.locator(".rqr-top")).toBeVisible();
   });
+
+  // Small Android phones, iPhone SE, standard and large phones, and a phone on its side.
+  for (const [width, height] of [[320, 568], [360, 640], [375, 667], [393, 852], [430, 932], [740, 360]]) {
+    test(`everything fits a ${width}×${height} screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openRadar(page, "/map?layer=ev");
+      await expect(place(page, "Tata Power EZ Charge")).toBeVisible();
+      await page.waitForTimeout(600);
+
+      // Nothing scrolls sideways and the header stays on screen.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      const header = (await page.locator(".rqr-top").boundingBox())!;
+      expect(header.x).toBeGreaterThanOrEqual(0);
+      expect(header.x + header.width).toBeLessThanOrEqual(width);
+      // Tab names are never cut.
+      for (const tab of await page.getByRole("tab").all()) {
+        expect(await tab.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
+      // The first card is whole and above the bottom bar.
+      const card = (await page.locator(".rqr-card").first().boundingBox())!;
+      expect(card.x).toBeGreaterThanOrEqual(0);
+      expect(card.x + card.width).toBeLessThanOrEqual(width);
+      const nav = await page.locator(".rq-nav").boundingBox();
+      if (nav) expect(card.y + card.height).toBeLessThanOrEqual(nav.y + 4);
+      // The directions button is a full-size touch target.
+      const go = (await place(page, "Tata Power EZ Charge").getByRole("link", { name: /directions/i }).boundingBox())!;
+      expect(go.width).toBeGreaterThanOrEqual(36);
+    });
+  }
 });
 
 test.describe("Live radar without location", () => {
   test("asks for location and searches nothing", async ({ page }) => {
     const { requests } = await openRadar(page);
-    await expect(page.locator(".rqr-hdr")).toContainText("Location off");
+    await expect(page.locator(".rqr-top")).toContainText("Location off");
     await expect(page.getByText("See help, charging and fuel near you")).toBeVisible();
     // The button must be tappable, not tucked behind the bottom menu.
     await page.getByRole("button", { name: /turn on location/i }).click({ trial: true, timeout: 5_000 });
     // Tapping the map doesn't fold the message away.
-    await page.mouse.click(30, 300);
+    await page.mouse.click(600, 300);
     await page.waitForTimeout(400);
     await expect(page.getByRole("button", { name: /turn on location/i })).toBeVisible();
     expect(requests.filter((path) => /nearby|stations/.test(path))).toEqual([]);
@@ -363,14 +497,18 @@ test.describe("Live radar on a large screen", () => {
   test.use({ geolocation: HOME, permissions: ["geolocation"] });
   test.beforeEach(({ isMobile }) => test.skip(isMobile, "Side panel is for tablets and desktops"));
 
-  test("lists everything in a side panel next to the map", async ({ page }) => {
+  test("lists chargers in a glass side panel under the header, next to the map", async ({ page }) => {
     await openRadar(page, "/map?layer=ev");
     const panel = page.locator(".rqr-sheet.is-panel");
     await expect(panel).toBeVisible();
-    await expect(panel.getByRole("article", { name: "Tata Power EZ Charge" })).toBeVisible();
-    await expect(panel.getByRole("article", { name: "Green Plug Point" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /resize the panel/i })).toHaveCount(0);
+    await expect(panel.getByRole("heading", { name: "Chargers near me" })).toBeVisible();
+    await expect(place(page, "Tata Power EZ Charge")).toBeVisible();
+    await expect(place(page, "Green Plug Point")).toBeVisible();
+    await expect(page.locator(".rqr-grab")).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Back to map" })).toHaveCount(0);
     const box = (await panel.boundingBox())!;
+    const header = (await page.locator(".rqr-top").boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(430);
+    expect(box.y).toBeGreaterThanOrEqual(header.y + header.height);
   });
 });

@@ -64,6 +64,7 @@ const fullStation = {
   connectorTypes: ["CCS2", "Type 2"],
   chargingPower: 60,
   chargingSlots: 4,
+  connectors: [{ type: "CCS2", current: "DC", kw: 60, count: 2 }, { type: "Type 2", current: "AC", kw: 22, count: 2 }],
   phone: "9876500000",
   availability: { status: "unknown" },
 };
@@ -162,9 +163,11 @@ describe("Live radar", () => {
     expect(card.querySelector(".rqr-card__sub")).toHaveTextContent("Towing");
     expect(within(card).getByText("4.9")).toBeInTheDocument();
     expect(within(card).getByText("212")).toBeInTheDocument();
+    expect(within(card).getByText("min away")).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Priya Motors" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /request|book/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /technicians/i })).toHaveTextContent("2");
+    expect(screen.getByRole("heading", { name: "2 technicians nearby" })).toBeInTheDocument();
+    expect(screen.getByText("Coimbatore")).toBeInTheDocument();
     expect(pins().map((pin) => pin.id)).toEqual(["tech-t1", "tech-t2"]);
   });
 
@@ -212,26 +215,40 @@ describe("Live radar", () => {
 
     act(() => (harness.mapProps?.onMapTap as () => void)());
     expect(sheet(container)).toHaveAttribute("data-snap", "peek");
-    expect(container.querySelector(".rqr-peek")).toHaveTextContent("Arun Kumar");
+    expect(container.querySelector(".rqr-peek")).toHaveTextContent("2 technicians nearby");
+    expect(container.querySelector(".rqr-peek")).toHaveTextContent("Closest can reach you in about 8 min");
 
+    // A second map tap brings the cards back, and so does the handle.
+    act(() => (harness.mapProps?.onMapTap as () => void)());
+    expect(sheet(container)).toHaveAttribute("data-snap", "normal");
     tapHandle(container);
+    expect(sheet(container)).toHaveAttribute("data-snap", "peek");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Show the list" }), { key: "Enter" });
     expect(sheet(container)).toHaveAttribute("data-snap", "normal");
 
-    fireEvent.keyDown(screen.getByRole("button", { name: /resize the panel/i }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "See all" }));
     expect(sheet(container)).toHaveAttribute("data-snap", "full");
+    expect(screen.getByRole("heading", { name: "Technicians near you" })).toBeInTheDocument();
+    // The map is hidden under the list, so a map tap does nothing here.
+    act(() => (harness.mapProps?.onMapTap as () => void)());
+    expect(sheet(container)).toHaveAttribute("data-snap", "full");
+    fireEvent.click(screen.getByRole("button", { name: "Back to map" }));
+    expect(sheet(container)).toHaveAttribute("data-snap", "normal");
   });
 
   it("shows EV stations with brand logos, power, connectors and Google Maps directions", async () => {
     renderRadar();
-    fireEvent.click(screen.getByRole("tab", { name: /ev charging/i }));
+    fireEvent.click(screen.getByRole("tab", { name: "Chargers" }));
     expect(currentSearch).toBe("?layer=ev");
 
     const card = await screen.findByRole("article", { name: "Tata Power EZ Charge" });
     expect(callsTo("/api/public/ev-stations")).toEqual(["/api/public/ev-stations?lat=11.0168&lng=76.9558&radius=5000"]);
     expect(card.querySelector(".rqr-logo img")).toHaveAttribute("src", "/images/brands/tatapower.png");
-    expect(within(card).getByText("Open · 06:00-22:00")).toBeInTheDocument();
+    expect(within(card).getByText("Open till 10 pm")).toBeInTheDocument();
     expect(within(card).getByText("60")).toBeInTheDocument();
-    expect(within(card).getByText("CCS2")).toBeInTheDocument();
+    expect(within(card).getByText("kW DC")).toBeInTheDocument();
+    expect(within(card).getByText("CCS2 · Type 2")).toBeInTheDocument();
+    expect(pins()[0].html).toContain("is-fast");
     const directions = within(card).getByRole("link", { name: /directions to tata power ez charge/i });
     expect(directions).toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=11.0228%2C76.9648");
     expect(directions).toHaveAttribute("target", "_blank");
@@ -246,10 +263,15 @@ describe("Live radar", () => {
     fireEvent.click(within(card).getByRole("button", { name: /open details for tata power ez charge/i }));
 
     const detail = screen.getByRole("region", { name: "Tata Power EZ Charge details" });
-    expect(within(detail).getByText("Availability unknown")).toBeInTheDocument();
-    expect(within(detail).getByText("60 kW")).toBeInTheDocument();
-    expect(within(detail).getByText("4")).toBeInTheDocument();
+    expect(within(detail).getByText("Free or busy is not shared")).toBeInTheDocument();
+    expect(within(detail).queryByText(/free now/i)).not.toBeInTheDocument();
+    expect(within(detail).getByText("DC · up to 60 kW")).toBeInTheDocument();
+    expect(within(detail).getByText("AC · up to 22 kW")).toBeInTheDocument();
+    expect(within(detail).getAllByText("2 points")).toHaveLength(2);
     expect(within(detail).getByText("Type 2")).toBeInTheDocument();
+    expect(within(detail).getByText("6 am – 10 pm")).toBeInTheDocument();
+    expect(within(detail).getByText("about 8 min drive", { exact: false })).toBeInTheDocument();
+    expect(within(detail).getByRole("link", { name: "Ask for mobile charging" })).toHaveAttribute("href", "/request-service/ev-charging/ev");
     expect(within(detail).getByRole("link", { name: /call tata power/i })).toHaveAttribute("href", "tel:9876500000");
     expect(within(detail).getByRole("link", { name: /directions to tata power ez charge in google maps/i })).toHaveAttribute(
       "href",
@@ -269,9 +291,13 @@ describe("Live radar", () => {
     expect(harness.mapProps?.focus).toEqual([[11.004, 76.97]]);
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    const rows = screen.getAllByRole("button", { name: /EV charging point/ });
-    fireEvent.click(rows[rows.length - 1]);
+    fireEvent.click(screen.getByRole("button", { name: "See all" }));
+    expect(screen.getByRole("heading", { name: "Chargers near me" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open details for EV charging point" }));
     expect(screen.getByRole("region", { name: "EV charging point details" })).toBeInTheDocument();
+    // Closing goes back to the list it was opened from.
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("heading", { name: "Chargers near me" })).toBeInTheDocument();
   });
 
   it("does not invent charger details a station doesn't list", async () => {
@@ -284,8 +310,9 @@ describe("Live radar", () => {
 
     fireEvent.click(within(card).getByRole("button", { name: /open details/i }));
     const detail = screen.getByRole("region", { name: "Green Plug Point details" });
-    expect(within(detail).getByText("Connector information unavailable for this station.")).toBeInTheDocument();
-    expect(within(detail).queryByText(/kW/)).not.toBeInTheDocument();
+    expect(within(detail).getByText("The plug types and power aren’t listed for this place.")).toBeInTheDocument();
+    expect(within(detail).getByText("Hours not listed", { selector: ".rqr-hours" })).toBeInTheDocument();
+    expect(within(detail).queryByText(/\d kW/)).not.toBeInTheDocument();
     expect(within(detail).queryByRole("link", { name: /call/i })).not.toBeInTheDocument();
   });
 
@@ -306,20 +333,22 @@ describe("Live radar", () => {
     const petrol = await screen.findByRole("article", { name: "Indian Oil - Sri Balaji Fuels" });
     expect(petrol.querySelector(".rqr-logo img")).toHaveAttribute("src", "/images/brands/indianoil.png");
     expect(within(petrol).getByText("₹101.94")).toBeInTheDocument();
-    expect(within(petrol).getByText("₹93.52")).toBeInTheDocument();
     expect(within(petrol).queryByText("CNG")).not.toBeInTheDocument();
+    const bar = screen.getByLabelText("Today’s fuel prices in Coimbatore");
+    expect(within(bar).getByText("₹93.52")).toBeInTheDocument();
+    expect(screen.getByText("Petrol ₹101.94 · Diesel ₹93.52 today")).toBeInTheDocument();
 
     const cng = screen.getByRole("article", { name: "Nayara Energy CNG" });
     expect(within(cng).getByText("CNG")).toBeInTheDocument();
     expect(within(cng).getByText("₹86.50")).toBeInTheDocument();
     expect(pins()[0].html).toContain("/images/brands/indianoil.png");
-    expect(screen.getByText(/today’s city prices for coimbatore/i)).toBeInTheDocument();
 
     fireEvent.click(within(cng).getByRole("button", { name: /open details for nayara energy cng/i }));
     const detail = screen.getByRole("region", { name: "Nayara Energy CNG details" });
     expect(within(detail).getByText("Today’s prices")).toBeInTheDocument();
     expect(within(detail).getByText("₹86.50")).toBeInTheDocument();
     expect(within(detail).getByText("Ukkadam, Coimbatore")).toBeInTheDocument();
+    expect(within(detail).getByText(/today’s city prices for coimbatore/i)).toBeInTheDocument();
     expect(within(detail).getByRole("link", { name: /directions to nayara energy cng in google maps/i }))
       .toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=11.0001%2C76.9611");
   });
@@ -381,6 +410,63 @@ describe("Live radar", () => {
     expect(callsTo("/api/public/ev-stations")[1]).toBe("/api/public/ev-stations?lat=11.0258&lng=76.9558&radius=5000");
   });
 
+  it("filters chargers by open, fast and plug, and lists the fastest first", async () => {
+    const fast = { ...bareStation, id: "EVA005", name: "Statiq Hub", latitude: 11.03, longitude: 76.98, distance: 3100, isOpen: false, openingHours: ["08:00-20:00"], chargingPower: 120, connectors: [{ type: "CCS2", current: "DC", kw: 120, count: 1 }] };
+    harness.responses["/api/public/ev-stations"] = stationsOk([fullStation, bareStation, fast]);
+    renderRadar("/map?layer=ev");
+    await screen.findByRole("article", { name: "Tata Power EZ Charge" });
+    expect(screen.getByRole("heading", { name: "3 chargers within 5 km" })).toBeInTheDocument();
+    expect(screen.getByText("Nearest 1.2 km · 2 fast chargers")).toBeInTheDocument();
+    // A closed charger's pin is grey even when it's fast.
+    expect(pins().find((pin) => pin.id === "ev-EVA005")?.html).toContain("is-closed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fast · 50 kW+" }));
+    expect(screen.getByRole("heading", { name: "2 of 3 chargers" })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Green Plug Point" })).not.toBeInTheDocument();
+    expect(pins().map((pin) => pin.id)).toEqual(["ev-EVA001", "ev-EVA005"]);
+    fireEvent.click(screen.getByRole("button", { name: "Open now" }));
+    expect(pins().map((pin) => pin.id)).toEqual(["ev-EVA001"]);
+    fireEvent.click(screen.getByRole("button", { name: "Type 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fast · 50 kW+" }));
+    expect(screen.getAllByRole("article").map((card) => card.getAttribute("aria-label"))).toEqual(["Tata Power EZ Charge"]);
+    fireEvent.click(screen.getByRole("button", { name: "Open now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Type 2" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "See all" }));
+    const names = () => Array.from(document.querySelectorAll(".rqr-row__name")).map((node) => node.textContent);
+    expect(names()).toEqual(["Tata Power EZ Charge", "Green Plug Point", "Statiq Hub"]);
+    fireEvent.click(screen.getByRole("button", { name: "Fastest" }));
+    expect(names()).toEqual(["Statiq Hub", "Tata Power EZ Charge", "Green Plug Point"]);
+    expect(screen.getByText("3 chargers · fastest first")).toBeInTheDocument();
+
+    // A filter that leaves nothing says so and offers a way out.
+    fireEvent.click(screen.getByRole("button", { name: "Open now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Type 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fast · 50 kW+" }));
+    fireEvent.click(screen.getByRole("button", { name: "Type 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open now" }));
+    expect(names()).toEqual(["Statiq Hub", "Tata Power EZ Charge"]);
+  });
+
+  it("folds an open charger to its name and a directions button, and a pin switches to that charger", async () => {
+    const { container } = renderRadar("/map?layer=ev");
+    const card = await screen.findByRole("article", { name: "Tata Power EZ Charge" });
+    fireEvent.click(within(card).getByRole("button", { name: /open details/i }));
+    expect(sheet(container)).toHaveAttribute("data-snap", "detail");
+
+    act(() => (harness.mapProps?.onMapTap as () => void)());
+    expect(sheet(container)).toHaveAttribute("data-snap", "peek");
+    const peek = container.querySelector(".rqr-peek") as HTMLElement;
+    expect(peek).toHaveTextContent("Tata Power EZ Charge");
+    expect(peek).toHaveTextContent("Open till 10 pm · 1.2 km");
+    expect(within(peek).getByRole("link", { name: /directions to tata power ez charge/i })).toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=11.0228%2C76.9648");
+
+    fireEvent.click(within(peek).getByRole("button", { name: /show more/i }));
+    expect(sheet(container)).toHaveAttribute("data-snap", "detail");
+    act(() => pins()[1].onClick?.());
+    expect(screen.getByRole("region", { name: "Green Plug Point details" })).toBeInTheDocument();
+  });
+
   it("asks for location when it is off and searches nothing", () => {
     harness.geo.coordinates = null;
     harness.geo.place = null;
@@ -393,8 +479,8 @@ describe("Live radar", () => {
     fireEvent.click(screen.getByRole("button", { name: /turn on location/i }));
     expect(harness.geo.requestLocation).toHaveBeenCalledTimes(1);
     act(() => (harness.mapProps?.onMapTap as () => void)());
-    expect(screen.getByRole("region", { name: "EV charging" })).toHaveAttribute("data-snap", "normal");
-    expect(screen.queryByRole("heading", { name: "EV charging near you" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Chargers" })).toHaveAttribute("data-snap", "normal");
+    expect(screen.queryByRole("heading", { name: /chargers within/i })).not.toBeInTheDocument();
     expect(harness.calls).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
   });

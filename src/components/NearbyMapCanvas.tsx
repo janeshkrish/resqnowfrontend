@@ -30,6 +30,8 @@ type Props = {
   topPadding: number;
   bottomPadding: number;
   rightPadding: number;
+  /** Room kept on the left, e.g. for a side panel; 24 when there is none. */
+  leftPadding?: number;
   /** A tap on the map itself, not on a pin. */
   onMapTap?: () => void;
   onUnavailable?: () => void;
@@ -46,7 +48,7 @@ const NAME_CARD_ROOM = 64;
 const PIN_SIDE_ROOM = 96;
 
 export function NearbyMapCanvas({
-  center, userPosition, pins, focus, zoomToFocus = false, topPadding, bottomPadding, rightPadding,
+  center, userPosition, pins, focus, zoomToFocus = false, topPadding, bottomPadding, rightPadding, leftPadding = 24,
   onMapTap, onUnavailable, ariaLabel = "Live radar map", fallbackDescription = "You can still browse everything nearby below.",
 }: Props) {
   const lastPinTap = useRef(0);
@@ -86,7 +88,7 @@ export function NearbyMapCanvas({
 
   const zoomingIn = zoomToFocus && focus.length > 0;
   const points = (zoomingIn ? focus : [userPosition, ...focus]).filter((value): value is Position => value !== null).map(point);
-  const cameraKey = JSON.stringify([points, center, topPadding, bottomPadding, rightPadding]);
+  const cameraKey = JSON.stringify([points, center, topPadding, bottomPadding, rightPadding, leftPadding]);
   const lastCamera = useRef({ key: "", revision: 0 });
   if (lastCamera.current.key !== cameraKey) {
     lastCamera.current = { key: cameraKey, revision: lastCamera.current.revision + 1 };
@@ -94,7 +96,7 @@ export function NearbyMapCanvas({
   const camera: MapCameraSpec = {
     mode: "fit",
     points: points.length ? points : [point(center)],
-    padding: { top: topPadding + NAME_CARD_ROOM, right: rightPadding + PIN_SIDE_ROOM, bottom: bottomPadding, left: 24 + PIN_SIDE_ROOM },
+    padding: { top: topPadding + NAME_CARD_ROOM, right: rightPadding + PIN_SIDE_ROOM, bottom: bottomPadding, left: leftPadding + PIN_SIDE_ROOM },
     // Close enough to read the streets around a picked place; the customer alone sits a little further out.
     maxZoom: zoomingIn ? 16 : points.length > 1 ? 15 : 14,
     revision: lastCamera.current.revision,

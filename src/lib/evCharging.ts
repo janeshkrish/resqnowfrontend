@@ -38,12 +38,23 @@ export interface EVChargingStation {
   /** Highest connector power, in kW. */
   chargingPower?: number | string;
   chargingSlots?: number;
+  /** Each kind of plug with its own power and how many there are, fastest first, when the source lists them. */
+  connectors?: EVConnector[];
   amenities?: string[];
   mapplsPlaceId?: string;
   availability?: EVAvailability;
   /** "osm" when the pin was placed from OpenStreetMap (approximate); absent for Mappls positions. */
   positionSource?: "osm";
 }
+
+export type EVConnector = {
+  /** Plug name drivers use: CCS2, Type 2, CHAdeMO, Bharat DC-001… */
+  type: string;
+  current?: "AC" | "DC";
+  /** Rated power of this plug, in kW. */
+  kw?: number;
+  count?: number;
+};
 
 export type EVStationsResponse = {
   source: string;

@@ -23,8 +23,9 @@ export function technicianPinHtml(input: LogoInput & { name: string; selected: b
 }
 
 /** A charger or fuel pump: its brand logo, with power or price when known; the chosen one shows its name card. */
-export function placePinHtml(input: LogoInput & { name: string; label: string; selected: boolean; detail?: string }) {
-  const classes = ["rqr-ppin", input.selected ? "is-sel" : "", input.label ? "" : "rqr-ppin--icon"].filter(Boolean).join(" ");
+export function placePinHtml(input: LogoInput & { name: string; label: string; selected: boolean; detail?: string; tone?: "fast" | "closed" | "fuel" }) {
+  const tone = input.tone ? `is-${input.tone}` : "";
+  const classes = ["rqr-ppin", tone, input.selected ? "is-sel" : "", input.label ? "" : "rqr-ppin--icon"].filter(Boolean).join(" ");
   const label = input.label ? `<span class="rqr-ppin__val">${escapeHtml(input.label)}</span>` : "";
   const card = input.selected ? nameCardHtml(input.name, input.detail) : "";
   return `<div class="${classes}" role="img" aria-label="${escapeHtml(input.name)}">${card}${logoHtml(input, "rqr-logo rqr-logo--xs")}${label}</div>`;

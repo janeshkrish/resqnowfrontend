@@ -501,7 +501,7 @@ export function TripResultView({ result, request, refreshing, error, onEdit, onC
 
       <p className="rqr-src">
         Route and live traffic from TomTom.{result.sources.chargers ? " Chargers on the way from TomTom; free or busy only where the charging company shares it live." : ""}{" "}
-        Battery use comes from the range your car showed{result.energy?.hills ? `, with hills from TomTom’s elevation data (estimated for a vehicle of about ${result.energy.weightKg} kg with people on board)` : ""}. Charging times are estimates{result.vehicle.curveUsed ? " from your car’s charging curve" : ""}.
+        Battery use comes from the range your car showed{notes.some((note) => note.id === "hills") ? `, with hills from TomTom’s elevation data (estimated for a vehicle of about ${result.energy?.weightKg} kg with people on board)` : ""}. Charging times are estimates{result.vehicle.curveUsed ? " from your car’s charging curve" : ""}.
         {result.sources.specs ? <> Car details from <a href={OPEN_EV_DATA.url} target="_blank" rel="noopener noreferrer">{OPEN_EV_DATA.label}</a>.</> : null}
       </p>
     </section>

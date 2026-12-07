@@ -662,9 +662,7 @@
 .rqr .rqr-trip__traffic .rq-symbol { color: #B54708; font-size: 16px; }
 .rqr-notes { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; }
 .rqr-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #FFF6E6; color: #5C3B07; font-size: 12.5px; line-height: 1.45; font-weight: 500; }
-.rqr-note.is-hills { background: rgba(37, 99, 235, 0.07); color: #1E3A8A; }
 .rqr .rqr-note .rq-symbol { flex: none; margin-top: 1px; color: #B54708; font-size: 17px; }
-.rqr .rqr-note.is-hills .rq-symbol { color: var(--rqr-blue); }
 .rqr-note .rqr-link { display: block; height: auto; margin-top: 4px; padding: 4px 0; font-weight: 700; }
 .rqr-trip .rqr-actions { margin-bottom: 16px; }
 .rqr-trip .rqr-help { margin-bottom: 12px; }

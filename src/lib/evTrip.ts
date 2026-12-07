@@ -82,8 +82,6 @@ export type TripResult = {
   chargersFound?: number;
   /** Average speed on the road, without traffic hold-ups. */
   avgSpeedKmh?: number;
-  /** Hills: extra battery the climbs take (estimated for a vehicle of `weightKg`). */
-  energy?: { hills: boolean; hillsPct?: number; weightKg?: number };
   /** Things the driver should know: a fast road, charging times that may run long. */
   notes?: string[];
   route: Array<[number, number]>;
@@ -186,15 +184,6 @@ export type TripNote = { id: string; text: string; action?: { label: string; pat
 export function tripNotes(result: TripResult, request: Pick<TripRequest, "reservePct">): TripNote[] {
   const notes: TripNote[] = [];
   const said = new Set(result.notes ?? []);
-  const hills = result.energy?.hills ? result.energy.hillsPct : undefined;
-  if (hills !== undefined && Math.abs(hills) >= 1) {
-    notes.push({
-      id: "hills",
-      text: hills > 0
-        ? `Hills on the way take about ${pctText(hills)} more battery. This is already counted.`
-        : `The road is mostly downhill, so it takes about ${pctText(-hills)} less battery. This is already counted.`,
-    });
-  }
   if (said.has("fast_road")) {
     notes.push({
       id: "fast_road",

@@ -73,7 +73,7 @@ const tripWithStops = {
   ],
   route: line([HOME.latitude, HOME.longitude], [11.34, 77.72], [12.52, 78.21], [12.9716, 77.5946]),
   sources: { route: "TomTom", chargers: "TomTom", specs: "Open EV Data" }, chargersSearched: 6,
-  avgSpeedKmh: 72, energy: { hills: true, hillsPct: 6.4, weightKg: 1655 }, notes: ["fast_road", "no_curve"],
+  avgSpeedKmh: 72, notes: ["fast_road", "no_curve"],
 };
 const tripDirect = {
   ...tripBase, status: "direct", to: { lat: 10.6609, lng: 77.0048, label: "Pollachi" },
@@ -653,12 +653,10 @@ test.describe("Will I make it? (EV trip check)", () => {
       await expect(sheet(page)).toHaveAttribute("data-snap", "detail");
     }
 
-    // Hills are counted, and a fast highway offers a bigger spare in one tap.
+    // A fast highway offers a bigger spare in one tap.
     const notes = result.getByRole("list", { name: "Good to know" });
-    await expect(notes).toContainText("Hills on the way take about 6% more battery. This is already counted.");
     await expect(notes).toContainText("Mostly fast highway (about 72 km/h).");
     await expect(notes).toContainText("Charging slows down near full");
-    await expect(result).toContainText("hills from TomTom’s elevation data (estimated for a vehicle of about 1655 kg");
     await notes.getByRole("button", { name: "Keep 20% spare instead" }).click();
     await expect.poll(() => bodies.length).toBe(2);
     expect(bodies[1]).toMatchObject({ reservePct: 20, chargePct: 72, rangeKm: 210 });
@@ -703,7 +701,6 @@ test.describe("Will I make it? (EV trip check)", () => {
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0].vehicle).toEqual({ kind: "car", batteryKWh: 30.5, plugs: ["CCS2"], maxDcKW: 50 });
     await expect(page.getByRole("list", { name: "Good to know" })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Trip to Pollachi" })).not.toContainText("elevation data");
     const result = page.getByRole("region", { name: "Trip to Pollachi" });
     await expect(result.getByRole("status")).toContainText("Yes, you’ll make it");
     await expect(result.getByRole("status")).toContainText("Arrive with about 54% · 3:28 pm");

@@ -75,17 +75,14 @@ describe("EV trip check notes", () => {
     expect(acKwFromHours(4, 8)).toBe(0.5);
   });
 
-  it("says what hills, a fast road and charging limits mean, with a one-tap bigger reserve", () => {
-    const notes = tripNotes(result({ energy: { hills: true, hillsPct: 6.4, weightKg: 1655 }, avgSpeedKmh: 72, notes: ["fast_road", "no_curve", "ac_rate_unknown"] }), { reservePct: 10 });
-    expect(notes.map((note) => note.id)).toEqual(["hills", "fast_road", "no_curve", "ac_rate_unknown"]);
-    expect(notes[0].text).toBe("Hills on the way take about 6% more battery. This is already counted.");
-    expect(notes[1].text).toBe("Mostly fast highway (about 72 km/h). At speed, the battery drains faster than your dashboard range shows.");
-    expect(notes[1].action).toEqual({ label: "Keep 20% spare instead", patch: { reservePct: 20 } });
+  it("says what a fast road and charging limits mean, with a one-tap bigger reserve", () => {
+    const notes = tripNotes(result({ avgSpeedKmh: 72, notes: ["fast_road", "no_curve", "ac_rate_unknown"] }), { reservePct: 10 });
+    expect(notes.map((note) => note.id)).toEqual(["fast_road", "no_curve", "ac_rate_unknown"]);
+    expect(notes[0].text).toBe("Mostly fast highway (about 72 km/h). At speed, the battery drains faster than your dashboard range shows.");
+    expect(notes[0].action).toEqual({ label: "Keep 20% spare instead", patch: { reservePct: 20 } });
     // Already keeping 20%: nothing more to offer.
     expect(tripNotes(result({ notes: ["fast_road"] }), { reservePct: 20 })[0].action).toBeUndefined();
-    expect(tripNotes(result({ energy: { hills: true, hillsPct: -3.2 } }), { reservePct: 10 })[0].text).toBe("The road is mostly downhill, so it takes about 3% less battery. This is already counted.");
-    // Flat roads and older answers say nothing extra.
-    expect(tripNotes(result({ energy: { hills: true, hillsPct: 0.4 } }), { reservePct: 10 })).toEqual([]);
+    // Answers with nothing to flag say nothing extra.
     expect(tripNotes(result(), { reservePct: 10 })).toEqual([]);
   });
 });

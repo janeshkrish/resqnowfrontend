@@ -668,6 +668,10 @@ const RadarMap = () => {
           onEdit={() => { tripMutation.reset(); setTrip({ stage: "form", draft: tripResult.request }); }}
           onClose={closeTrip}
           onRefresh={() => runTrip(tripResult.request)}
+          onAdjust={(patch) => {
+            const request = { ...tripResult.request, ...patch };
+            runTrip(request, patch.reservePct !== undefined ? { ...tripPrefs, reservePct: request.reservePct } : undefined);
+          }}
         />
       );
     }

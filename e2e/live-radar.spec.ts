@@ -73,6 +73,7 @@ const tripWithStops = {
   ],
   route: line([HOME.latitude, HOME.longitude], [11.34, 77.72], [12.52, 78.21], [12.9716, 77.5946]),
   sources: { route: "TomTom", chargers: "TomTom", specs: "Open EV Data" }, chargersSearched: 6,
+  avgSpeedKmh: 72, energy: { hills: true, hillsPct: 6.4, weightKg: 1655 }, notes: ["fast_road", "no_curve"],
 };
 const tripDirect = {
   ...tripBase, status: "direct", to: { lat: 10.6609, lng: 77.0048, label: "Pollachi" },
@@ -585,8 +586,18 @@ test.describe("Will I make it? (EV trip check)", () => {
     await form.getByRole("searchbox", { name: "Where to?" }).fill("Bengaluru");
     await form.getByRole("button", { name: /^Bengaluru/ }).click();
     await expect(form.getByText("Bengaluru", { exact: true })).toBeVisible();
-    await form.getByRole("textbox", { name: "Battery now in percent" }).fill("72");
-    await form.getByRole("textbox", { name: "Range your car shows in km" }).fill("210");
+    // Battery and range are set by sliding or tapping, never typed; untouched they count as not set.
+    const battery = form.getByRole("slider", { name: "Battery now in percent" });
+    await expect(battery).toHaveAttribute("aria-valuetext", "Not set");
+    await battery.fill("70");
+    await form.getByRole("button", { name: "More battery now in percent" }).click();
+    await form.getByRole("button", { name: "More battery now in percent" }).click();
+    await expect(battery).toHaveAttribute("aria-valuetext", "72 %");
+    await expect(form.locator(".rqr-dial").first()).toContainText("72%");
+    const range = form.getByRole("slider", { name: "Range your car shows in km" });
+    await range.fill("215");
+    await form.getByRole("button", { name: "Less range your car shows in km" }).click();
+    await expect(range).toHaveValue("210");
     await form.getByRole("searchbox", { name: "Search your car" }).fill("zs ev");
     await form.getByRole("button", { name: /^MG ZS EV/ }).click();
     await expect(form.locator(".rqr-car")).toContainText("50.3 kWh · CCS2 + Type 2 · fast charges at 76 kW");
@@ -642,14 +653,24 @@ test.describe("Will I make it? (EV trip check)", () => {
       await expect(sheet(page)).toHaveAttribute("data-snap", "detail");
     }
 
+    // Hills are counted, and a fast highway offers a bigger spare in one tap.
+    const notes = result.getByRole("list", { name: "Good to know" });
+    await expect(notes).toContainText("Hills on the way take about 6% more battery. This is already counted.");
+    await expect(notes).toContainText("Mostly fast highway (about 72 km/h).");
+    await expect(notes).toContainText("Charging slows down near full");
+    await expect(result).toContainText("hills from TomTom’s elevation data (estimated for a vehicle of about 1655 kg");
+    await notes.getByRole("button", { name: "Keep 20% spare instead" }).click();
+    await expect.poll(() => bodies.length).toBe(2);
+    expect(bodies[1]).toMatchObject({ reservePct: 20, chargePct: 72, rangeKm: 210 });
+
     // Changing the trip keeps what was entered; the car is remembered next time.
     await result.getByRole("button", { name: "Change trip" }).click();
-    await expect(form.getByRole("textbox", { name: "Battery now in percent" })).toHaveValue("72");
+    await expect(form.getByRole("slider", { name: "Battery now in percent" })).toHaveValue("72");
     await form.getByRole("button", { name: "Back to chargers" }).click();
     await expect(page.getByRole("form", { name: "Will I make it?" })).toHaveCount(0);
     await page.getByRole("button", { name: /Will I make it\?/ }).click();
     await expect(form.locator(".rqr-car")).toContainText("MG ZS EV");
-    await expect(form.getByRole("textbox", { name: "Battery now in percent" })).toHaveValue("");
+    await expect(form.getByRole("slider", { name: "Battery now in percent" })).toHaveAttribute("aria-valuetext", "Not set");
     expect(errors).toEqual([]);
   });
 
@@ -660,23 +681,28 @@ test.describe("Will I make it? (EV trip check)", () => {
     const form = page.getByRole("form", { name: "Will I make it?" });
     await form.getByRole("searchbox", { name: "Where to?" }).fill("Pollachi");
     await form.getByRole("button", { name: /^Pollachi/ }).click();
-    await form.getByRole("textbox", { name: "Battery now in percent" }).fill("80");
-    await form.getByRole("textbox", { name: "Range your car shows in km" }).fill("190");
+    await form.getByRole("slider", { name: "Battery now in percent" }).fill("80");
+    await form.getByRole("slider", { name: "Range your car shows in km" }).fill("190");
     await form.getByRole("searchbox", { name: "Search your car" }).fill("nexon");
     await expect(form.getByText("Not in the list yet. Enter your car’s details instead.")).toBeVisible();
     await form.getByRole("button", { name: /My car isn’t listed/ }).click();
     const useIt = form.getByRole("button", { name: "Use these details" });
     await expect(useIt).toBeDisabled();
-    await form.getByRole("textbox", { name: "Battery size in kWh" }).fill("30.2");
-    await form.getByRole("group", { name: "Plug it charges with" }).getByRole("button", { name: "CCS2", exact: true }).click();
-    await form.getByRole("textbox", { name: "Fastest charging in kW" }).fill("50");
+    // Everything here is a tap or a slide: CCS2 and Type 2 come picked, as on most Indian cars.
+    const plugs = form.getByRole("group", { name: "Plug it charges with" });
+    await expect(plugs.getByRole("button", { name: "CCS2", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await form.getByRole("slider", { name: "Battery size in kWh" }).fill("30");
+    await form.getByRole("button", { name: "More battery size in kwh" }).click();
+    await plugs.getByRole("button", { name: "Type 2", exact: true }).click();
+    await form.getByRole("group", { name: "Fastest charging it takes" }).getByRole("button", { name: "50 kW" }).click();
     await useIt.click();
     await expect(form.locator(".rqr-car")).toContainText("My car");
-    await expect(form.locator(".rqr-car")).toContainText("30.2 kWh · CCS2 · fast charges at 50 kW");
+    await expect(form.locator(".rqr-car")).toContainText("30.5 kWh · CCS2 · fast charges at 50 kW");
     await form.getByRole("button", { name: "Check my trip" }).click();
 
     await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].vehicle).toEqual({ kind: "car", batteryKWh: 30.2, plugs: ["CCS2"], maxDcKW: 50 });
+    expect(bodies[0].vehicle).toEqual({ kind: "car", batteryKWh: 30.5, plugs: ["CCS2"], maxDcKW: 50 });
+    await expect(page.getByRole("list", { name: "Good to know" })).toHaveCount(0);
     const result = page.getByRole("region", { name: "Trip to Pollachi" });
     await expect(result.getByRole("status")).toContainText("Yes, you’ll make it");
     await expect(result.getByRole("status")).toContainText("Arrive with about 54% · 3:28 pm");
@@ -701,8 +727,8 @@ test.describe("Will I make it? (EV trip check)", () => {
     await expect(form.getByRole("group", { name: "Arrive with at least" }).getByRole("button", { name: "15%" })).toHaveAttribute("aria-pressed", "true");
     await form.getByRole("searchbox", { name: "Where to?" }).fill("Salem");
     await form.getByRole("button", { name: /^Salem/ }).click();
-    await form.getByRole("textbox", { name: "Battery now in percent" }).fill("60");
-    await form.getByRole("textbox", { name: "Range your car shows in km" }).fill("150");
+    await form.getByRole("slider", { name: "Battery now in percent" }).fill("60");
+    await form.getByRole("slider", { name: "Range your car shows in km" }).fill("150");
     await form.getByRole("button", { name: "Check my trip" }).click();
     await expect(form.getByRole("alert")).toHaveText("Couldn’t get the route right now. Try again.");
     await form.getByRole("button", { name: "Check my trip" }).click();
@@ -714,6 +740,37 @@ test.describe("Will I make it? (EV trip check)", () => {
     await expect(result.getByRole("link", { name: "Ask for mobile charging" })).toHaveAttribute("href", "/request-service/ev-charging/ev");
     await expect(page.locator(".rqr-tmark.is-out")).toHaveCount(1);
     await expect(result.locator(".rqr-stats")).toContainText("+7 min");
+  });
+
+  test("a scooter is set up with taps only, and its charging speed comes from how long a full charge takes", async ({ page }) => {
+    const bodies: Array<Record<string, unknown>> = [];
+    await openRadar(page, "/map?layer=ev", { trip: (body) => { bodies.push(body); return { body: { ...tripDirect, vehicle: { batteryKWh: 3.7, plugs: ["Home socket"], curveUsed: false } } }; } });
+    await page.getByRole("button", { name: /Will I make it\?/ }).click();
+    const form = page.getByRole("form", { name: "Will I make it?" });
+    await form.getByRole("searchbox", { name: "Where to?" }).fill("Pollachi");
+    await form.getByRole("button", { name: /^Pollachi/ }).click();
+    await form.getByRole("button", { name: /My car isn’t listed/ }).click();
+    await form.getByRole("group", { name: "Vehicle type" }).getByRole("button", { name: "Two-wheeler" }).click();
+    const plugs = form.getByRole("group", { name: "Plug it charges with" });
+    await expect(plugs.getByRole("button", { name: "Home socket" })).toHaveAttribute("aria-pressed", "true");
+    await expect(plugs.getByRole("button", { name: "CCS2", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await expect(form.getByRole("group", { name: "Fastest charging it takes" })).toHaveCount(0);
+    await form.getByRole("slider", { name: "Battery size in kWh" }).fill("3.7");
+    const useIt = form.getByRole("button", { name: "Use these details" });
+    // Its charging speed is needed; one tap gives it.
+    await expect(useIt).toBeDisabled();
+    await form.getByRole("group", { name: "A full charge at home takes" }).getByRole("button", { name: "5 h" }).click();
+    await useIt.click();
+    await expect(form.locator(".rqr-car")).toContainText("My two-wheeler");
+    await expect(form.locator(".rqr-car")).toContainText("3.7 kWh · Home socket");
+    // A scooter's range slider stops at 250 km.
+    await expect(form.getByRole("slider", { name: "Range your car shows in km" })).toHaveAttribute("max", "250");
+    await form.getByRole("slider", { name: "Battery now in percent" }).fill("90");
+    await form.getByRole("slider", { name: "Range your car shows in km" }).fill("95");
+    await form.getByRole("button", { name: "Check my trip" }).click();
+    await expect.poll(() => bodies.length).toBe(1);
+    expect(bodies[0]).toMatchObject({ chargePct: 90, rangeKm: 95, vehicle: { kind: "two-wheeler", batteryKWh: 3.7, plugs: ["Home socket"], maxAcKW: 0.74 } });
+    await expect(page.getByRole("region", { name: "Trip to Pollachi" }).getByRole("status")).toContainText("Yes, you’ll make it");
   });
 
   test("the form fits a small phone without sideways scrolling", async ({ page, isMobile }) => {
@@ -730,8 +787,12 @@ test.describe("Will I make it? (EV trip check)", () => {
     const box = (await go.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(320);
-    // Nothing in the form is wider than the screen.
-    const wide = await form.evaluate((el) => [...el.querySelectorAll("*")].filter((node) => node.getBoundingClientRect().right > 321).length);
-    expect(wide).toBe(0);
+    // Nothing in the form is wider than the screen, the tap-only scooter details included.
+    const wide = () => form.evaluate((el) => [...el.querySelectorAll("*")].filter((node) => node.getBoundingClientRect().right > 321).length);
+    expect(await wide()).toBe(0);
+    await form.getByRole("button", { name: /My car isn’t listed/ }).click();
+    await form.getByRole("group", { name: "Vehicle type" }).getByRole("button", { name: "Two-wheeler" }).click();
+    expect(await wide()).toBe(0);
+    expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   });
 });

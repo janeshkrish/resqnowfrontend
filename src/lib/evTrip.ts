@@ -79,6 +79,13 @@ export type TripResult = {
   reserveAtKm?: number;
   runsOutAt?: { lat: number; lng: number };
   chargersSearched?: number;
+  chargersFound?: number;
+  /** Average speed on the road, without traffic hold-ups. */
+  avgSpeedKmh?: number;
+  /** Hills: extra battery the climbs take (estimated for a vehicle of `weightKg`). */
+  energy?: { hills: boolean; hillsPct?: number; weightKg?: number };
+  /** Things the driver should know: a fast road, charging times that may run long. */
+  notes?: string[];
   route: Array<[number, number]>;
   sources: { route: string; chargers?: string; specs?: string };
 };
@@ -166,6 +173,38 @@ export function vehicleSummary(vehicle: TripVehicle) {
     vehicle.plugs.join(" + ") || null,
     vehicle.maxDcKW ? `fast charges at ${vehicle.maxDcKW} kW` : null,
   ].filter(Boolean).join(" · ");
+}
+
+/** A two-wheeler's charging speed from how long a full charge takes at home. */
+export function acKwFromHours(batteryKWh: number, hours: number) {
+  return Math.round((batteryKWh / hours) * 100) / 100;
+}
+
+export type TripNote = { id: string; text: string; action?: { label: string; patch: Partial<TripRequest> } };
+
+/** What the driver should know about this answer, in plain words, most useful first. */
+export function tripNotes(result: TripResult, request: Pick<TripRequest, "reservePct">): TripNote[] {
+  const notes: TripNote[] = [];
+  const said = new Set(result.notes ?? []);
+  const hills = result.energy?.hills ? result.energy.hillsPct : undefined;
+  if (hills !== undefined && Math.abs(hills) >= 1) {
+    notes.push({
+      id: "hills",
+      text: hills > 0
+        ? `Hills on the way take about ${pctText(hills)} more battery. This is already counted.`
+        : `The road is mostly downhill, so it takes about ${pctText(-hills)} less battery. This is already counted.`,
+    });
+  }
+  if (said.has("fast_road")) {
+    notes.push({
+      id: "fast_road",
+      text: `Mostly fast highway${result.avgSpeedKmh ? ` (about ${result.avgSpeedKmh} km/h)` : ""}. At speed, the battery drains faster than your dashboard range shows.`,
+      action: request.reservePct < 20 ? { label: "Keep 20% spare instead", patch: { reservePct: 20 } } : undefined,
+    });
+  }
+  if (said.has("no_curve")) notes.push({ id: "no_curve", text: "Charging slows down near full, so times above 80% may be longer than shown." });
+  if (said.has("ac_rate_unknown")) notes.push({ id: "ac_rate_unknown", text: "Slow-charger times use the charger’s own speed; your car may take longer." });
+  return notes;
 }
 
 /** The whole trip in Google Maps, through each charging stop in order. */

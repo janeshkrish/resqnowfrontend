@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
@@ -8,6 +8,7 @@ import { DirectionsButton, FilterChips, Segmented } from "@/components/radar/Rad
 import { searchLocations, type LocationSearchResult } from "@/lib/geo";
 import {
   TRIP_PLUGS,
+  acKwFromHours,
   clockText,
   durationText,
   googleMapsTripUrl,
@@ -20,6 +21,7 @@ import {
   type TripRequest,
   type TripResult,
   type TripVehicle,
+  tripNotes,
   tripVerdict,
 } from "@/lib/evTrip";
 import { cn } from "@/lib/utils";
@@ -38,11 +40,7 @@ function useDebounced<T>(value: T, ms: number) {
   return current;
 }
 
-/** A whole number typed into a box, or null while it's empty or not a number. */
-const typed = (value: string) => {
-  const parsed = Number(value.replace(/[^\d.]/g, ""));
-  return value.trim() && Number.isFinite(parsed) ? parsed : null;
-};
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 function PageHead({ title, sub, onBack, backLabel, onClose }: { title: string; sub?: string; onBack: () => void; backLabel: string; onClose?: () => void }) {
   return (
@@ -57,30 +55,49 @@ function PageHead({ title, sub, onBack, backLabel, onClose }: { title: string; s
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/**
+ * A number set by sliding or tapping − / +, never typed. Until it's touched it shows "Set" and
+ * counts as not given, so nobody checks a trip with a value they never chose.
+ */
+function Dial({ label, name, value, onChange, min, max, step, bump, start, unit }: {
+  label: string;
+  /** What a screen reader calls it, e.g. "Battery now in percent". */
+  name: string;
+  value: number | null;
+  onChange: (value: number) => void;
+  min: number;
+  max: number;
+  step: number;
+  /** How much one tap on − / + moves it. */
+  bump: number;
+  /** Where the slider sits before it's touched. */
+  start: number;
+  unit: string;
+}) {
+  const shown = value ?? start;
+  const decimals = step < 1 ? 1 : 0;
+  const set = (next: number) => onChange(Number(clamp(next, min, max).toFixed(decimals)));
   return (
-    <label className="rqr-field">
-      <span className="rqr-field__l">{label}</span>
-      {children}
-      {hint ? <span className="rqr-field__h">{hint}</span> : null}
-    </label>
-  );
-}
-
-function NumberBox({ value, onChange, unit, label, placeholder }: { value: string; onChange: (value: string) => void; unit: string; label: string; placeholder?: string }) {
-  return (
-    <span className="rqr-num">
-      <input
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        aria-label={label}
-        placeholder={placeholder}
-        value={value}
-        onChange={(event) => onChange(event.target.value.replace(/[^\d.]/g, "").slice(0, 6))}
-      />
-      <span aria-hidden="true">{unit}</span>
-    </span>
+    <div className={cn("rqr-dial", value === null && "is-unset")}>
+      <div className="rqr-dial__top">
+        <span className="rqr-field__l">{label}</span>
+        <output className="rqr-dial__v" aria-hidden="true">{value === null ? "Set" : <>{value}<small>{unit}</small></>}</output>
+      </div>
+      <div className="rqr-dial__row">
+        <button type="button" className="rqr-dial__b rq-press" aria-label={`Less ${name.toLowerCase()}`} onClick={() => set(shown - bump)}>−</button>
+        <input
+          type="range"
+          aria-label={name}
+          aria-valuetext={value === null ? "Not set" : `${value} ${unit}`}
+          min={min}
+          max={max}
+          step={step}
+          value={shown}
+          onChange={(event) => set(Number(event.target.value))}
+        />
+        <button type="button" className="rqr-dial__b rq-press" aria-label={`More ${name.toLowerCase()}`} onClick={() => set(shown + bump)}>+</button>
+      </div>
+    </div>
   );
 }
 
@@ -133,6 +150,11 @@ function DestinationPicker({ value, onChange }: { value: TripPlace | null; onCha
 
 // ---------- Your car ----------
 
+/** Plugs picked to start with, before the driver changes them. */
+const DEFAULT_PLUGS: Record<TripVehicle["kind"], string[]> = { car: ["CCS2", "Type 2"], "two-wheeler": ["Home socket"] };
+const FAST_KW = ["30", "50", "100"];
+const CHARGE_HOURS = ["3", "4", "5", "6", "8"];
+
 const fromModel = (model: EvModel): TripVehicle => ({
   modelId: model.id,
   name: model.name,
@@ -155,10 +177,18 @@ function CarPicker({ value, onChange }: { value?: TripVehicle; onChange: (vehicl
     staleTime: 60 * 60_000,
     retry: false,
   });
-  const [kind, setKind] = useState<TripVehicle["kind"]>(value?.modelId ? "car" : value?.kind ?? "car");
-  const [battery, setBattery] = useState(value && !value.modelId && value.batteryKWh ? String(value.batteryKWh) : "");
-  const [plugs, setPlugs] = useState<Set<string>>(() => new Set(value && !value.modelId ? value.plugs : []));
-  const [fast, setFast] = useState(value && !value.modelId && value.maxDcKW ? String(value.maxDcKW) : "");
+  const saved = value && !value.modelId ? value : undefined;
+  const [kind, setKindState] = useState<TripVehicle["kind"]>(saved?.kind ?? "car");
+  const [battery, setBattery] = useState<number | null>(saved?.batteryKWh ?? null);
+  const [plugs, setPlugs] = useState<Set<string>>(() => new Set(saved ? saved.plugs : DEFAULT_PLUGS.car));
+  const [plugsTouched, setPlugsTouched] = useState(Boolean(saved));
+  const [fast, setFast] = useState(saved?.maxDcKW && FAST_KW.includes(String(saved.maxDcKW)) ? String(saved.maxDcKW) : "");
+  const [hours, setHours] = useState(saved?.kind === "two-wheeler" && saved.batteryKWh && saved.maxAcKW ? String(Math.round(saved.batteryKWh / saved.maxAcKW)) : "");
+  const setKind = (next: TripVehicle["kind"]) => {
+    setKindState(next);
+    setBattery(null);
+    if (!plugsTouched) setPlugs(new Set(DEFAULT_PLUGS[next]));
+  };
 
   if (value && !editing) {
     return (
@@ -173,12 +203,17 @@ function CarPicker({ value, onChange }: { value?: TripVehicle; onChange: (vehicl
     );
   }
 
-  const batteryKWh = typed(battery);
-  const fastKW = typed(fast);
-  const manualReady = batteryKWh !== null && batteryKWh > 0 && plugs.size > 0;
+  const twoWheeler = kind === "two-wheeler";
+  const manualReady = battery !== null && battery > 0 && plugs.size > 0 && (!twoWheeler || Boolean(hours));
   const useManual = () => {
     if (!manualReady) return;
-    onChange({ kind, batteryKWh: batteryKWh!, plugs: TRIP_PLUGS.filter((plug) => plugs.has(plug)), maxDcKW: fastKW && fastKW > 0 ? fastKW : undefined });
+    onChange({
+      kind,
+      batteryKWh: battery!,
+      plugs: TRIP_PLUGS.filter((plug) => plugs.has(plug)),
+      maxDcKW: !twoWheeler && fast ? Number(fast) : undefined,
+      maxAcKW: twoWheeler ? acKwFromHours(battery!, Number(hours)) : undefined,
+    });
     setEditing(false);
   };
 
@@ -186,21 +221,39 @@ function CarPicker({ value, onChange }: { value?: TripVehicle; onChange: (vehicl
     return (
       <div className="rqr-carform">
         <Segmented<TripVehicle["kind"]> label="Vehicle type" value={kind} onChange={setKind} options={[{ id: "car", label: "Car" }, { id: "two-wheeler", label: "Two-wheeler" }]} />
-        <Field label="Battery size" hint="On the brochure or your car’s app, as kWh.">
-          <NumberBox label="Battery size in kWh" value={battery} onChange={setBattery} unit="kWh" placeholder="30.2" />
-        </Field>
+        <Dial
+          label="Battery size"
+          name="Battery size in kWh"
+          value={battery}
+          onChange={setBattery}
+          unit="kWh"
+          {...(twoWheeler ? { min: 1, max: 8, step: 0.1, bump: 0.1, start: 3 } : { min: 10, max: 120, step: 0.5, bump: 0.5, start: 30 })}
+        />
+        <span className="rqr-field__h">On the brochure or in your {twoWheeler ? "scooter’s" : "car’s"} app.</span>
         <div className="rqr-field">
           <span className="rqr-field__l">Plug it charges with</span>
-          <FilterChips label="Plug it charges with" options={TRIP_PLUGS.map((plug) => ({ id: plug, label: plug }))} active={plugs} onToggle={(plug) => setPlugs((current) => {
-            const next = new Set(current);
-            if (next.has(plug)) next.delete(plug); else next.add(plug);
-            return next;
-          })} />
-          <span className="rqr-field__h">Most Indian cars use CCS2 for fast charging and Type 2 for slow.</span>
+          <FilterChips label="Plug it charges with" options={TRIP_PLUGS.map((plug) => ({ id: plug, label: plug }))} active={plugs} onToggle={(plug) => {
+            setPlugsTouched(true);
+            setPlugs((current) => {
+              const next = new Set(current);
+              if (next.has(plug)) next.delete(plug); else next.add(plug);
+              return next;
+            });
+          }} />
+          <span className="rqr-field__h">{twoWheeler ? "Most scooters charge from a home socket." : "Most Indian cars use CCS2 for fast charging and Type 2 for slow."}</span>
         </div>
-        <Field label="Fastest charging it takes (optional)" hint="Leave empty if you don’t know; we’ll use each charger’s own speed.">
-          <NumberBox label="Fastest charging in kW" value={fast} onChange={setFast} unit="kW" placeholder="50" />
-        </Field>
+        {twoWheeler ? (
+          <div className="rqr-field">
+            <span className="rqr-field__l">A full charge at home takes</span>
+            <Segmented label="A full charge at home takes" value={hours} onChange={setHours} options={CHARGE_HOURS.map((h) => ({ id: h, label: `${h} h` }))} />
+            <span className="rqr-field__h">This tells us how fast it charges at a charging point too.</span>
+          </div>
+        ) : (
+          <div className="rqr-field">
+            <span className="rqr-field__l">Fastest charging it takes</span>
+            <Segmented label="Fastest charging it takes" value={fast} onChange={setFast} options={[{ id: "", label: "Not sure" }, ...FAST_KW.map((kw) => ({ id: kw, label: `${kw} kW` }))]} />
+          </div>
+        )}
         <div className="rqr-row2">
           <button type="button" className="rqr-btn is-soft rq-press" onClick={() => setManual(false)}>Search instead</button>
           <button type="button" className="rqr-btn is-ink rq-press" disabled={!manualReady} onClick={useManual}>Use these details</button>
@@ -251,21 +304,14 @@ export function TripForm({ fromLabel, origin, prefs, pending, error, onSubmit, o
 }) {
   const formId = useId();
   const [to, setTo] = useState<TripPlace | null>(initial?.to ?? null);
-  const [charge, setCharge] = useState(initial ? String(initial.chargePct) : "");
-  const [range, setRange] = useState(initial ? String(initial.rangeKm) : "");
+  const [chargePct, setCharge] = useState<number | null>(initial?.chargePct ?? null);
+  const [rangeKm, setRange] = useState<number | null>(initial?.rangeKm ?? null);
   const [vehicle, setVehicle] = useState<TripVehicle | undefined>(initial?.vehicle ?? prefs.vehicle);
   const [reserve, setReserve] = useState(String(initial?.reservePct ?? prefs.reservePct));
   const [chargeTo, setChargeTo] = useState(String(initial?.chargeToPct ?? prefs.chargeToPct));
 
-  const chargePct = typed(charge);
-  const rangeKm = typed(range);
-  const problems = useMemo(() => {
-    const list: string[] = [];
-    if (!origin) list.push("Turn on location so we know where you’re starting.");
-    if (chargePct !== null && (chargePct < 1 || chargePct > 100)) list.push("Battery must be between 1 and 100%.");
-    if (rangeKm !== null && rangeKm < 1) list.push("Range shown must be at least 1 km.");
-    return list;
-  }, [origin, chargePct, rangeKm]);
+  const problems = useMemo(() => (origin ? [] : ["Turn on location so we know where you’re starting."]), [origin]);
+  const twoWheeler = vehicle?.kind === "two-wheeler";
   const ready = Boolean(origin && to && vehicle && chargePct && rangeKm) && !problems.length;
 
   const submit = (event: FormEvent) => {
@@ -296,15 +342,16 @@ export function TripForm({ fromLabel, origin, prefs, pending, error, onSubmit, o
       </div>
 
       <h3 className="rqr-h3">Your battery now</h3>
-      <div className="rqr-row2">
-        <Field label="Battery">
-          <NumberBox label="Battery now in percent" value={charge} onChange={setCharge} unit="%" placeholder="72" />
-        </Field>
-        <Field label="Range shown">
-          <NumberBox label="Range your car shows in km" value={range} onChange={setRange} unit="km" placeholder="210" />
-        </Field>
-      </div>
-      <p className="rqr-field__h rqr-trip__hint">Read both off your dashboard now. The range your car shows already knows how it’s been driven.</p>
+      <Dial label="Battery" name="Battery now in percent" value={chargePct} onChange={setCharge} min={1} max={100} step={1} bump={1} start={50} unit="%" />
+      <Dial
+        label="Range shown"
+        name="Range your car shows in km"
+        value={rangeKm}
+        onChange={setRange}
+        unit="km"
+        {...(twoWheeler ? { min: 5, max: 250, step: 1, bump: 5, start: 80 } : { min: 5, max: 700, step: 1, bump: 5, start: 200 })}
+      />
+      <p className="rqr-field__h rqr-trip__hint">Slide or tap − / + to match your dashboard now. The range it shows already knows how you’ve been driving.</p>
 
       <h3 className="rqr-h3">Your car</h3>
       <CarPicker value={vehicle} onChange={setVehicle} />
@@ -360,7 +407,7 @@ function StopItem({ stop, index }: { stop: TripStop; index: number }) {
 
 type TripStop = TripResult["stops"][number];
 
-export function TripResultView({ result, request, refreshing, error, onEdit, onClose, onRefresh }: {
+export function TripResultView({ result, request, refreshing, error, onEdit, onClose, onRefresh, onAdjust }: {
   result: TripResult;
   request: TripRequest;
   refreshing: boolean;
@@ -368,8 +415,11 @@ export function TripResultView({ result, request, refreshing, error, onEdit, onC
   onEdit: () => void;
   onClose: () => void;
   onRefresh: () => void;
+  /** Check again with one setting changed, e.g. a bigger reserve for a fast highway. */
+  onAdjust: (patch: Partial<TripRequest>) => void;
 }) {
   const verdict = tripVerdict(result);
+  const notes = tripNotes(result, request);
   const toLabel = result.to.label || "your destination";
   return (
     <section className="rqr-trip" aria-label={`Trip to ${toLabel}`}>
@@ -386,6 +436,22 @@ export function TripResultView({ result, request, refreshing, error, onEdit, onC
         <div><dt>{result.status === "unreachable" ? "Traffic" : "Charging"}</dt><dd>{result.status === "unreachable" ? (result.trafficDelayMinutes ? `+${durationText(result.trafficDelayMinutes)}` : "Clear") : result.chargeMinutes ? durationText(result.chargeMinutes) : "None"}</dd></div>
       </dl>
       {result.status !== "unreachable" && result.trafficDelayMinutes > 0 ? <p className="rqr-trip__traffic"><MaterialSymbol name="schedule" />Includes {durationText(result.trafficDelayMinutes)} of traffic on the way right now.</p> : null}
+
+      {notes.length ? (
+        <ul className="rqr-notes" aria-label="Good to know">
+          {notes.map((note) => (
+            <li key={note.id} className={cn("rqr-note", `is-${note.id}`)}>
+              <MaterialSymbol name={note.id === "hills" ? "info" : "warning"} />
+              <span>
+                {note.text}
+                {note.action ? (
+                  <button type="button" className="rqr-link rq-press" disabled={refreshing} onClick={() => onAdjust(note.action!.patch)}>{note.action.label}</button>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {result.status === "unreachable" ? (
         <div className="rqr-help">
@@ -435,7 +501,7 @@ export function TripResultView({ result, request, refreshing, error, onEdit, onC
 
       <p className="rqr-src">
         Route and live traffic from TomTom.{result.sources.chargers ? " Chargers on the way from TomTom; free or busy only where the charging company shares it live." : ""}{" "}
-        Battery use comes from the range your car showed. Charging times are estimates{result.vehicle.curveUsed ? " from your car’s charging curve" : ""}.
+        Battery use comes from the range your car showed{result.energy?.hills ? `, with hills from TomTom’s elevation data (estimated for a vehicle of about ${result.energy.weightKg} kg with people on board)` : ""}. Charging times are estimates{result.vehicle.curveUsed ? " from your car’s charging curve" : ""}.
         {result.sources.specs ? <> Car details from <a href={OPEN_EV_DATA.url} target="_blank" rel="noopener noreferrer">{OPEN_EV_DATA.label}</a>.</> : null}
       </p>
     </section>

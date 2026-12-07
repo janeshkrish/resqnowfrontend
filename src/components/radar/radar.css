@@ -603,6 +603,20 @@
 .rqr-route .rqr-input { background: rgba(118, 118, 128, 0.08); box-shadow: none; }
 .rqr-route .rqr-input:focus-within { background: #FFFFFF; box-shadow: inset 0 0 0 2px var(--rqr-ink2); }
 
+/* A number set by sliding or tapping, never typed. */
+.rqr-dial { margin-bottom: 10px; padding: 12px 12px 8px; border-radius: 16px; background: #FFFFFF; box-shadow: 0 0 0 0.5px var(--rqr-line); }
+.rqr-dial__top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rqr-dial__v { color: var(--rqr-ink); font-family: "Plus Jakarta Sans", "Manrope", system-ui, sans-serif; font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -0.4px; }
+.rqr-dial__v small { margin-left: 2px; color: var(--rqr-mute); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.rqr-dial.is-unset .rqr-dial__v { color: var(--rqr-blue); font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.rqr-dial__row { display: flex; align-items: center; gap: 10px; }
+.rqr-dial__b { flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--rqr-fill); color: var(--rqr-ink); font-size: 22px; line-height: 1; font-weight: 700; }
+.rqr-dial input[type="range"] { flex: 1; min-width: 0; height: 44px; margin: 0; background: transparent; accent-color: var(--rqr-ink2); cursor: pointer; }
+.rqr-dial.is-unset input[type="range"] { opacity: 0.5; }
+.rqr-carform .rqr-dial { margin-top: 2px; margin-bottom: 4px; padding: 10px 0 4px; box-shadow: none; }
+/* Every plug in view at once, so the ones already picked are never off to the side. */
+.rqr-carform .rqr-filters { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
+
 .rqr-search { display: flex; flex-direction: column; gap: 8px; }
 .rqr-results { margin: 0; padding: 0 12px; list-style: none; border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 0.5px var(--rqr-line), 0 10px 24px -16px rgba(16, 24, 40, 0.4); }
 .rqr-results li { border-bottom: 1px solid var(--rqr-line); }
@@ -646,6 +660,12 @@
 .rqr-trip .rqr-stats { margin-bottom: 8px; }
 .rqr-trip__traffic { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; color: #475467; font-size: 12.5px; font-weight: 500; }
 .rqr .rqr-trip__traffic .rq-symbol { color: #B54708; font-size: 16px; }
+.rqr-notes { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; }
+.rqr-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #FFF6E6; color: #5C3B07; font-size: 12.5px; line-height: 1.45; font-weight: 500; }
+.rqr-note.is-hills { background: rgba(37, 99, 235, 0.07); color: #1E3A8A; }
+.rqr .rqr-note .rq-symbol { flex: none; margin-top: 1px; color: #B54708; font-size: 17px; }
+.rqr .rqr-note.is-hills .rq-symbol { color: var(--rqr-blue); }
+.rqr-note .rqr-link { display: block; height: auto; margin-top: 4px; padding: 4px 0; font-weight: 700; }
 .rqr-trip .rqr-actions { margin-bottom: 16px; }
 .rqr-trip .rqr-help { margin-bottom: 12px; }
 

@@ -253,15 +253,17 @@ export function SheetHead({ title, sub, action }: { title: string; sub?: string;
   );
 }
 
-export function FilterChips<T extends string>({ options, active, onToggle, label }: {
+export function FilterChips<T extends string>({ options, active, onToggle, label, lead }: {
   options: Array<{ id: T; label: string }>;
   active: ReadonlySet<T>;
   onToggle: (id: T) => void;
   label: string;
+  /** Something shown first in the same row, such as an action chip; not one of the filters. */
+  lead?: ReactNode;
 }) {
-  if (!options.length) return null;
-  return (
-    <div className="rqr-filters" role="group" aria-label={label}>
+  if (!options.length && !lead) return null;
+  const chips = (
+    <div className={lead ? "rqr-filters__set" : "rqr-filters"} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.id}
@@ -275,6 +277,7 @@ export function FilterChips<T extends string>({ options, active, onToggle, label
       ))}
     </div>
   );
+  return lead ? <div className="rqr-filters">{lead}{chips}</div> : chips;
 }
 
 export function Segmented<T extends string>({ options, value, onChange, label }: {
@@ -284,7 +287,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
   label: string;
 }) {
   return (
-    <div className="rqr-seg" role="group" aria-label={label}>
+    <div className="rqr-seg" role="group" aria-label={label} style={options.length === 2 ? undefined : { gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
       {options.map((option) => (
         <button key={option.id} type="button" aria-pressed={value === option.id} className={cn(value === option.id && "is-on")} onClick={() => onChange(option.id)}>
           {option.label}
@@ -464,7 +467,7 @@ export function StationDetail({ station: e, source, onClose }: { station: EvView
 
       {e.live ? (
         <div className="rqr-live is-on" role="status">
-          <MaterialSymbol name="sensors" />
+          <MaterialSymbol name="bolt" />
           <div><b>{e.live.free} of {e.live.total} free now</b><span>Shared live by the charging company.</span></div>
         </div>
       ) : (

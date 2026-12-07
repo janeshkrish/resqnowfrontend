@@ -251,7 +251,7 @@ export function TomTomMapSurface({
   return (
     <div className={cn("relative h-full min-h-[240px] w-full bg-slate-100", className)}>
       {/* Inline, because the map library's own stylesheet sets its box to position: relative, which would collapse it. */}
-      <div ref={containerRef} role="application" aria-label={ariaLabel} data-map-provider="tomtom" style={{ position: "absolute", inset: 0 }} />
+      <div ref={containerRef} role="application" aria-label={ariaLabel} data-map-provider="tomtom" data-lines={loaded ? polylines.length : 0} style={{ position: "absolute", inset: 0 }} />
       {!loaded && (
         <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-slate-100 text-sm font-semibold text-slate-500">
           Loading live map…

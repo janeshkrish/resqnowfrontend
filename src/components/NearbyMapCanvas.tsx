@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 // The live radar is on TomTom's map; every other map in the app stays on Mappls.
 import { TomTomMapSurface } from "@/lib/mapProvider/TomTomMapSurface";
-import type { MapCameraSpec, MapCircleSpec, MapMarkerSpec, MapPoint } from "@/lib/mapProvider/types";
+import type { MapCameraSpec, MapCircleSpec, MapMarkerSpec, MapPoint, MapPolylineSpec } from "@/lib/mapProvider/types";
 
 type Position = [number, number];
 
@@ -32,6 +32,8 @@ type Props = {
   rightPadding: number;
   /** Room kept on the left, e.g. for a side panel; 24 when there is none. */
   leftPadding?: number;
+  /** A road route drawn on the map, e.g. a checked EV trip. */
+  route?: Position[];
   /** A tap on the map itself, not on a pin. */
   onMapTap?: () => void;
   onUnavailable?: () => void;
@@ -48,7 +50,7 @@ const NAME_CARD_ROOM = 64;
 const PIN_SIDE_ROOM = 96;
 
 export function NearbyMapCanvas({
-  center, userPosition, pins, focus, zoomToFocus = false, topPadding, bottomPadding, rightPadding, leftPadding = 24,
+  center, userPosition, pins, focus, zoomToFocus = false, topPadding, bottomPadding, rightPadding, leftPadding = 24, route,
   onMapTap, onUnavailable, ariaLabel = "Live radar map", fallbackDescription = "You can still browse everything nearby below.",
 }: Props) {
   const lastPinTap = useRef(0);
@@ -77,6 +79,10 @@ export function NearbyMapCanvas({
     { id: "user-outer", center: point(userPosition), radiusMeters: 260, fillColor: "#283048", fillOpacity: 0.05 },
     { id: "user-inner", center: point(userPosition), radiusMeters: 120, fillColor: "#283048", fillOpacity: 0.09 },
   ] : [], [userPosition]);
+
+  const polylines = useMemo<MapPolylineSpec[]>(() => (route && route.length > 1
+    ? [{ id: "trip-route", points: route.map(point), color: "#283048", width: 5, opacity: 0.85 }]
+    : []), [route]);
 
   const handleMapClick = useCallback(() => {
     if (!onMapTap) return;
@@ -107,7 +113,7 @@ export function NearbyMapCanvas({
       className="radar-map h-full w-full"
       markers={markers}
       circles={circles}
-      polylines={[]}
+      polylines={polylines}
       camera={camera}
       onMapClick={handleMapClick}
       onUnavailable={onUnavailable}

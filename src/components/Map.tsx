@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { animate, motion, useDragControls, useMotionValue, useReducedMotion, type PanInfo } from "framer-motion";
 import { useSearchParams } from "react-router-dom";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 
 import { NearbyMapCanvas, type RadarPin } from "@/components/NearbyMapCanvas";
 import { LoadingLine } from "@/components/loading/LoadingLine";
@@ -25,7 +25,8 @@ import {
   TechnicianCard,
   TechnicianProfile,
 } from "@/components/radar/RadarParts";
-import { placeDetail, placePinHtml, placePinSize, technicianPinHtml, technicianPinSize } from "@/components/radar/pins";
+import { placeDetail, placePinHtml, placePinSize, technicianPinHtml, technicianPinSize, tripMarkHtml, tripMarkSize } from "@/components/radar/pins";
+import { TripChip, TripCta, TripForm, TripResultView } from "@/components/radar/TripCheck";
 import {
   byFastest,
   evFilterOptions,
@@ -43,6 +44,8 @@ import {
 import { useGeolocation } from "@/hooks/useGeolocation";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { apiUrl } from "@/lib/api";
+import { brandOf, initialsOf } from "@/lib/brands";
+import { checkEvTrip, googleMapsTripUrl, loadTripPrefs, saveTripPrefs, tripVerdict, type TripPrefs, type TripRequest, type TripResult } from "@/lib/evTrip";
 import { EV_SEARCH_RADIUS_METERS, EVStationsError, fetchEvStations, formatRadius, nextSearchAnchor } from "@/lib/evCharging";
 import { FUEL_SEARCH_RADIUS_METERS, FuelStationsError, fetchFuelStations } from "@/lib/fuelStations";
 import { fetchFuelPrices } from "@/lib/homeApi";
@@ -59,6 +62,8 @@ type Detail = { kind: Layer; id: string; from: "normal" | "full" } | null;
 type Sort = "near" | "fast";
 /** Where the sheet sits: a snap, or the height a single place's page opens at. */
 type Position = Snap | "detail";
+/** The trip check: filling it in, or its answer on the map. */
+type Trip = { stage: "form"; draft?: TripRequest } | { stage: "result"; request: TripRequest; result: TripResult } | null;
 
 const LAYERS: Array<{ id: Layer; label: string; icon: string; param: string | null }> = [
   { id: "tech", label: "Technicians", icon: "engineering", param: null },
@@ -109,10 +114,14 @@ const RadarMap = () => {
   const [anchor, setAnchor] = useState<{ lat: number; lng: number } | null>(null);
   const [evFilters, setEvFilters] = useState<Set<EvFilter>>(() => new Set());
   const [sort, setSort] = useState<Sort>("near");
+  const [trip, setTrip] = useState<Trip>(null);
+  const [tripPrefs, setTripPrefs] = useState<TripPrefs>(() => loadTripPrefs());
+  const tripMutation = useMutation({ mutationFn: (request: TripRequest) => checkEvTrip(request) });
   const [size, setSize] = useState({ container: 844, sheet: 836, sheetTop: 8, header: DEFAULT_HEADER, fold: 0 });
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const [foldEl, setFoldEl] = useState<HTMLDivElement | null>(null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
   // Starts below the screen so the sheet rises into place when the radar opens.
@@ -226,7 +235,10 @@ const RadarMap = () => {
   const showsMessage = locationOff || (!loading && (query.isError || count === 0));
 
   // ---------- Where the sheet sits ----------
-  const position: Position = !draggable ? "full" : detail ? (snap === "peek" ? "peek" : "detail") : showsMessage && snap === "peek" ? "normal" : snap;
+  const tripResult = trip?.stage === "result" ? trip : null;
+  const position: Position = !draggable ? "full"
+    : trip ? (trip.stage === "form" ? "full" : snap === "peek" ? "peek" : snap === "full" ? "full" : "detail")
+    : detail ? (snap === "peek" ? "peek" : "detail") : showsMessage && snap === "peek" ? "normal" : snap;
   const short = size.container <= 700;
   const offsets = useMemo<Record<Position, number>>(() => {
     const normalVisible = (size.fold || DEFAULT_FOLD) + 14 + NAV_CLEARANCE;
@@ -251,7 +263,7 @@ const RadarMap = () => {
 
   const onDragEnd = (_event: unknown, info: PanInfo) => {
     const projected = sheetY.get() + info.velocity.y * 0.18;
-    const stops: Position[] = detail ? ["detail", "peek"] : ["full", "normal", "peek"];
+    const stops: Position[] = trip?.stage === "form" ? ["full"] : tripResult ? ["full", "detail", "peek"] : detail ? ["detail", "peek"] : ["full", "normal", "peek"];
     const next = stops.reduce((best, key) => (Math.abs(offsets[key] - projected) < Math.abs(offsets[best] - projected) ? key : best), stops[0]);
     // Always settle, even onto the same height, so the sheet springs back into place.
     animate(sheetY, offsets[next], { type: "spring", stiffness: 380, damping: 38 });
@@ -282,6 +294,7 @@ const RadarMap = () => {
       return params;
     }, { replace: true });
     setDetail(null);
+    setTrip(null);
     setZoomedIn(false);
     setSnap("normal");
   };
@@ -308,11 +321,35 @@ const RadarMap = () => {
     setDetail(null);
   };
 
+  // ---------- Trip check ----------
+  const openTrip = () => {
+    setDetail(null);
+    tripMutation.reset();
+    setTrip({ stage: "form" });
+  };
+  const closeTrip = () => {
+    setTrip(null);
+    tripMutation.reset();
+    setSnap("normal");
+  };
+  const runTrip = (request: TripRequest, nextPrefs?: TripPrefs) => {
+    if (nextPrefs) {
+      setTripPrefs(nextPrefs);
+      saveTripPrefs(nextPrefs);
+    }
+    tripMutation.mutate(request, {
+      onSuccess: (result) => {
+        setTrip({ stage: "result", request, result });
+        setSnap("normal");
+      },
+    });
+  };
+
   // A map tap folds the sheet to show the whole map, and a second tap brings it back.
   const onMapTap = useCallback(() => {
-    if (!draggable || showsMessage || position === "full") return;
+    if (!draggable || (!trip && showsMessage) || position === "full") return;
     if (position === "peek") expand(); else collapse();
-  }, [draggable, showsMessage, position, expand, collapse]);
+  }, [draggable, trip, showsMessage, position, expand, collapse]);
   // Without a map the cards are all there is, so keep them open.
   const onMapUnavailable = useCallback(() => setSnap("normal"), []);
 
@@ -321,6 +358,29 @@ const RadarMap = () => {
   const mapCenter: [number, number] = userPosition ?? DEFAULT_CENTER;
 
   const pins: RadarPin[] = useMemo(() => {
+    if (tripResult) {
+      const { result } = tripResult;
+      const stopPins = result.stops.map((stop, index) => {
+        const brand = brandOf(stop.brand);
+        const label = `${stop.plug.kw} kW`;
+        return {
+          id: `trip-stop-${stop.id}`, lat: stop.lat, lng: stop.lng, zIndex: 300 + index,
+          html: placePinHtml({ name: stop.name, logo: brand?.logo ?? null, initials: initialsOf(brand?.name ?? stop.name), label, selected: false, tone: "fast" }),
+          visual: { kind: "ev" as const, accessibleLabel: `Stop ${index + 1}: ${stop.name}`, label, selected: false },
+          ...placePinSize(label, false),
+        };
+      });
+      const marks = [
+        { id: "trip-end", kind: "end" as const, at: result.to, name: result.to.label || "Destination" },
+        ...(result.runsOutAt ? [{ id: "trip-out", kind: "out" as const, at: result.runsOutAt, name: "Battery would run out here" }] : []),
+      ].map((mark) => ({
+        id: mark.id, lat: mark.at.lat, lng: mark.at.lng, zIndex: 450,
+        html: tripMarkHtml(mark.kind, mark.name),
+        visual: { kind: "ev" as const, accessibleLabel: mark.name, selected: false },
+        ...tripMarkSize,
+      }));
+      return [...stopPins, ...marks];
+    }
     if (layer === "tech") {
       return technicians.map((t, index) => {
         const view = techViews[index];
@@ -352,9 +412,15 @@ const RadarMap = () => {
         onClick: () => select(layer, station.id, true),
       }];
     });
-  }, [layer, technicians, techViews, techId, evStations, shownEv, evId, fuelStations, fuelViews, fuelId, select]);
+  }, [tripResult, layer, technicians, techViews, techId, evStations, shownEv, evId, fuelStations, fuelViews, fuelId, select]);
 
+  // A checked trip frames its whole route, drawn on the map.
+  const tripRoute = tripResult?.result.route;
   const focus: Array<[number, number]> = useMemo(() => {
+    if (tripRoute?.length) {
+      const step = Math.max(1, Math.floor(tripRoute.length / 40));
+      return [...tripRoute.filter((_, index) => index % step === 0), tripRoute[tripRoute.length - 1]];
+    }
     if (layer === "tech") {
       const t = technicians.find((x) => x.id === techId);
       return t ? [[t.latitude, t.longitude]] : [];
@@ -362,7 +428,7 @@ const RadarMap = () => {
     const list = layer === "ev" ? evStations : fuelStations;
     const s = list.find((x) => x.id === (layer === "ev" ? evId : fuelId));
     return s && typeof s.latitude === "number" && typeof s.longitude === "number" ? [[s.latitude, s.longitude]] : [];
-  }, [layer, technicians, techId, evStations, evId, fuelStations, fuelId]);
+  }, [tripRoute, layer, technicians, techId, evStations, evId, fuelStations, fuelId]);
 
   const visibleSheet = draggable ? size.sheet - offsets[position] : 0;
   const bottomPadding = draggable ? Math.max(24, Math.min(visibleSheet, size.container - 220)) + 12 : 24;
@@ -465,7 +531,7 @@ const RadarMap = () => {
     return (
       <>
         <SheetHead title={summary[layer].title} sub={summary[layer].sub} action={seeAll} />
-        {layer === "ev" ? <FilterChips label="Filter chargers" options={evOptions} active={activeFilters} onToggle={toggleFilter} /> : null}
+        {layer === "ev" ? <FilterChips label="Filter chargers" options={evOptions} active={activeFilters} onToggle={toggleFilter} lead={<TripChip onOpen={openTrip} />} /> : null}
         {layer === "fuel" ? priceStrip : null}
         <div className="rqr-cards" role="list" aria-label={summary[layer].title}>
           {layer === "tech" && techViews.map((t) => (
@@ -507,6 +573,7 @@ const RadarMap = () => {
         <>
           {layer === "ev" ? (
             <>
+              <TripCta onOpen={openTrip} />
               <Segmented<Sort> label="Sort chargers" value={sort} onChange={setSort} options={[{ id: "near", label: "Nearest" }, { id: "fast", label: "Fastest" }]} />
               <FilterChips label="Filter chargers" options={evOptions} active={activeFilters} onToggle={toggleFilter} />
               <p className="rqr-count">{filtered ? `${shownEv.length} of ${plural(evViews.length, "charger")}` : `${plural(evViews.length, "charger")}`} · {sort === "fast" ? "fastest first" : "nearest first"}</p>
@@ -547,6 +614,19 @@ const RadarMap = () => {
 
   // ---------- Peek ----------
   const peek = () => {
+    if (tripResult) {
+      const verdict = tripVerdict(tripResult.result);
+      return (
+        <PeekBar
+          icon={verdict.icon}
+          tone="ev"
+          title={verdict.title}
+          sub={verdict.sub || `${Math.round(tripResult.result.distanceKm)} km to ${tripResult.result.to.label || "your destination"}`}
+          onExpand={expand}
+          action={tripResult.result.status === "unreachable" ? undefined : <DirectionsButton href={googleMapsTripUrl(tripResult.result)} name={tripResult.result.to.label || "your destination"} size="lg" />}
+        />
+      );
+    }
     if (openPlace && detail) {
       const station = detailEv ?? detailFuel;
       return (
@@ -564,6 +644,33 @@ const RadarMap = () => {
   };
 
   const body = () => {
+    if (trip?.stage === "form") {
+      return (
+        <TripForm
+          fromLabel={coordinates ? place?.title || "Your location" : "Location off"}
+          origin={coordinates ? { lat: coordinates.lat, lng: coordinates.lng } : null}
+          prefs={tripPrefs}
+          initial={trip.draft}
+          pending={tripMutation.isPending}
+          error={tripMutation.error instanceof Error ? tripMutation.error.message : null}
+          onSubmit={runTrip}
+          onBack={closeTrip}
+        />
+      );
+    }
+    if (tripResult) {
+      return (
+        <TripResultView
+          result={tripResult.result}
+          request={tripResult.request}
+          refreshing={tripMutation.isPending}
+          error={tripMutation.error instanceof Error ? tripMutation.error.message : null}
+          onEdit={() => { tripMutation.reset(); setTrip({ stage: "form", draft: tripResult.request }); }}
+          onClose={closeTrip}
+          onRefresh={() => runTrip(tripResult.request)}
+        />
+      );
+    }
     if (detailTech) return <TechnicianProfile technician={detailTech} onClose={closeDetail} />;
     if (detailEv) return <StationDetail station={detailEv} source={evQuery.data?.source} onClose={closeDetail} />;
     if (detailFuel) return <FuelDetail station={detailFuel} area={area} onClose={closeDetail} />;
@@ -571,7 +678,10 @@ const RadarMap = () => {
     return <div ref={setFoldEl} className="rqr-fold">{cardsView()}</div>;
   };
 
-  const peeking = position === "peek" && !showsMessage;
+  const peeking = position === "peek" && (trip !== null || !showsMessage);
+  // Each new page in the sheet (the trip form, its answer, a place) starts at its top.
+  const page = trip ? `trip:${trip.stage}:${tripResult?.result.checkedAt ?? ""}` : detail ? `${detail.kind}:${detail.id}` : "";
+  useEffect(() => { bodyRef.current?.scrollTo?.({ top: 0 }); }, [page]);
 
   return (
     <div ref={containerRef} className={cn("rqr", locationOff && "is-off", position === "full" && draggable && "is-list")}>
@@ -581,11 +691,12 @@ const RadarMap = () => {
           userPosition={userPosition}
           pins={pins}
           focus={focus}
-          zoomToFocus={zoomedIn}
+          zoomToFocus={zoomedIn || Boolean(tripRoute)}
           topPadding={size.header + 8}
           bottomPadding={bottomPadding}
           rightPadding={32}
           leftPadding={draggable ? 24 : PANEL_ROOM}
+          route={tripRoute}
           onMapTap={onMapTap}
           onUnavailable={onMapUnavailable}
           ariaLabel={`Map of ${layerInfo.label.toLowerCase()} near you`}
@@ -620,7 +731,7 @@ const RadarMap = () => {
       <motion.section
         data-native-map-overlay
         className={cn("rqr-sheet", !draggable && "is-panel", peeking && "is-peek")}
-        aria-label={layerInfo.label}
+        aria-label={trip ? "Will I make it?" : layerInfo.label}
         ref={sheetRef}
         style={draggable ? { y: sheetY } : undefined}
         drag={draggable ? "y" : false}
@@ -660,7 +771,7 @@ const RadarMap = () => {
           ) : null}
           {peeking ? peek() : null}
         </div>
-        <div className={cn("rqr-body", peeking && "is-tucked")} aria-hidden={peeking ? true : undefined}>
+        <div ref={bodyRef} className={cn("rqr-body", peeking && "is-tucked")} aria-hidden={peeking ? true : undefined}>
           {body()}
         </div>
       </motion.section>

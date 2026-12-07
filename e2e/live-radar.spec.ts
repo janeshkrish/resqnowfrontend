@@ -51,8 +51,49 @@ const fuelPrices = {
   ],
 };
 
+// ---------- Trip check ("Will I make it?") answers, shaped as the server sends them ----------
+const places = [
+  { id: "blr", label: "Bengaluru, Karnataka", name: "Bengaluru", address: "Bengaluru, Karnataka", lat: 12.9716, lng: 77.5946 },
+  { id: "pol", label: "Pollachi, Tamil Nadu", name: "Pollachi", address: "Pollachi, Tamil Nadu", lat: 10.6609, lng: 77.0048 },
+  { id: "slm", label: "Salem, Tamil Nadu", name: "Salem", address: "Salem, Tamil Nadu", lat: 11.6643, lng: 78.146 },
+];
+const line = (...points: Array<[number, number]>) => points.flatMap(([lat, lng], i) => {
+  const next = points[i + 1];
+  if (!next) return [[lat, lng]];
+  return Array.from({ length: 10 }, (_, k) => [lat + ((next[0] - lat) * k) / 10, lng + ((next[1] - lng) * k) / 10]);
+});
+const tripBase = { checkedAt: "2026-12-06T09:00:00.000Z", from: { lat: HOME.latitude, lng: HOME.longitude, label: "Race Course" }, reservePct: 15, chargeToPct: 80 };
+const tripWithStops = {
+  ...tripBase, status: "stops", to: { lat: 12.9716, lng: 77.5946, label: "Bengaluru" },
+  distanceKm: 362.4, driveMinutes: 395, trafficDelayMinutes: 18, chargeMinutes: 53, totalMinutes: 448, arriveAt: "2026-12-06T16:28:00.000Z", arrivePct: 17,
+  vehicle: { name: "MG ZS EV", batteryKWh: 50.3, plugs: ["CCS2", "Type 2"], curveUsed: false },
+  stops: [
+    { id: "tomtom:s1", name: "Statiq Highway Hub", brand: "statiq", address: "NH 544, Erode", phone: "9876511111", lat: 11.34, lng: 77.72, atKm: 96, detourMinutes: 2, plug: { type: "CCS2", current: "DC", kw: 60 }, arrivePct: 22, leavePct: 80, chargeMinutes: 31, live: { available: 1, total: 2 } },
+    { id: "tomtom:s2", name: "Tata Power EZ Charge Krishnagiri", brand: "tatapower", lat: 12.52, lng: 78.21, atKm: 270, detourMinutes: 0, plug: { type: "CCS2", current: "DC", kw: 50 }, arrivePct: 18, leavePct: 52, chargeMinutes: 22 },
+  ],
+  route: line([HOME.latitude, HOME.longitude], [11.34, 77.72], [12.52, 78.21], [12.9716, 77.5946]),
+  sources: { route: "TomTom", chargers: "TomTom", specs: "Open EV Data" }, chargersSearched: 6,
+};
+const tripDirect = {
+  ...tripBase, status: "direct", to: { lat: 10.6609, lng: 77.0048, label: "Pollachi" },
+  distanceKm: 41.8, driveMinutes: 58, trafficDelayMinutes: 0, chargeMinutes: 0, totalMinutes: 58, arriveAt: "2026-12-06T09:58:00.000Z", arrivePct: 54,
+  vehicle: { batteryKWh: 30.2, plugs: ["CCS2"], curveUsed: false }, stops: [],
+  route: line([HOME.latitude, HOME.longitude], [10.6609, 77.0048]), sources: { route: "TomTom" },
+};
+const tripShort = {
+  ...tripBase, status: "unreachable", to: { lat: 11.6643, lng: 78.146, label: "Salem" },
+  distanceKm: 166, driveMinutes: 190, trafficDelayMinutes: 7, chargeMinutes: 0, vehicle: { batteryKWh: 30.2, plugs: ["GB/T"], curveUsed: false }, stops: [],
+  runsOutAtKm: 148, reserveAtKm: 131, runsOutAt: { lat: 11.58, lng: 77.98 }, chargersSearched: 3,
+  route: line([HOME.latitude, HOME.longitude], [11.58, 77.98], [11.6643, 78.146]), sources: { route: "TomTom", chargers: "TomTom" },
+};
+const zsEv = { id: "m-zs", name: "MG ZS EV", detail: "suv · 2023", kind: "car", batteryKWh: 50.3, plugs: ["CCS2", "Type 2"], maxDcKW: 76, maxAcKW: 7.4 };
+
 type Reply = { status?: number; body: unknown };
-type Overrides = Partial<Record<"ev" | "fuel", (radius: string) => Reply>>;
+type Overrides = Partial<Record<"ev" | "fuel", (radius: string) => Reply>> & {
+  /** The trip check's answer, given what the app sent. */
+  trip?: (body: Record<string, unknown>) => Reply;
+  models?: (query: string) => Reply;
+};
 const stations = (list: unknown[]) => ({ source: "mappls", radiusMeters: 5000, stations: list, total: list.length, located: list.length });
 
 async function openRadar(page: Page, path = "/map", overrides: Overrides = {}) {
@@ -76,6 +117,18 @@ async function openRadar(page: Page, path = "/map", overrides: Overrides = {}) {
     if (url.pathname === "/api/public/ev-stations") {
       const custom = overrides.ev?.(radius);
       return reply(custom?.status ?? 200, custom?.body ?? stations(evStations));
+    }
+    if (url.pathname === "/api/public/ev-trip" && route.request().method() === "POST") {
+      const custom = overrides.trip?.(JSON.parse(route.request().postData() || "{}"));
+      return custom ? reply(custom.status ?? 200, custom.body) : reply(404, {});
+    }
+    if (url.pathname === "/api/public/ev-models") {
+      const custom = overrides.models?.(url.searchParams.get("q") ?? "");
+      return reply(custom?.status ?? 200, custom?.body ?? { models: [] });
+    }
+    if (url.pathname === "/api/public/location-search") {
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      return reply(200, { results: places.filter((p) => p.name.toLowerCase().startsWith(q.slice(0, 3))) });
     }
     if (url.pathname === "/api/public/fuel-stations") {
       const custom = overrides.fuel?.(radius);
@@ -510,5 +563,175 @@ test.describe("Live radar on a large screen", () => {
     const header = (await page.locator(".rqr-top").boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(430);
     expect(box.y).toBeGreaterThanOrEqual(header.y + header.height);
+  });
+});
+
+test.describe("Will I make it? (EV trip check)", () => {
+  test.use({ geolocation: HOME, permissions: ["geolocation"], timezoneId: "Asia/Kolkata" });
+
+  test("plans charging stops with live traffic and draws the trip on the map", async ({ page, isMobile }) => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const { errors } = await openRadar(page, "/map?layer=ev", {
+      models: (q) => ({ body: { models: q.toLowerCase().includes("zs") ? [zsEv] : [], attribution: { label: "Open EV Data", url: "https://github.com/KilowattApp/open-ev-data" } } }),
+      trip: (body) => { bodies.push(body); return { body: tripWithStops }; },
+    });
+    await page.getByRole("button", { name: /Will I make it\?/ }).click();
+    const form = page.getByRole("form", { name: "Will I make it?" });
+    await expect(form).toBeVisible();
+    await expect(form).toContainText("Race Course");
+    const go = form.getByRole("button", { name: "Check my trip" });
+    await expect(go).toBeDisabled();
+
+    await form.getByRole("searchbox", { name: "Where to?" }).fill("Bengaluru");
+    await form.getByRole("button", { name: /^Bengaluru/ }).click();
+    await expect(form.getByText("Bengaluru", { exact: true })).toBeVisible();
+    await form.getByRole("textbox", { name: "Battery now in percent" }).fill("72");
+    await form.getByRole("textbox", { name: "Range your car shows in km" }).fill("210");
+    await form.getByRole("searchbox", { name: "Search your car" }).fill("zs ev");
+    await form.getByRole("button", { name: /^MG ZS EV/ }).click();
+    await expect(form.locator(".rqr-car")).toContainText("50.3 kWh · CCS2 + Type 2 · fast charges at 76 kW");
+    await form.getByRole("group", { name: "Arrive with at least" }).getByRole("button", { name: "15%" }).click();
+    await expect(go).toBeEnabled();
+    await go.click();
+
+    await expect.poll(() => bodies.length).toBe(1);
+    expect(bodies[0]).toMatchObject({
+      from: { lat: HOME.latitude, lng: HOME.longitude }, to: { lat: 12.9716, lng: 77.5946, label: "Bengaluru" },
+      chargePct: 72, rangeKm: 210, reservePct: 15, chargeToPct: 80, vehicle: { modelId: "m-zs", batteryKWh: 50.3, plugs: ["CCS2", "Type 2"] },
+    });
+
+    const result = page.getByRole("region", { name: "Trip to Bengaluru" });
+    await expect(result.getByRole("status")).toContainText("You’ll make it with 2 charging stops");
+    await expect(result.getByRole("status")).toContainText("Arrive with about 17% · 9:58 pm");
+    await expect(result.locator(".rqr-stats")).toContainText("362 km");
+    await expect(result.locator(".rqr-stats")).toContainText("6 h 35 min");
+    await expect(result.locator(".rqr-stats")).toContainText("53 min");
+    await expect(result).toContainText("Includes 18 min of traffic on the way right now.");
+    await expect(result).toContainText("Checked 2:30 pm · live traffic");
+    const timeline = result.getByRole("list", { name: "Your trip" });
+    await expect(timeline.locator(".rqr-tl__stop")).toHaveCount(2);
+    await expect(timeline.locator(".rqr-tl__stop").first()).toContainText("Statiq Highway Hub");
+    await expect(timeline.locator(".rqr-tl__stop").first()).toContainText("Stop 1 · at 96 km · 2 min off the road");
+    await expect(timeline.locator(".rqr-tl__stop").first()).toContainText("Arrive 22% arrow_forward charge to 80% · about 31 min");
+    await expect(timeline.locator(".rqr-tl__stop").first()).toContainText("1 of 2 CCS2 free now");
+    await expect(timeline.locator(".rqr-tl__stop").nth(1)).toContainText("Free or busy isn’t shared");
+    await expect(timeline).toContainText("Arrive with about 17%");
+    await expect(result).toContainText("Car details from Open EV Data");
+    const start = result.getByRole("link", { name: "Start the trip to Bengaluru in Google Maps" });
+    const href = new URL((await start.getAttribute("href"))!);
+    expect(href.searchParams.get("destination")).toBe("12.9716,77.5946");
+    expect(href.searchParams.get("waypoints")).toBe("11.34,77.72|12.52,78.21");
+
+    // The trip is on the map: its route line, a pin for each stop and the destination.
+    await expect(page.locator("[data-map-provider=tomtom]")).toHaveAttribute("data-lines", "1");
+    await expect(page.locator(".rqr-ppin.is-fast")).toHaveCount(2);
+    await expect(page.locator(".rqr-tmark.is-end")).toHaveCount(1);
+    // The radar's own charger pins are hidden while the trip is shown.
+    await expect(page.locator(".rqr-ppin")).toHaveCount(2);
+
+    if (isMobile) {
+      await expect(sheet(page)).toHaveAttribute("data-snap", "detail");
+      // A map tap folds the trip down to one line, still with a way to start it.
+      await restingHandle(page);
+      // The left edge is kept clear of the route and its pins, so this is a tap on the map itself.
+      await page.mouse.click(16, 240);
+      await expect(sheet(page)).toHaveAttribute("data-snap", "peek");
+      await expect(page.locator(".rqr-peek")).toContainText("You’ll make it with 2 charging stops");
+      await expect(page.locator(".rqr-peek").getByRole("link", { name: /Directions to Bengaluru/ })).toBeVisible();
+      await page.mouse.click(16, 240);
+      await expect(sheet(page)).toHaveAttribute("data-snap", "detail");
+    }
+
+    // Changing the trip keeps what was entered; the car is remembered next time.
+    await result.getByRole("button", { name: "Change trip" }).click();
+    await expect(form.getByRole("textbox", { name: "Battery now in percent" })).toHaveValue("72");
+    await form.getByRole("button", { name: "Back to chargers" }).click();
+    await expect(page.getByRole("form", { name: "Will I make it?" })).toHaveCount(0);
+    await page.getByRole("button", { name: /Will I make it\?/ }).click();
+    await expect(form.locator(".rqr-car")).toContainText("MG ZS EV");
+    await expect(form.getByRole("textbox", { name: "Battery now in percent" })).toHaveValue("");
+    expect(errors).toEqual([]);
+  });
+
+  test("a car that isn't listed can be entered by hand, and a trip within the battery says so plainly", async ({ page }) => {
+    const bodies: Array<Record<string, unknown>> = [];
+    await openRadar(page, "/map?layer=ev", { trip: (body) => { bodies.push(body); return { body: tripDirect }; } });
+    await page.getByRole("button", { name: /Will I make it\?/ }).click();
+    const form = page.getByRole("form", { name: "Will I make it?" });
+    await form.getByRole("searchbox", { name: "Where to?" }).fill("Pollachi");
+    await form.getByRole("button", { name: /^Pollachi/ }).click();
+    await form.getByRole("textbox", { name: "Battery now in percent" }).fill("80");
+    await form.getByRole("textbox", { name: "Range your car shows in km" }).fill("190");
+    await form.getByRole("searchbox", { name: "Search your car" }).fill("nexon");
+    await expect(form.getByText("Not in the list yet. Enter your car’s details instead.")).toBeVisible();
+    await form.getByRole("button", { name: /My car isn’t listed/ }).click();
+    const useIt = form.getByRole("button", { name: "Use these details" });
+    await expect(useIt).toBeDisabled();
+    await form.getByRole("textbox", { name: "Battery size in kWh" }).fill("30.2");
+    await form.getByRole("group", { name: "Plug it charges with" }).getByRole("button", { name: "CCS2", exact: true }).click();
+    await form.getByRole("textbox", { name: "Fastest charging in kW" }).fill("50");
+    await useIt.click();
+    await expect(form.locator(".rqr-car")).toContainText("My car");
+    await expect(form.locator(".rqr-car")).toContainText("30.2 kWh · CCS2 · fast charges at 50 kW");
+    await form.getByRole("button", { name: "Check my trip" }).click();
+
+    await expect.poll(() => bodies.length).toBe(1);
+    expect(bodies[0].vehicle).toEqual({ kind: "car", batteryKWh: 30.2, plugs: ["CCS2"], maxDcKW: 50 });
+    const result = page.getByRole("region", { name: "Trip to Pollachi" });
+    await expect(result.getByRole("status")).toContainText("Yes, you’ll make it");
+    await expect(result.getByRole("status")).toContainText("Arrive with about 54% · 3:28 pm");
+    await expect(result.locator(".rqr-stats")).toContainText("None");
+    await expect(result.locator(".rqr-tl__stop")).toHaveCount(0);
+    expect(new URL((await result.getByRole("link", { name: /Start the trip/ }).getAttribute("href"))!).searchParams.get("waypoints")).toBeNull();
+    await result.getByRole("button", { name: "Close trip check" }).click();
+    await expect(page.getByRole("button", { name: /Will I make it\?/ })).toBeVisible();
+    await expect(page.locator("[data-map-provider=tomtom]")).toHaveAttribute("data-lines", "0");
+  });
+
+  test("when the battery won't last it says where, and offers mobile charging; a failed check can be tried again", async ({ page }) => {
+    let calls = 0;
+    await openRadar(page, "/map?layer=ev", {
+      trip: () => (++calls === 1
+        ? { status: 502, body: { error: "Couldn’t get the route right now. Try again.", code: "ev_trip_route_failed" } }
+        : { body: tripShort }),
+    });
+    await page.evaluate(() => localStorage.setItem("resqnow_ev_trip", JSON.stringify({ vehicle: { kind: "car", batteryKWh: 30.2, plugs: ["GB/T"] }, reservePct: 15, chargeToPct: 80 })));
+    await page.getByRole("button", { name: /Will I make it\?/ }).click();
+    const form = page.getByRole("form", { name: "Will I make it?" });
+    await expect(form.getByRole("group", { name: "Arrive with at least" }).getByRole("button", { name: "15%" })).toHaveAttribute("aria-pressed", "true");
+    await form.getByRole("searchbox", { name: "Where to?" }).fill("Salem");
+    await form.getByRole("button", { name: /^Salem/ }).click();
+    await form.getByRole("textbox", { name: "Battery now in percent" }).fill("60");
+    await form.getByRole("textbox", { name: "Range your car shows in km" }).fill("150");
+    await form.getByRole("button", { name: "Check my trip" }).click();
+    await expect(form.getByRole("alert")).toHaveText("Couldn’t get the route right now. Try again.");
+    await form.getByRole("button", { name: "Check my trip" }).click();
+
+    const result = page.getByRole("region", { name: "Trip to Salem" });
+    await expect(result.getByRole("status")).toContainText("Not on this charge");
+    await expect(result.getByRole("status")).toContainText("Your battery gets to 15% around 131 km, with no charger for your plug before it.");
+    await expect(result.getByRole("list", { name: "Your trip" })).toContainText("Battery would run out");
+    await expect(result.getByRole("link", { name: "Ask for mobile charging" })).toHaveAttribute("href", "/request-service/ev-charging/ev");
+    await expect(page.locator(".rqr-tmark.is-out")).toHaveCount(1);
+    await expect(result.locator(".rqr-stats")).toContainText("+7 min");
+  });
+
+  test("the form fits a small phone without sideways scrolling", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Phone size check");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openRadar(page, "/map?layer=ev");
+    await page.getByRole("button", { name: /Will I make it\?/ }).click();
+    const form = page.getByRole("form", { name: "Will I make it?" });
+    await expect(form).toBeVisible();
+    const body = page.locator(".rqr-body");
+    expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    const go = form.getByRole("button", { name: "Check my trip" });
+    await go.scrollIntoViewIfNeeded();
+    const box = (await go.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    // Nothing in the form is wider than the screen.
+    const wide = await form.evaluate((el) => [...el.querySelectorAll("*")].filter((node) => node.getBoundingClientRect().right > 321).length);
+    expect(wide).toBe(0);
   });
 });

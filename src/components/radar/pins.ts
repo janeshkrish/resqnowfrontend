@@ -41,3 +41,10 @@ export const technicianPinSize = (selected: boolean) => (selected ? { width: 48,
 export const placePinSize = (label: string, selected: boolean) => (label
   ? { width: Math.round(36 + label.length * (selected ? 7.4 : 6.6)), height: selected ? 34 : 30 }
   : { width: selected ? 34 : 30, height: selected ? 34 : 30 });
+
+/** A trip's destination, or the point where the battery would run out: a round marker with an icon. */
+export function tripMarkHtml(kind: "end" | "out", name: string) {
+  const icon = kind === "end" ? "flag" : "warning";
+  return `<div class="rqr-tmark is-${kind}" role="img" aria-label="${escapeHtml(name)}"><span class="rq-symbol" aria-hidden="true">${icon}</span></div>`;
+}
+export const tripMarkSize = { width: 34, height: 34 };

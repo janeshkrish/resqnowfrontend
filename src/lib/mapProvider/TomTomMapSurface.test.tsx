@@ -100,7 +100,8 @@ describe("the live radar on TomTom's map", () => {
     const map = lastMap();
     expect(map.fitBounds).toHaveBeenCalledOnce();
     expect(map.fitBounds.mock.calls[0][0]).toEqual([[77, 11], [77.2, 11.1]]);
-    expect(map.fitBounds.mock.calls[0][1]).toMatchObject({ maxZoom: 15, duration: 0 });
+    // The framing's padding replaces the last move's padding; added together they could leave no room.
+    expect(map.fitBounds.mock.calls[0][1]).toMatchObject({ maxZoom: 15, duration: 0, absolutePadding: true });
 
     view.rerender(<TomTomMapSurface {...props} camera={fit(1)} />);
     expect(map.fitBounds).toHaveBeenCalledOnce();

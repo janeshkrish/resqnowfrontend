@@ -233,7 +233,9 @@ export function TomTomMapSurface({
     }
     const lngs = points.map((p) => p.lng);
     const lats = points.map((p) => p.lat);
-    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: camera.maxZoom, duration: still ? 0 : 900, easing: easeInOut });
+    // absolutePadding: this padding replaces what the last move left behind instead of adding to it;
+    // added together they can leave no room, and the map then refuses to move at all.
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, absolutePadding: true, maxZoom: camera.maxZoom, duration: still ? 0 : 900, easing: easeInOut });
   }, [camera, loaded]);
 
   const retry = useCallback(() => { setFailed(false); setAttempt((n) => n + 1); }, []);

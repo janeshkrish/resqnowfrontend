@@ -42,6 +42,7 @@ type Props = {
 };
 
 const point = ([lat, lng]: Position): MapPoint => ({ lat, lng });
+// The customer's dot sits above ordinary pins but under the chosen one, so a charger where they stand stays readable.
 const userHtml = '<div class="rqr-me" aria-hidden="true"></div>';
 // The map hears a pin tap as well; a map tap this soon after a pin tap is the same tap.
 const PIN_TAP_WINDOW_MS = 350;
@@ -58,7 +59,7 @@ export function NearbyMapCanvas({
   useEffect(() => () => clearTimeout(tapTimer.current), []);
 
   const markers = useMemo<MapMarkerSpec[]>(() => [
-    ...(userPosition ? [{ id: "user", position: point(userPosition), html: userHtml, visual: { kind: 'user' as const, accessibleLabel: 'Your location', color: '#283048' }, width: 22, height: 22, zIndex: 600 }] : []),
+    ...(userPosition ? [{ id: "user", position: point(userPosition), html: userHtml, visual: { kind: 'user' as const, accessibleLabel: 'Your location', color: '#283048' }, width: 22, height: 22, zIndex: 300 }] : []),
     ...pins.map((pin) => ({
       id: pin.id,
       position: { lat: pin.lat, lng: pin.lng },

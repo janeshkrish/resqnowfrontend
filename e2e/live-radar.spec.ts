@@ -342,6 +342,30 @@ test.describe("Live radar", () => {
     expect(await page.locator(".rqr-ppin").first().evaluate((el) => getComputedStyle(el).animationName)).toBe("rqrPinIn");
   });
 
+  test("after flying in to one place, every other view still frames the customer and its own nearest place", async ({ page }) => {
+    // The map warns, and stays where it is, when a framing leaves it no room.
+    const cannotFit: string[] = [];
+    page.on("console", (message) => { if (/cannot fit within canvas/i.test(message.text())) cannotFit.push(message.text()); });
+    await openRadar(page);
+    await expect(page.locator(".rqr-pin.is-sel .rqr-mcard")).toBeInViewport();
+
+    await page.getByRole("tab", { name: "Chargers" }).click();
+    await open(page, "Green Plug Point").click();
+    await expect(page.locator(".rqr-ppin.is-sel .rqr-mcard")).toContainText("Green Plug Point");
+    await page.waitForTimeout(1500);
+
+    // Fuel: the map comes back out to the customer and the nearest pump, whose name card is on screen.
+    await page.getByRole("tab", { name: "Fuel" }).click();
+    await expect(page.locator(".rqr-ppin.is-sel .rqr-mcard")).toContainText("Indian Oil");
+    await expect(page.locator(".rqr-ppin.is-sel .rqr-mcard")).toBeInViewport({ timeout: 5_000 });
+
+    // Technicians: the same for the nearest technician.
+    await page.getByRole("tab", { name: "Technicians" }).click();
+    await expect(page.locator(".rqr-pin.is-sel .rqr-mcard")).toContainText("Arun Kumar");
+    await expect(page.locator(".rqr-pin.is-sel .rqr-mcard")).toBeInViewport({ timeout: 5_000 });
+    expect(cannotFit).toEqual([]);
+  });
+
   test("shows fuel pumps with brand logos and today's prices", async ({ page, isMobile }) => {
     await openRadar(page, "/map?layer=fuel");
 

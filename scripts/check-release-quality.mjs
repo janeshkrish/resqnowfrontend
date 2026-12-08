@@ -76,13 +76,15 @@ function assertUnitReport(report,files,cwd){
 // These existing tests cover responsive behaviors that deliberately do not
 // exist on the other viewport. A skipped case must pass on its counterpart
 // project too; arbitrary skips, fixme and expected-failure annotations fail.
-const viewportRules=[
+// Each skip's reason must match the test's test.skip() text exactly (scripts/e2e-skips-listed.test.mjs checks this).
+export const viewportRules=[
   {project:'desktop',file:'account.spec.ts',title:'with the bottom bar switched off, phones keep the top bar as the way home',reason:'The bottom bar is only on phones'},
   {project:'desktop',file:'customer-tracking.spec.ts',suite:'the card changes size on a phone',reason:'On a wide screen the card sits beside the map and does not move.'},
   {project:'desktop',file:'customer-tracking.spec.ts',suite:'on a phone',reason:'The map beside the card on a wide screen is not moved by the card.'},
   {project:'desktop',file:'finding-technician.spec.ts',title:'on a phone the strip over the map says the same thing',reason:'The card only shrinks to a strip on a phone'},
   {project:'desktop',file:'home-active-request.spec.ts',reason:'The active request card is part of the phone home screen only.'},
-  {project:'desktop',file:'live-radar.spec.ts',suite:'Live radar on a phone',reason:'The draggable sheet is phone-only'},
+  {project:'desktop',file:'live-radar.spec.ts',suite:'Live radar on a phone',reason:'The sliding sheet is phone-only'},
+  {project:'desktop',file:'live-radar.spec.ts',title:'the form fits a small phone without sideways scrolling',reason:'Phone size check'},
   {project:'phone',file:'live-radar.spec.ts',suite:'Live radar on a large screen',reason:'Side panel is for tablets and desktops'},
   {project:'phone',file:'header-fit.spec.ts',suite:'the desktop top bar fits the screen',reason:'phones use their own header'},
 ];

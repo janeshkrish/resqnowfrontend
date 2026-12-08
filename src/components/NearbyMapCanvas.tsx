@@ -88,8 +88,11 @@ export function NearbyMapCanvas({
   const handleMapClick = useCallback(() => {
     if (!onMapTap) return;
     clearTimeout(tapTimer.current);
+    // Measured from this tap, not from when the check runs: picking a pin redraws and moves the map,
+    // and a busy phone can run the check late. A pin tap just before or after this one means a pin was picked.
+    const tappedAt = Date.now();
     tapTimer.current = setTimeout(() => {
-      if (Date.now() - lastPinTap.current > PIN_TAP_WINDOW_MS) onMapTap();
+      if (lastPinTap.current < tappedAt - PIN_TAP_WINDOW_MS) onMapTap();
     }, 120);
   }, [onMapTap]);
 

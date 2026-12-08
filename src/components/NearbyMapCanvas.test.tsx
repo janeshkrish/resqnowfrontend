@@ -76,4 +76,15 @@ describe("Live radar map", () => {
     act(() => { vi.advanceTimersByTime(200); });
     expect(onMapTap).toHaveBeenCalledOnce();
   });
+
+  it("a busy phone that runs the check late still knows the tap picked a pin", () => {
+    const onMapTap = vi.fn();
+    render(<NearbyMapCanvas {...base} pins={[pin("ev-A", 11.02, 76.96)]} focus={[]} onMapTap={onMapTap} />);
+
+    fireEvent.click(screen.getByText("ev-A"));
+    // Picking the pin redraws and moves the map; on a slow phone the clock moves on before the check runs.
+    vi.setSystemTime(Date.now() + 800);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(onMapTap).not.toHaveBeenCalled();
+  });
 });

@@ -82,6 +82,8 @@ export async function runNativeUpgrade({fixtures,env=process.env,reportFile}){
     const state=()=>page.evaluate(()=>window.__acceptance.status());
     const phase=(value)=>until(async()=>{const s=await state();return s.phase===value&&s;},{label:'native phase '+value});
     const check=async()=>{await button('Check for updates').click();await button('Check for updates').waitFor({state:'visible'});};
+    // Press Update now only once it can be pressed; otherwise fail saying why it is greyed out (safe=false: not a safe screen; busy=true: open request or job).
+    const updateNow=async(step)=>{try{await until(()=>button('Update now').isEnabled(),{label:'Update now enabled',timeout:20000});}catch{throw Error(`Update now stayed greyed out before ${step}: ${await page.getByTestId('fixture-update-gate').textContent()} phase=${(await state()).phase}`);}await button('Update now').click();};
     await page.getByTestId('native-marker').waitFor();assert.equal(await page.getByTestId('native-marker').textContent(),'A');
     // Let initial native version stamping complete BEFORE seeding the old code worker.
     await until(()=>page.evaluate(()=>window.__resqnowNativeCode?.phase==='done'),{label:'initial native code stamp'});
@@ -92,16 +94,19 @@ export async function runNativeUpgrade({fixtures,env=process.env,reportFile}){
     for(const code of [1002,1003,1004]){service.select(code);await check();const rejected=await phase('failed');assert.equal(rejected.release.versionCode,code);assert.ok(service.requests.some(r=>r.path===`/assets/${code}.apk`));assert.equal(await device.version(),1001);checks.push('rejected-'+code);}
     service.select(1005);await check();assert.equal(service.requests.some(r=>r.path==='/assets/1005.apk'),false);assert.equal(await device.version(),1001);checks.push('unsupported-sdk');
     service.select(1006);await check();await phase('ready');
-    service.setWork({customer:true});await button('Update now').click();await page.getByRole('status').filter({hasText:'Finish your current request or job'}).waitFor();assert.equal((await state()).phase,'ready');service.setWork({});checks.push('authoritative-customer-work-deferral');
+    service.setWork({customer:true});await updateNow('customer work deferral');await page.getByRole('status').filter({hasText:'Finish your current request or job'}).waitFor();assert.equal((await state()).phase,'ready');checks.push('authoritative-customer-work-deferral');
+    // The next screen asks again: with the request still open, Update now is greyed out and says why; once it is closed, it comes back.
+    await button('Enter payment flow').click();await button('Return to settings').click();await page.getByText('Finish your request first').waitFor();assert.equal(await button('Update now').isDisabled(),true);
+    service.setWork({});await button('Enter payment flow').click();await button('Return to settings').click();await until(()=>button('Update now').isEnabled(),{label:'Update now back after the request closed',timeout:20000});checks.push('customer-open-request-deferral');
     await button('Technician account').click();await button('Simulate accepted job').click();assert.equal(await button('Update now').isDisabled(),true);await button('Clear simulated job').click();
-    service.setWork({technician:true});await button('Update now').click();await page.getByRole('status').filter({hasText:'Finish your current request or job'}).waitFor();assert.equal((await state()).phase,'ready');service.setWork({});checks.push('technician-job-deferral');
+    service.setWork({technician:true});await updateNow('technician job deferral');await page.getByRole('status').filter({hasText:'Finish your current request or job'}).waitFor();assert.equal((await state()).phase,'ready');service.setWork({});checks.push('technician-job-deferral');
     await button('Enter payment flow').click();assert.equal(await button('Update now').isDisabled(),true);await button('Return to settings').click();checks.push('payment-deferral');
     await button('Customer account').click();assert.equal((await page.evaluate(()=>window.__acceptance.storage())).blocked,true);checks.push('storage-guard');
     await page.evaluate(()=>window.__acceptance.evict());await phase('failed');await button('Retry download').click();await phase('ready');checks.push('evicted-candidate-recovery');
-    await button('Update now').click();await phase('permission-required');assert.equal(await device.version(),1001);await button('Allow app updates').click();await device.returnFromDeniedSource();await phase('permission-required');assert.equal(await device.version(),1001);checks.push('permission-denied-return');
+    await updateNow('permission request');await phase('permission-required');assert.equal(await device.version(),1001);await button('Allow app updates').click();await device.returnFromDeniedSource();await phase('permission-required');assert.equal(await device.version(),1001);checks.push('permission-denied-return');
     await button('Allow app updates').click();await device.allowSource();await phase('ready');assert.equal(await device.version(),1001);checks.push('permission-return-does-not-install');
-    await button('Update now').click();await device.cancelInstaller();await phase('ready');assert.equal(await device.version(),1001);checks.push('android-installer-cancel-does-not-retry');
-    await button('Update now').click();await device.confirmUpdate();await until(async()=>await device.version()===1006,{label:'Android-installed B version'});
+    await updateNow('installer cancel');await device.cancelInstaller();await phase('ready');assert.equal(await device.version(),1001);checks.push('android-installer-cancel-does-not-retry');
+    await updateNow('confirmed update');await device.confirmUpdate();await until(async()=>await device.version()===1006,{label:'Android-installed B version'});
     await connection.browser.close().catch(()=>{});connection=null;await device.start();connection=await device.attach();page=connection.page;
     await until(()=>page.getByTestId('native-marker').textContent().then(t=>t==='B'),{label:'new packaged frontend B, not cached A'});
     assert.equal(await page.evaluate(()=>window.__acceptance.identity()),identity);const retained=await page.evaluate(async()=>({theme:localStorage.getItem('vite-ui-theme'),setting:localStorage.getItem('resqnow-acceptance-setting'),api:await(await(await caches.open('resqnow-api-cache')).match('/synthetic/api')).text(),image:await(await(await caches.open('resqnow-image-cache')).match('/synthetic/image')).text(),oldCode:(await caches.keys()).some(n=>n==='workbox-precache-resqnow-acceptance-A'),workers:(await navigator.serviceWorker.getRegistrations()).length}));

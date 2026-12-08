@@ -49,6 +49,8 @@ const PIN_TAP_WINDOW_MS = 350;
 // Room the framing keeps for the chosen pin's name card above it, and for a pin's width at the sides.
 const NAME_CARD_ROOM = 64;
 const PIN_SIDE_ROOM = 96;
+// The name card itself, the gap under it, and a little air: it sits on top of whatever part of the pin is above the spot.
+const NAME_CARD_HEIGHT = 62;
 
 export function NearbyMapCanvas({
   center, userPosition, pins, focus, zoomToFocus = false, topPadding, bottomPadding, rightPadding, leftPadding = 24, route,
@@ -98,7 +100,11 @@ export function NearbyMapCanvas({
 
   const zoomingIn = zoomToFocus && focus.length > 0;
   const points = (zoomingIn ? focus : [userPosition, ...focus]).filter((value): value is Position => value !== null).map(point);
-  const cameraKey = JSON.stringify([points, center, topPadding, bottomPadding, rightPadding, leftPadding]);
+  // A technician's pin stands on its spot (all of it above), a charger's chip is centred on it (half above),
+  // so the chosen technician's name card needs nearly twice the room at the top.
+  const focusedPins = pins.filter((pin) => focus.some(([lat, lng]) => lat === pin.lat && lng === pin.lng));
+  const cardRoom = Math.max(NAME_CARD_ROOM, ...focusedPins.map((pin) => (pin.anchor === "bottom" ? pin.height : pin.height / 2) + NAME_CARD_HEIGHT));
+  const cameraKey = JSON.stringify([points, center, topPadding, bottomPadding, rightPadding, leftPadding, cardRoom]);
   const lastCamera = useRef({ key: "", revision: 0 });
   if (lastCamera.current.key !== cameraKey) {
     lastCamera.current = { key: cameraKey, revision: lastCamera.current.revision + 1 };
@@ -106,7 +112,7 @@ export function NearbyMapCanvas({
   const camera: MapCameraSpec = {
     mode: "fit",
     points: points.length ? points : [point(center)],
-    padding: { top: topPadding + NAME_CARD_ROOM, right: rightPadding + PIN_SIDE_ROOM, bottom: bottomPadding, left: leftPadding + PIN_SIDE_ROOM },
+    padding: { top: topPadding + cardRoom, right: rightPadding + PIN_SIDE_ROOM, bottom: bottomPadding, left: leftPadding + PIN_SIDE_ROOM },
     // Close enough to read the streets around a picked place; the customer alone sits a little further out.
     maxZoom: zoomingIn ? 16 : points.length > 1 ? 15 : 14,
     revision: lastCamera.current.revision,

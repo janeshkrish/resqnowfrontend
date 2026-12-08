@@ -108,11 +108,26 @@ test('an existing application is refused rather than uninstalled or replaced',as
   assert.equal(commands.length,2);assert.ok(commands.every(args=>args[0]==='-s'&&args[1]===env.ANDROID_SERIAL));assert.ok(commands.every(args=>!args.includes('install')&&!args.includes('uninstall')&&!args.includes('clear')));
 });
 test('ADB can seed A once but cannot install B or silently reinstall A',async()=>{
-  assert.equal(typeof api.createEmulatorDriver,'function');let installed=false;const commands=[];const driver=await api.createEmulatorDriver({env,run:async(_command,args)=>{commands.push(args);if(args.includes('emu'))return 'resqnow-updater-acceptance\nOK';if(args.includes('install')){installed=true;return 'Success';}return installed?'versionCode=1001 minSdk=24':'';}});
+  assert.equal(typeof api.createEmulatorDriver,'function');let installed=false;const commands=[];const driver=await api.createEmulatorDriver({env,run:async(_command,args)=>{commands.push(args);if(args.includes('emu'))return 'resqnow-updater-acceptance\nOK';if(args.includes('getprop'))return '1';if(args.includes('pm'))return 'package:/system/framework/framework-res.apk';if(args.includes('install')){installed=true;return 'Success';}return installed?'versionCode=1001 minSdk=24':'';}});
   await assert.rejects(()=>driver.installSeed('/synthetic/1006.apk'),/seed/);await driver.installSeed('/synthetic/1001.apk');await assert.rejects(()=>driver.installSeed('/synthetic/1001.apk'),/seed/);
   assert.equal(commands.filter(args=>args.includes('install')).length,1);assert.ok(commands.every(args=>args[0]==='-s'&&args[1]===env.ANDROID_SERIAL));
 });
 
+test('the seed install waits until Android can take it, then gets a longer time limit',async()=>{
+  // CI run #94: Android 7 had just booted, the install hung and was killed at the 2-minute limit.
+  const log=[];let asks=0;
+  const driver=await api.createEmulatorDriver({env,run:async(_command,args,options)=>{
+    const command=args.slice(2).join(' ');
+    if(args.includes('emu'))return 'resqnow-updater-acceptance\nOK';
+    if(command==='shell getprop sys.boot_completed'){log.push('boot');return '1\n';}
+    if(command==='shell pm path android'){log.push('pm');if(++asks<3)throw Object.assign(Error("Can't find service: package"),{code:1});return 'package:/system/framework/framework-res.apk\n';}
+    if(args.includes('install')){log.push('install '+options.timeout);return 'Success';}
+    return log.some(entry=>entry.startsWith('install'))?'versionCode=1001 minSdk=24':'';
+  }});
+  await driver.installSeed('/synthetic/1001.apk');
+  assert.deepEqual(log.filter(entry=>entry!=='boot'),['pm','pm','pm','install 300000']);
+  await driver.close();
+});
 test('ADB seed-transfer failures preserve bounded process diagnostics without exposing other error fields',async()=>{
   for(const failure of [
     {code:1,signal:null,killed:false,stdout:'Failure [INSTALL_FAILED_INTERNAL_ERROR: synthetic]',stderr:'synthetic adb stderr'},
@@ -120,6 +135,7 @@ test('ADB seed-transfer failures preserve bounded process diagnostics without ex
   ]){
     const driver=await api.createEmulatorDriver({env,run:async(_command,args)=>{
       if(args.includes('emu'))return 'resqnow-updater-acceptance\nOK';
+      if(args.includes('getprop'))return '1';if(args.includes('pm'))return 'package:/system/framework/framework-res.apk';
       if(args.includes('install'))throw Object.assign(Error('Seed transfer failed'),failure,{privateEnvironment:'must-not-be-logged'});
       return '';
     }});
@@ -143,7 +159,7 @@ test('a system UI tap is never retried after uncertain ADB delivery', {timeout:4
   await driver.close();
 });
 test('consent tests must use the explicitly named test APK and keep the real app version unchanged',async()=>{
-  let installed=false;const commands=[];const driver=await api.createEmulatorDriver({env,run:async(_command,args)=>{commands.push(args);if(args.includes('emu'))return 'resqnow-updater-acceptance\nOK';if(args.includes('install')){installed=true;return 'Success';}if(args.includes('instrument'))return 'OK (1 test)';return installed?'versionCode=1001 minSdk=24':'';}});
+  let installed=false;const commands=[];const driver=await api.createEmulatorDriver({env,run:async(_command,args)=>{commands.push(args);if(args.includes('emu'))return 'resqnow-updater-acceptance\nOK';if(args.includes('getprop'))return '1';if(args.includes('pm'))return 'package:/system/framework/framework-res.apk';if(args.includes('install')){installed=true;return 'Success';}if(args.includes('instrument'))return 'OK (1 test)';return installed?'versionCode=1001 minSdk=24':'';}});
   assert.equal(typeof driver.runConsentInstrumentation,'function');await driver.installSeed('/synthetic/1001.apk');await assert.rejects(()=>driver.runConsentInstrumentation('/synthetic/1006.apk'),/test APK/);
   await driver.runConsentInstrumentation('/synthetic/legacy-consent-androidTest.apk');assert.equal(await driver.version(),1001);assert.equal(commands.filter(c=>c.includes('install')).length,2);assert.ok(commands.some(c=>c.includes('instrument')&&c.includes('resqnowHostedAcceptanceOnly')));
 });

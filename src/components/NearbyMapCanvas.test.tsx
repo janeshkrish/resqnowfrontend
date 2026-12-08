@@ -37,8 +37,8 @@ describe("Live radar map", () => {
     expect(captured.camera).toMatchObject({
       mode: "fit",
       points: [{ lat: 11, lng: 77 }, { lat: 11.1, lng: 77.4 }],
-      // Room for the header and sheet, plus the chosen pin's name card above it and a pin's width at the sides.
-      padding: { top: 214, right: 128, bottom: 300, left: 120 },
+      // Room for the header and sheet, plus the chosen pin's name card above it (a 50 px pin standing on its spot: 50 + 62) and a pin's width at the sides.
+      padding: { top: 262, right: 128, bottom: 300, left: 120 },
     });
 
     const revision = captured.camera.revision;

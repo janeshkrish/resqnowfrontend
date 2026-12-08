@@ -91,6 +91,8 @@ const zsEv = { id: "m-zs", name: "MG ZS EV", detail: "suv · 2023", kind: "car",
 
 type Reply = { status?: number; body: unknown };
 type Overrides = Partial<Record<"ev" | "fuel", (radius: string) => Reply>> & {
+  /** Technicians to answer with, instead of the usual two. */
+  tech?: unknown[];
   /** The trip check's answer, given what the app sent. */
   trip?: (body: Record<string, unknown>) => Reply;
   models?: (query: string) => Reply;
@@ -112,7 +114,7 @@ async function openRadar(page: Page, path = "/map", overrides: Overrides = {}) {
     if (url.pathname.startsWith("/uploads/")) return route.fulfill({ contentType: "image/png", body: PHOTO });
     // The radar's map pictures, from TomTom through our server.
     if (url.pathname.startsWith("/api/public/map-tiles/")) return route.fulfill({ contentType: "image/png", body: TILE });
-    if (url.pathname === "/api/technicians/nearby") return reply(200, technicians);
+    if (url.pathname === "/api/technicians/nearby") return reply(200, overrides.tech ?? technicians);
     if (url.pathname === "/api/public/reverse-geocode") return reply(200, { address: { suburb: "Race Course", road: "Race Course Road", city: "Coimbatore" } });
     if (url.pathname === "/api/public/fuel-prices") return reply(200, fuelPrices);
     if (url.pathname === "/api/public/ev-stations") {
@@ -342,6 +344,16 @@ test.describe("Live radar", () => {
     expect(await page.locator(".rqr-ppin").first().evaluate((el) => getComputedStyle(el).animationName)).toBe("rqrPinIn");
   });
 
+  test("a technician far up the map still shows their whole name card, clear of the tabs", async ({ page }) => {
+    // About 8 km north-east, like a real technician the live check found: the framing puts them at the top edge.
+    const far = [{ ...technicians[0], id: "t9", name: "Squad Recovery Service", distance: 8.6, latitude: 11.0868, longitude: 76.9858 }];
+    await openRadar(page, "/map", { tech: far });
+    const card = page.locator(".rqr-pin.is-sel .rqr-mcard");
+    await expect(card).toContainText("Squad Recovery Service");
+    const tabsBottom = async () => { const box = await page.getByRole("tablist", { name: "Show on the map" }).boundingBox(); return box ? box.y + box.height : 0; };
+    await expect.poll(async () => ((await card.boundingBox())?.y ?? -1) - (await tabsBottom()), { timeout: 5_000 }).toBeGreaterThanOrEqual(0);
+  });
+
   test("after flying in to one place, every other view still frames the customer and its own nearest place", async ({ page }) => {
     // The map warns, and stays where it is, when a framing leaves it no room.
     const cannotFit: string[] = [];
@@ -363,6 +375,9 @@ test.describe("Live radar", () => {
     await page.getByRole("tab", { name: "Technicians" }).click();
     await expect(page.locator(".rqr-pin.is-sel .rqr-mcard")).toContainText("Arun Kumar");
     await expect(page.locator(".rqr-pin.is-sel .rqr-mcard")).toBeInViewport({ timeout: 5_000 });
+    // A technician's card sits higher above its spot than a charger's; its name must still clear the tabs.
+    const tabsBottom = async () => { const box = await page.getByRole("tablist", { name: "Show on the map" }).boundingBox(); return box ? box.y + box.height : 0; };
+    await expect.poll(async () => ((await page.locator(".rqr-pin.is-sel .rqr-mcard").boundingBox())?.y ?? -1) - (await tabsBottom()), { timeout: 5_000 }).toBeGreaterThanOrEqual(0);
     expect(cannotFit).toEqual([]);
   });
 

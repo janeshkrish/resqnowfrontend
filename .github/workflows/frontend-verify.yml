@@ -142,7 +142,7 @@ jobs:
           working-directory: frontend
           disable-animations: true
           emulator-options: -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none
-          script: bash android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon
+          script: bash scripts/gradle-retry.sh -p android :app:connectedDebugAndroidTest --no-daemon
       - name: Retain native test reports, never signing intermediates
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

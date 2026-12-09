@@ -27,6 +27,7 @@ function run(outcomes) {
       "  ok) echo 'BUILD SUCCESSFUL'; exit 0 ;;",
       "  429) echo \"> Could not GET 'https://repo.maven.apache.org/x.pom'. Received status code 429 from server: Too Many Requests\"; exit 1 ;;",
       "  test) echo '> There were failing tests.'; exit 1 ;;",
+      "  install) echo 'com.android.ddmlib.InstallException: Failed to install-write all apks'; echo '> There were failing tests.'; exit 1 ;;",
       "esac",
     ].join("\n") + "\n");
     const result = spawnSync("bash", [script, "-p", "android", ":app:assembleDebug"], {
@@ -52,6 +53,13 @@ test("a real failure (a failing test) fails at once, without trying again", () =
   assert.equal(result.runs, 1);
 });
 
+test("an emulator that would not take the test app is tried again (9 Dec, Android 7)", () => {
+  const result = run(["install", "ok"]);
+  assert.equal(result.status, 0);
+  assert.equal(result.runs, 2);
+  assert.match(result.out, /would not take the test app \(attempt 1 of 3\)/);
+});
+
 test("after three refused downloads it gives up and fails", () => {
   const result = run(["429", "429", "429", "ok"]);
   assert.equal(result.status, 1);
@@ -66,4 +74,5 @@ test("CI keeps downloaded Android libraries between runs, except for the signed 
   assert.ok(javaSetups.length >= 4);
   assert.doesNotMatch(release, /cache: gradle/, "the signed release build starts clean");
   assert.match(beforeRelease, /run: bash scripts\/gradle-retry\.sh -p android :app:testDebugUnitTest/);
+  assert.match(beforeRelease, /script: bash scripts\/gradle-retry\.sh -p android :app:connectedDebugAndroidTest/);
 });

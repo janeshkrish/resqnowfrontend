@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';import fs from 'node:fs/promises';import path from 'node:path';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
 import {requireHostedEmulator,androidControl,startFixtureService} from './android-updater-acceptance.mjs';import {fixtureEnvironment} from './android-updater-fixtures.mjs';
 const APP='com.resqnow1.app';const exec=promisify(execFile);
-async function command(cmd,args,options){return (await exec(cmd,args,{...options,timeout:120000,maxBuffer:1024*1024,windowsHide:true})).stdout;}
+async function command(cmd,args,options){return (await exec(cmd,args,{timeout:120000,...options,maxBuffer:1024*1024,windowsHide:true})).stdout;}
 async function until(action,{timeout=120000,label='acceptance condition'}={}){const end=Date.now()+timeout;let last;while(Date.now()<end){try{const value=await action();if(value)return value;}catch(error){last=error;}await new Promise(r=>setTimeout(r,500));}throw Error('Timed out: '+label+(last?' ('+last.message+')':''));}
 export async function createEmulatorDriver({env=process.env,run=command,connect}={}){
   requireHostedEmulator({ci:env.CI==='true',github:env.GITHUB_ACTIONS==='true',serial:env.ANDROID_SERIAL,avd:'resqnow-updater-acceptance'});
   const sdk=env.ANDROID_HOME??env.ANDROID_SDK_ROOT;if(!sdk)throw Error('Android SDK required');const adb=path.join(sdk,'platform-tools',process.platform==='win32'?'adb.exe':'adb'),serial=env.ANDROID_SERIAL;
-  const call=async(...args)=>{
-    try{return await run(adb,['-s',serial,...args],{env:fixtureEnvironment(env)});}
+  const callWith=async(limits,...args)=>{
+    try{return await run(adb,['-s',serial,...args],{env:fixtureEnvironment(env),...limits});}
     catch(error){
       const message=typeof error?.message==='string'?error.message.slice(0,1500):'ADB command failed';
       const code=typeof error?.code==='string'||Number.isInteger(error?.code)?String(error.code).slice(0,64):'unknown';
@@ -15,7 +15,7 @@ export async function createEmulatorDriver({env=process.env,run=command,connect}
       const tail=key=>typeof error?.[key]==='string'?error[key].slice(-2000):'';
       throw Error(`${message}; adb code=${code}, signal=${signal}, terminated=${error?.killed===true}; stdout=${tail('stdout')}; stderr=${tail('stderr')}`);
     }
-  };const avd=(await call('emu','avd','name')).trim().split(/\r?\n/)[0];
+  };const call=(...args)=>callWith({},...args);const avd=(await call('emu','avd','name')).trim().split(/\r?\n/)[0];
   requireHostedEmulator({ci:true,github:true,serial,avd});
   const version=async()=>{const info=await call('shell','dumpsys','package',APP);const raw=/\bversionCode=(\d+)\b/.exec(info);return raw?Number(raw[1]):null;};
   if(await version()!==null)throw Error('ResQNow is already installed: refusing to uninstall, clear or replace it');
@@ -40,7 +40,12 @@ export async function createEmulatorDriver({env=process.env,run=command,connect}
     catch(error){throw Error(error.message+'; '+await systemUiFailure());}
   }
   return {version,
-    async installSeed(apk){if(seeded||path.basename(apk)!=='1001.apk')throw Error('Only seed A may be installed once through ADB');seeded=true;await call('install','-t',apk);assert.equal(await version(),1001);},
+    async installSeed(apk){if(seeded||path.basename(apk)!=='1001.apk')throw Error('Only seed A may be installed once through ADB');seeded=true;
+      // A just-booted Android 7 emulator can say boot is done before its package manager takes installs, and an install
+      // sent then hung until the ADB time limit (CI run #94). Wait until it answers (only questions, so retrying is safe),
+      // then give the one install more time. The install itself is never repeated.
+      await until(async()=>(await call('shell','getprop','sys.boot_completed')).trim()==='1'&&/^package:/m.test(await call('shell','pm','path','android')),{timeout:180000,label:'Android package manager ready for the seed install'});
+      await callWith({timeout:300000},'install','-t',apk);assert.equal(await version(),1001);},
     start:()=>call('shell','am','start','-n',APP+'/.MainActivity'),forceStop:()=>call('shell','am','force-stop',APP),
     async runConsentInstrumentation(apk){
       if(!seeded||path.basename(apk)!=='legacy-consent-androidTest.apk')throw Error('Only the explicit consent test APK is allowed');

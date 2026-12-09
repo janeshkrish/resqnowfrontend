@@ -66,6 +66,18 @@ test("after three refused downloads it gives up and fails", () => {
   assert.equal(result.runs, 3);
 });
 
+test("Android libraries come from Google's copy of Maven Central before Maven Central itself", () => {
+  // 9 Dec 2026: Maven Central kept answering 429 to all three emulator jobs for minutes, longer than any retry waits.
+  const gradle = readFileSync(new URL("../android/build.gradle", import.meta.url), "utf8");
+  const blocks = gradle.split("repositories {").slice(1);
+  assert.equal(blocks.length, 2, "buildscript and allprojects");
+  for (const block of blocks) {
+    const mirror = block.indexOf("https://maven-central.storage-download.googleapis.com/maven2/");
+    assert.ok(mirror >= 0, "the Google mirror is listed");
+    assert.ok(mirror < block.indexOf("mavenCentral()"), "the mirror comes before mavenCentral()");
+  }
+});
+
 test("CI keeps downloaded Android libraries between runs, except for the signed release", () => {
   const [beforeRelease, release] = workflow.split(/\r?\n {2}android-release:/);
   const cached = beforeRelease.match(/cache: gradle/g) ?? [];

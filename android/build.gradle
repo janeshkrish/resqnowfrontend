@@ -4,6 +4,10 @@ buildscript {
     
     repositories {
         google()
+        // Google's byte-identical copy of Maven Central first: Maven Central answers "429 Too Many
+        // Requests" to GitHub's shared CI machines (9 Dec 2026, all three emulator jobs). Maven Central
+        // itself stays as the fallback. scripts/gradle-retry.test.mjs keeps this order.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
         maven { url 'https://maven.mappls.com/repository/mappls/' }
     }
@@ -22,6 +26,10 @@ apply from: "variables.gradle"
 allprojects {
     repositories {
         google()
+        // Google's byte-identical copy of Maven Central first: Maven Central answers "429 Too Many
+        // Requests" to GitHub's shared CI machines (9 Dec 2026, all three emulator jobs). Maven Central
+        // itself stays as the fallback. scripts/gradle-retry.test.mjs keeps this order.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
         maven { url 'https://maven.mappls.com/repository/mappls/' }
     }

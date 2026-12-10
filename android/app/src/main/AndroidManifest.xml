@@ -109,6 +109,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="resqnow" android:host="auth" />
             </intent-filter>
+
+            <!-- A fleet driver's trip link (www.resqnow.org/d/...) opens in the app when it is installed.
+                 Opens without asking once public/.well-known/assetlinks.json carries the release key. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="www.resqnow.org" android:pathPrefix="/d/" />
+                <data android:scheme="https" android:host="resqnow.org" android:pathPrefix="/d/" />
+            </intent-filter>
         </activity>
 
         <!-- "Later" on the app update notification. -->

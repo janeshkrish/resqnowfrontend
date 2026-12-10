@@ -17,6 +17,8 @@ import { FCMWrapper } from "@/components/FCMWrapper";
 import TechnicianProtectedRoute from "@/components/routing/TechnicianProtectedRoute";
 import { APP_NAVIGATE_EVENT } from "@/lib/appNavigation";
 import { lazyWithReload } from "@/lib/lazyWithReload";
+import { tripTokenFromPath } from "@/lib/fleetTrips";
+import { FleetJobsGoToBoard } from "@/components/technician/app/FleetJobsGoToBoard";
 
 import PageLoading from "@/components/loading/PageLoading";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -73,6 +75,7 @@ const TechnicianRegister = lazyWithReload(() => import("./pages/technician/Techn
 const TechnicianVerification = lazyWithReload(() => import("./pages/technician/TechnicianVerification"));
 const TechnicianDashboard = lazyWithReload(() => import("./pages/technician/TechnicianDashboard"));
 const ActiveJob = lazyWithReload(() => import("./pages/technician/ActiveJob"));
+const DriverTrip = lazyWithReload(() => import("./pages/DriverTrip"));
 const TechnicianHistoryPage = lazyWithReload(() => import("./pages/technician/TechnicianHistoryPage"));
 const TechnicianEarningsPage = lazyWithReload(() => import("./pages/technician/TechnicianEarningsPage"));
 const TechnicianReviewsPage = lazyWithReload(() => import("./pages/technician/TechnicianReviewsPage"));
@@ -102,6 +105,10 @@ const resolveRouteFromCustomUrl = (rawUrl: string): string | null => {
   try {
     const parsed = new URL(rawUrl);
     const protocol = String(parsed.protocol || "").toLowerCase();
+    // A fleet driver's trip link, opened from WhatsApp straight into the app.
+    if (protocol === "https:" && /(^|\.)resqnow\.org$/i.test(parsed.hostname) && tripTokenFromPath(parsed.pathname)) {
+      return parsed.pathname;
+    }
     if (!protocol.startsWith("resqnow")) return null;
 
     const hostAndPath = `/${parsed.host}${parsed.pathname}`.replace(/\/{2,}/g, "/");
@@ -238,6 +245,8 @@ const App = () => {
                             <Route path="/auth/success" element={<AuthSuccess />} />
                             {/* ResQNow-Thozhan: a full-screen conversation that fills the request form */}
                             <Route path="/thozhan" element={<ProtectedRoute><VoiceThozhanPage /></ProtectedRoute>} />
+                            {/* A fleet driver's job, opened from the link the owner sent. No login. */}
+                            <Route path="/d/:token" element={<DriverTrip />} />
 
                             {/* Main app routes with AppLayout */}
                             <Route path="/" element={<AppLayout />}>
@@ -282,8 +291,8 @@ const App = () => {
                               <Route path="register" element={<TechnicianRegister />} />
                               <Route path="verification" element={<TechnicianProtectedRoute><TechnicianVerification /></TechnicianProtectedRoute>} />
                               <Route path="dashboard" element={<TechnicianProtectedRoute><TechnicianDashboard /></TechnicianProtectedRoute>} />
-                              <Route path="active-job" element={<TechnicianProtectedRoute><ActiveJob /></TechnicianProtectedRoute>} />
-                              <Route path="active-job/:requestId" element={<TechnicianProtectedRoute><ActiveJob /></TechnicianProtectedRoute>} />
+                              <Route path="active-job" element={<TechnicianProtectedRoute><FleetJobsGoToBoard><ActiveJob /></FleetJobsGoToBoard></TechnicianProtectedRoute>} />
+                              <Route path="active-job/:requestId" element={<TechnicianProtectedRoute><FleetJobsGoToBoard><ActiveJob /></FleetJobsGoToBoard></TechnicianProtectedRoute>} />
                               <Route path="history" element={<TechnicianProtectedRoute><TechnicianHistoryPage /></TechnicianProtectedRoute>} />
                               <Route path="earnings" element={<TechnicianProtectedRoute><TechnicianEarningsPage /></TechnicianProtectedRoute>} />
                               <Route path="reviews" element={<TechnicianProtectedRoute><TechnicianReviewsPage /></TechnicianProtectedRoute>} />

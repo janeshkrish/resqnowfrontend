@@ -34,6 +34,8 @@ export type Technician = {
   payment_details?: any;
   /** Where ResQNow sends the technician's withdrawals. */
   upi_id?: string;
+  /** A fleet owner whose drivers do the jobs: they take several at once and follow them on the board. */
+  fleet_dispatch?: boolean;
   app_readiness?: any;
   vehicle_types?: any;
   resume_url?: string;

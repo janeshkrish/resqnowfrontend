@@ -124,6 +124,15 @@ export type CommandCenterJob = {
   riskLevel: "yellow" | "red" | "green" | string;
   firstDetectedAt: string;
   lastDetectedAt: string;
+  /** Set when a fleet owner's driver does the job: `technician` is then the driver. */
+  fleet?: {
+    company: string | null;
+    ownerPhone: string;
+    driverSent: boolean;
+    driverName: string | null;
+    driverPhone: string;
+    vehicleNumber: string | null;
+  };
 };
 
 export type CommandCenterExceptionsResponse = {

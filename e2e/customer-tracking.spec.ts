@@ -826,3 +826,21 @@ test.describe("the Android app keeps the request at the top of the phone (Live U
     expect(seen.errors).toEqual([]);
   });
 });
+
+test("a fleet job shows the driver and the truck, and changes when the owner sends another driver", async ({ page }) => {
+  const fleetDriver = (name: string, phone: string, vehicleNumber: string) => ({
+    id: 7, name, phone, rating: 4.8, completedJobs: 38, avatar_url: null, location: { lat: null, lng: null },
+    fleet: { company: "Sri Murugan Towing", driverAssigned: true, vehicleNumber, vehicleType: "flatbed" },
+  });
+  const { state, seen, socket } = await openTracking(page, request({ technician: fleetDriver("Selvam R", "+919876500011", "TN 37 TR 1001") }));
+  const who = page.getByTestId("tracking-technician");
+  await expect(who).toContainText("Selvam R");
+  await expect(who).toContainText("TN 37 TR 1001 · Sri Murugan Towing");
+  await expect(who).not.toContainText("Verified");
+  await expect(who.getByRole("link", { name: "Call Selvam" })).toHaveAttribute("href", "tel:+919876500011");
+
+  state.request = request({ technician: fleetDriver("Kumar S", "+919876500013", "TN 37 TR 1002") });
+  await expect.poll(async () => { socket.send("job:driver_changed", { requestId: "5502" }); return who.textContent(); }).toContain("Kumar S");
+  await expect(who).toContainText("TN 37 TR 1002 · Sri Murugan Towing");
+  expect(seen.errors).toEqual([]);
+});

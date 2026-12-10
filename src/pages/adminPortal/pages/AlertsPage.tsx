@@ -99,8 +99,13 @@ export default function AlertsPage() {
 function AlertCard({ job, request, onMove }: { job: CommandCenterJob; request: MonitorRequest | undefined; onMove: (target: AssignTarget) => void }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState<"call" | "remind" | null>(null);
+  const fleet = job.fleet;
   const tech = job.technician?.name || "The technician";
   const main = [...job.reasons].sort((a, b) => (a.riskLevel === "red" ? -1 : 0) - (b.riskLevel === "red" ? -1 : 0))[0];
+  // A fleet job with no driver sent: the owner has to act, not a driver's GPS.
+  const headline = fleet && !fleet.driverSent && main?.code !== "progress_delay" && main?.code !== "scheduled_start_miss"
+    ? `${fleet.company || "The fleet owner"} has not sent a driver yet`
+    : main ? say(main.code, tech, main.text) : "Needs a look";
   const high = job.riskLevel === "red";
   const lateBy = job.etaArrival && job.slaDeadline ? Math.round((Date.parse(job.etaArrival) - Date.parse(job.slaDeadline)) / 60_000) : null;
   const gps = request?.live;
@@ -135,7 +140,12 @@ function AlertCard({ job, request, onMove }: { job: CommandCenterJob; request: M
         <b>#{job.requestId} · {service(job.serviceType)}</b>
         <span className="al-ago">Flagged {clock(job.firstDetectedAt)} · {ago(job.firstDetectedAt)}</span>
       </div>
-      <div className="al-say"><Icon name={ICON[main?.code || ""] || "warning"} />{main ? say(main.code, tech, main.text) : "Needs a look"}</div>
+      <div className="al-say"><Icon name={ICON[main?.code || ""] || "warning"} />{headline}</div>
+      {fleet ? (
+        <div className="al-trail" data-testid="alert-fleet"><Icon name="local_shipping" />
+          {fleet.driverSent ? `Driver ${fleet.driverName}${fleet.vehicleNumber ? ` · ${fleet.vehicleNumber}` : ""} · for ${fleet.company || "a fleet owner"}` : `Fleet job · ${fleet.company || "fleet owner"}`}
+        </div>
+      ) : null}
       <div className="al-facts">
         <div><span>Customer</span><b>{request?.customer.name || "—"}</b><small>{request?.createdAt ? `waiting ${duration((Date.now() - Date.parse(request.createdAt)) / 60_000)}` : ""}{job.customerLocation?.address ? ` · ${job.customerLocation.address}` : ""}</small></div>
         <div><span>Arrival now</span><b className={lateBy != null && lateBy > 0 ? "is-warn" : undefined}>{job.etaArrival ? clock(job.etaArrival) : job.etaMinutes != null ? `${job.etaMinutes} min` : "—"}</b><small>{job.slaDeadline ? `deadline ${clock(job.slaDeadline)}${lateBy != null && lateBy > 0 ? ` · ${lateBy} min late` : ""}` : "no deadline"}</small></div>
@@ -144,7 +154,8 @@ function AlertCard({ job, request, onMove }: { job: CommandCenterJob; request: M
       </div>
       {job.reasons.length > 1 ? <div className="al-trail"><Icon name="history" />Also: {job.reasons.filter((reason) => reason !== main).map((reason) => say(reason.code, tech, reason.text)).join(" · ")}</div> : null}
       <div className="al-acts">
-        <Btn size="sm" icon="call" disabled={busy === "call"} onClick={() => void call()}>Call {tech.split(" ")[0]}</Btn>
+        {!fleet || fleet.driverSent ? <Btn size="sm" icon="call" disabled={busy === "call"} onClick={() => void call()}>Call {fleet ? "driver" : tech.split(" ")[0]}</Btn> : null}
+        {fleet?.ownerPhone ? <a className="ap-btn is-sm" href={`tel:${fleet.ownerPhone.replace(/\s+/g, "")}`}><Icon name="call" />Call owner</a> : null}
         <Btn size="sm" icon="notifications" disabled={busy === "remind"} onClick={() => void remind()}>Send a reminder</Btn>
         <Btn size="sm" icon="swap_horiz" onClick={() => onMove({ id: job.requestId, service: job.serviceType, customer: request?.customer.name || null, address: job.customerLocation?.address || null, technicianId: job.technician?.id ?? null, technicianName: job.technician?.name ?? null })}>Reassign</Btn>
         <Btn size="sm" variant="dark" icon="monitoring" onClick={() => navigate(`/admin/live?open=${job.requestId}`)}>Open monitor</Btn>

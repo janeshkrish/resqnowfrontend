@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { noSideScroll, openPortal, shot } from "./fixtures/adminPortal";
+import { noSideScroll, openPortal, portalWorld, shot } from "./fixtures/adminPortal";
 
 // Alerts: what the monitor flagged on live jobs, in plain words, with the call, reminder, reassign and monitor actions;
 // what was handled today; and the real limits the monitor uses.
@@ -65,5 +65,44 @@ test("reassign: give the job straight to one technician", async ({ page }) => {
   await dialog.getByRole("button", { name: "Give the job to Senthil P" }).click();
   await expect(dialog).toHaveCount(0);
   expect(w.calls.find((call) => call.path === "/api/admin/requests/5499/assign")?.body).toMatchObject({ technicianId: 15 });
+  expect(errors).toEqual([]);
+});
+
+test("a fleet job names the driver, truck and company, calls the driver, and says when no driver was sent", async ({ page }, info) => {
+  const world = portalWorld();
+  const base = world.exceptions.data[0];
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  world.exceptions = {
+    ...world.exceptions,
+    data: [
+      {
+        ...base, requestId: 5601, jobId: 5601, serviceType: "towing", status: "en_route_pickup",
+        technician: { ...(base.technician as object), id: 7, name: "Kumar S", phone: "+91 98765 00013" },
+        reasons: [{ id: 11, code: "gps_inactive", text: "Technician GPS has not updated recently for this active job.", riskLevel: "red", lastDetectedAt: ago(1) }],
+        fleet: { company: "Sri Murugan Towing", ownerPhone: "+91 98765 00000", driverSent: true, driverName: "Kumar S", driverPhone: "+91 98765 00013", vehicleNumber: "TN37TR1002" },
+      },
+      {
+        ...base, requestId: 5602, jobId: 5602, serviceType: "towing", status: "accepted",
+        technician: { ...(base.technician as object), id: 7, name: "Sri Murugan Towing", phone: "+91 98765 00000" },
+        reasons: [{ id: 12, code: "start_delay", text: "Technician has not started moving.", riskLevel: "yellow", lastDetectedAt: ago(1) }], riskLevel: "yellow",
+        fleet: { company: "Sri Murugan Towing", ownerPhone: "+91 98765 00000", driverSent: false, driverName: null, driverPhone: "", vehicleNumber: null },
+      },
+    ],
+  };
+  const { w, errors } = await openPortal(page, "/admin/alerts", { world });
+
+  const quiet = page.getByTestId("alert-5601");
+  await expect(quiet).toContainText("Kumar S's GPS stopped updating");
+  await expect(quiet.getByTestId("alert-fleet")).toContainText("Driver Kumar S · TN37TR1002 · for Sri Murugan Towing");
+  await expect(quiet.getByRole("link", { name: "Call owner" })).toHaveAttribute("href", "tel:+919876500000");
+  await quiet.getByRole("button", { name: "Call driver" }).click();
+  await expect.poll(() => w.calls.some((call) => call.path === "/api/admin/command-center/actions/call-technician")).toBe(true);
+
+  const unsent = page.getByTestId("alert-5602");
+  await expect(unsent).toContainText("Sri Murugan Towing has not sent a driver yet");
+  await expect(unsent.getByRole("button", { name: /^Call/ })).toHaveCount(0);
+  await expect(unsent.getByRole("link", { name: "Call owner" })).toBeVisible();
+  await shot(page, "alerts-fleet", info.project.name);
+  expect(await noSideScroll(page)).toBe(true);
   expect(errors).toEqual([]);
 });

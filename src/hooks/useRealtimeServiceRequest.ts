@@ -87,6 +87,8 @@ interface TechnicianData {
   location_lat?: number;
   location_lng?: number;
   completedJobs?: number;
+  /** Set when a fleet owner's driver does the job: the card shows the truck. */
+  fleet?: { company: string | null; driverAssigned: boolean; vehicleNumber: string | null; vehicleType: string | null } | null;
   // Kept apart from the coordinate so GPS-only events never clear it.
   liveEta?: LiveEta | null;
   locationUpdatedAt?: number;
@@ -320,6 +322,8 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
       };
       socket.on("job:status_update", handleStatusUpdate);
       socket.on(`job_update_${requestId}`, handleStatusUpdate);
+      // A fleet owner sent another driver: the card shows the new name, phone and truck.
+      socket.on("job:driver_changed", handleStatusUpdate);
       TOWING_STATUS_EVENTS.forEach((eventName) => {
         socket.on(eventName, handleStatusUpdate);
       });
@@ -517,6 +521,7 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
       socket.off("connect", handleConnect);
       if (handleStatusUpdate) {
         socket.off("job:status_update", handleStatusUpdate);
+        socket.off("job:driver_changed", handleStatusUpdate);
         if (requestId) socket.off(`job_update_${requestId}`, handleStatusUpdate);
         TOWING_STATUS_EVENTS.forEach((eventName) => {
           socket.off(eventName, handleStatusUpdate);

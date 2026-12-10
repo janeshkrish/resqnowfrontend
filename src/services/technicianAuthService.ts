@@ -39,6 +39,7 @@ export function mapTechnicianData(data: Record<string, unknown>): Technician {
     email: String(data.email),
     phone: String(data.phone ?? ""),
     upi_id: String(data.upi_id ?? ""),
+    fleet_dispatch: data.fleet_dispatch === true || Number(data.fleet_dispatch) === 1,
     address: String(data.address ?? ""),
     region: String(data.region ?? ""),
     district: String(data.district ?? ""),

@@ -1047,7 +1047,9 @@ const RequestTracking = () => {
         initials: technicianInitials(technician.name),
         avatarUrl: technician.avatar_url,
         phone: technician.phone || null,
-        meta: [
+        meta: technician.fleet?.vehicleNumber
+          ? [technician.fleet.vehicleNumber, technician.fleet.company].filter(Boolean).join(" · ")
+          : [
           technicianRatingLabel === "N/A" ? "New" : technicianRatingLabel,
           `${Number.isFinite(technicianJobs) ? technicianJobs : 0} ${technicianJobs === 1 ? "job" : "jobs"}`,
           "Verified",

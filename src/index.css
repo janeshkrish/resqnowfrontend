@@ -7849,6 +7849,50 @@ fieldset.tp-field { min-width: 0; padding: 0; border: 0; }
 .tp-remove { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 6px; border: 0; background: transparent; color: #B42318; font-size: 15.5px; font-weight: 800; cursor: pointer; }
 .tp-remove:disabled { opacity: 0.55; cursor: default; }
 .tp-remove .rq-symbol { font-size: 22px; }
+/* Fleet owner's board: trucks on a map, each job with who carries it. */
+.tp-grid > .tp-tile.is-road { grid-column: 1 / -1; min-height: 96px; }
+.tp-tile.is-road.is-on { border-color: #A6F4C5; background: #F6FEF9; }
+.fr-mode { margin-top: 14px; }
+.fr-map { height: 260px; overflow: hidden; border: 1.5px solid #E7E9EE; border-radius: 22px; background: #E4E8EE; }
+.fr-job { padding: 14px 12px; }
+.fr-job .tp-big { min-height: 52px; font-size: 16.5px; }
+.fr-trip { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 16px; background: #F6F7FB; }
+.fr-trip > .rq-symbol { flex-shrink: 0; font-size: 26px; color: #283048; }
+.fr-trip .tp-state { white-space: normal; }
+.fr-pin { position: relative; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; box-sizing: border-box; border: 3px solid #FFFFFF; border-radius: 999px; background: #283048; color: #FFFFFF; box-shadow: 0 4px 10px rgba(40, 48, 72, 0.35); }
+.fr-pin .rq-symbol { font-size: 17px; color: #FFFFFF; }
+.fr-pin.is-truck { background: #079455; }
+.fr-pin.is-quiet { background: #B54708; }
+.fr-tag { position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%); padding: 2px 8px; border-radius: 999px; background: #FFFFFF; color: #283048; font-size: 12px; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 6px rgba(16, 24, 40, 0.18); }
+.fr-link { margin: 6px 0 0; padding: 12px 14px; border: 1.5px dashed #D0D5DD; border-radius: 16px; background: #F6F7FB; color: #283048; font-size: 14px; font-weight: 700; word-break: break-all; user-select: all; }
+.fr-wa { background: #128C4A; }
+.fr-wa:hover { background: #128C4A; }
+
+/* Fleet driver's page: one job, big buttons, no login. */
+.dt-top { justify-content: space-between; }
+.dt-brand b { color: #B01F2A; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.dt .tp-h1 { margin-top: 18px; }
+.dt-card { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; padding: 16px; border: 1.5px solid #E7E9EE; border-radius: 22px; background: #FFFFFF; }
+.dt-card > small { color: #667085; font-size: 13px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.dt-name { color: #283048; font-size: 22px; line-height: 28px; font-weight: 800; }
+.dt-address { color: #283048; font-size: 17px; line-height: 24px; font-weight: 700; }
+.dt-line { color: #475467; font-size: 14.5px; line-height: 20px; font-weight: 600; }
+.dt-card .tp-big { margin-top: 10px; }
+.dt-step { min-height: 64px; margin-top: 18px; font-size: 19px; }
+.dt-end { align-items: center; padding: 28px 18px; text-align: center; }
+.dt-end > .rq-symbol { font-size: 40px; color: #079455; }
+.dt-end p { margin: 6px 0 0; color: #283048; font-size: 18px; line-height: 25px; font-weight: 800; }
+.dt-ok { display: flex; align-items: center; gap: 8px; margin: 14px 2px 0; color: #05603A; font-size: 16px; font-weight: 800; }
+.dt-share { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; padding: 14px; border: 2px solid #D0D5DD; border-radius: 20px; background: #FFFFFF; }
+.dt-share > .rq-symbol { flex-shrink: 0; font-size: 28px; color: #667085; }
+.dt-share > span { display: flex; flex-direction: column; min-width: 0; }
+.dt-share b { font-size: 16.5px; line-height: 22px; font-weight: 800; }
+.dt-share > span > span { color: #475467; font-size: 14.5px; line-height: 20px; font-weight: 600; }
+.dt-share.is-on { border-color: #A6F4C5; background: #ECFDF3; }
+.dt-share.is-on > .rq-symbol { color: #079455; }
+.dt-share.is-off { border-color: #FEDF89; background: #FFFAEB; }
+.dt-share.is-off > .rq-symbol { color: #DC6803; }
+.dt-owner { margin-top: 18px; color: #283048; }
 
 @media (min-width: 768px) {
   .tp { padding-top: 32px; }

@@ -34,6 +34,9 @@ export type TechHomeProps = {
   onPayDues: () => void;
   onOpenFleet: () => void;
   onOpenTeam: () => void;
+  /** A fleet owner whose drivers do the jobs. */
+  fleetOn?: boolean;
+  onOpenRoad?: () => void;
 };
 
 /** Home when there is no job on: on or off duty, today's money, and the few places to go. */
@@ -58,6 +61,8 @@ export default function TechHome({
   onPayDues,
   onOpenFleet,
   onOpenTeam,
+  fleetOn = false,
+  onOpenRoad,
 }: TechHomeProps) {
   const { lang, t } = useTechText();
   const [languageOpen, setLanguageOpen] = useState(false);
@@ -169,6 +174,13 @@ export default function TechHome({
         </Link>
         {towing ? (
           <>
+            {onOpenRoad ? (
+              <button type="button" className={cn("tp-tile is-road tp-press", fleetOn && "is-on")} onClick={onOpenRoad} data-testid="technician-road-tile">
+                <span className="tp-ic is-green" aria-hidden="true"><MaterialSymbol name="local_shipping" /></span>
+                <b>{t("home.road")}</b>
+                <span>{fleetOn ? t("road.modeTitle") : t("home.roadOff")}</span>
+              </button>
+            ) : null}
             <button type="button" className="tp-tile tp-press" onClick={onOpenFleet}>
               <span className="tp-ic" aria-hidden="true">
                 {towArt ? <img src={towArt} alt="" draggable={false} /> : <MaterialSymbol name="auto_towing" />}

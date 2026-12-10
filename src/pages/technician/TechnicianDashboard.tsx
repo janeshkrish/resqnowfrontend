@@ -23,6 +23,7 @@ import TechFleet from "@/components/technician/app/TechFleet";
 import TechHome from "@/components/technician/app/TechHome";
 import TechMessages from "@/components/technician/app/TechMessages";
 import TechTeam from "@/components/technician/app/TechTeam";
+import TechRoad from "@/components/technician/app/TechRoad";
 import { TechPage } from "@/components/technician/app/TechUi";
 import { useTechnicianActiveJob } from "@/hooks/useTechnicianActiveJob";
 import { useRoadRouteEstimate } from "@/hooks/useRoadRouteEstimate";
@@ -1873,10 +1874,10 @@ const TechnicianDashboard = () => {
     ? "job"
     : requestedView === "messages"
       ? "messages"
-      : isTowingOperator && (requestedView === "fleet" || requestedView === "team")
+      : isTowingOperator && (requestedView === "fleet" || requestedView === "team" || requestedView === "road")
         ? requestedView
         : "home";
-  const openHomeView = (next: "messages" | "fleet" | "team") => navigate(`/technician/dashboard?view=${next}`);
+  const openHomeView = (next: "messages" | "fleet" | "team" | "road") => navigate(`/technician/dashboard?view=${next}`);
   const closeHomeView = () => navigate("/technician/dashboard", { replace: true });
 
   return (
@@ -1911,10 +1912,14 @@ const TechnicianDashboard = () => {
           onPayDues={handlePayDues}
           onOpenFleet={() => openHomeView("fleet")}
           onOpenTeam={() => openHomeView("team")}
+          fleetOn={technicianSnapshot?.fleet_dispatch === true}
+          onOpenRoad={() => openHomeView("road")}
         />
       ) : null}
 
       {homeView === "messages" ? <TechMessages messages={notifications} onBack={closeHomeView} /> : null}
+
+      {homeView === "road" ? <TechRoad onBack={closeHomeView} onOpenTeam={() => openHomeView("team")} /> : null}
 
       {homeView === "fleet" ? (
         <TechFleet

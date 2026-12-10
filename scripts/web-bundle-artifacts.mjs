@@ -26,8 +26,13 @@ function emittedImports(code){
   while(pending.length){
     const node=pending.pop();
     if(node.type==='ImportDeclaration'||node.type==='ExportAllDeclaration'||node.type==='ExportNamedDeclaration'&&node.source||node.type==='ImportExpression'){
-      if(node.source?.type!=='Literal'||typeof node.source.value!=='string')fail('emitted imports cannot be verified against the build manifest');
-      imports.add(node.source.value);
+      const source=node.source;
+      if(source?.type==='Literal'&&typeof source.value==='string')imports.add(source.value);
+      else if(source?.type==='TemplateLiteral'&&source.expressions.length===0)imports.add(source.quasis[0].value.cooked);
+      // import(someVariable): Vite bundles only imports it can read, so a path worked out while the
+      // app runs can never be one of this build's own files (React Router's unused route-module
+      // loader and MapLibre's worker plugins do this). Every other import is still checked.
+      else if(node.type!=='ImportExpression')fail('emitted imports cannot be verified against the build manifest');
     }
     for(const value of Object.values(node)){
       if(Array.isArray(value)){

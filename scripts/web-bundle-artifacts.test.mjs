@@ -46,6 +46,14 @@ test('web verification rejects emitted imports that disagree with the manifest',
   await fs.writeFile(path.join(f.dist,'assets/stale-map.js'),'window.map={ready:false};');
   await assert.rejects(()=>api.verifyWebDist({dist:f.dist}),/import|manifest|graph/i);
 });
+test('web verification skips imports whose path is only known while the app runs, and still checks the rest',async t=>{
+  const f=await fixture(t);
+  await fs.writeFile(path.join(f.dist,'assets/app.js'),'window.loadRoute=r=>import(r.module);window.loadMap=()=>import(`./map.js`);');
+  const files=await api.verifyWebDist({dist:f.dist});assert.ok(files.has('assets/map.js'));
+  await fs.writeFile(path.join(f.dist,'assets/app.js'),'window.loadRoute=r=>import(r.module);window.loadMap=()=>import("./stale-map.js");');
+  await fs.writeFile(path.join(f.dist,'assets/stale-map.js'),'window.map={ready:false};');
+  await assert.rejects(()=>api.verifyWebDist({dist:f.dist}),/import|manifest|graph/i);
+});
 test('synced Android assets must match the built web files and keep the local HTTPS origin',async t=>{
   const f=await fixture(t);assert.equal(typeof api.verifyNativeWebAssets,'function');
   await api.verifyNativeWebAssets({root:f.root});

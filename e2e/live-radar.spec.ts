@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
-const fakeMappls = readFileSync(new URL("./fixtures/fakeMapplsSdk.js", import.meta.url), "utf8");
 const HOME = { latitude: 11.0168, longitude: 76.9558 };
 // 1x1 grey PNG for technician profile photos.
 const PHOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN88OBBPQAIFgNRS5mDwQAAAABJRU5ErkJggg==", "base64");
@@ -32,7 +30,7 @@ const evStations = [
     connectors: [{ type: "CCS2", current: "DC", kw: 120, count: 1 }], availability: { status: "unknown" },
   },
   { id: "EVA002", name: "Green Plug Point", address: "Avinashi Road", latitude: 11.028, longitude: 76.93, distance: 2300, availability: { status: "unknown" } },
-  // Named the way Mappls names chargers, and without map coordinates.
+  // Named in full, as place lists name chargers, and without map coordinates.
   { id: "EVA003", name: "ChargeZone Electric Vehicle Charging Station", brand: "chargezone", address: "JW Marriott, UB City, Vittal Mallya Road, Bengaluru", latitude: null, longitude: null, distance: 43, availability: { status: "unknown" } },
 ];
 
@@ -97,15 +95,13 @@ type Overrides = Partial<Record<"ev" | "fuel", (radius: string) => Reply>> & {
   trip?: (body: Record<string, unknown>) => Reply;
   models?: (query: string) => Reply;
 };
-const stations = (list: unknown[]) => ({ source: "mappls", radiusMeters: 5000, stations: list, total: list.length, located: list.length });
+const stations = (list: unknown[]) => ({ source: "tomtom", radiusMeters: 5000, stations: list, total: list.length, located: list.length });
 
 async function openRadar(page: Page, path = "/map", overrides: Overrides = {}) {
   const requests: string[] = [];
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (route) =>
-    route.fulfill({ contentType: "application/javascript", body: fakeMappls }));
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
     const url = new URL(route.request().url());
     requests.push(`${url.pathname}${url.search}`);
@@ -216,7 +212,7 @@ test.describe("Live radar", () => {
     if (panel) expect(attribution.x).toBeGreaterThanOrEqual(panel.x + panel.width);
     // The key stays on the server: the browser never calls TomTom itself, and no other map loads here.
     expect(browserAsked.filter((url) => /tomtom\.com|key=/i.test(url))).toEqual([]);
-    expect(browserAsked.filter((url) => /mapplsSdk|mappls\.com/i.test(url))).toEqual([]);
+    expect(browserAsked.filter((url) => /mappls|openstreetmap\.org/i.test(url))).toEqual([]);
     expect(errors).toEqual([]);
   });
 
@@ -427,7 +423,7 @@ test.describe("Live radar", () => {
 test.describe("Live radar pins placed later", () => {
   test.use({ geolocation: HOME, permissions: ["geolocation"] });
 
-  test("chargers without Mappls coordinates get pins when the backend finishes placing them", async ({ page }) => {
+  test("chargers without coordinates get pins when the backend finishes placing them", async ({ page }) => {
     let calls = 0;
     await openRadar(page, "/map?layer=ev", {
       ev: () => {

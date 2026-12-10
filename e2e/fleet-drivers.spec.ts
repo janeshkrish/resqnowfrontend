@@ -1,12 +1,11 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { serveTestMap } from "./fixtures/testMap";
 
 import { TECHNICIAN, fakeSocketServer } from "./fixtures/technicianPortal";
 
 // A tow fleet owner sends a driver and a truck on each job; the driver works from a link with no login.
 // Every answer below is shaped as resqnowbackend/routes/fleetTrips.js sends it.
 
-const fakeMappls = readFileSync(new URL("./fixtures/fakeMapplsSdk.js", import.meta.url), "utf8");
 const TOKEN = "Tq3x9VbK2mPz7LwR4nYc8HdF6sJa1GeU";
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -52,7 +51,6 @@ async function signInOwner(page: Page, { fleet = false } = {}) {
     localStorage.setItem("resqnow_technician", JSON.stringify(technician));
     Object.defineProperty(Notification, "permission", { configurable: true, get: () => "granted" });
   }, me);
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (route) => route.fulfill({ contentType: "application/javascript", body: fakeMappls }));
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -97,6 +95,7 @@ async function signInOwner(page: Page, { fleet = false } = {}) {
     if (method !== "GET") return reply(200, {});
     return reply(200, []);
   });
+  await serveTestMap(page);
   return { calls, errors };
 }
 

@@ -1,28 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GeoJSONSource, Map as MapLibreMap, Marker as MapLibreMarker, StyleSpecification } from "maplibre-gl";
+import type { GeoJSONSource, Map as MapLibreMap, MapLibreEvent, Marker as MapLibreMarker, StyleSpecification } from "maplibre-gl";
 
 import { Button } from "@/components/ui/button";
-import { apiUrl } from "@/lib/api";
+import { logLiveTrackingDiagnostic } from "@/lib/liveTrackingDiagnostics";
 import { cn } from "@/lib/utils";
-import type { MapplsMapSurfaceProps } from "./MapplsMapSurface";
-import type { MapCircleSpec, MapMarkerSpec, MapPoint } from "./types";
+import { tomTomTileUrl } from "./tiles";
+import type { MapCircleSpec, MapMarkerSpec, MapPoint, MapSurfaceProps } from "./types";
 
 /**
- * The customer's live radar on TomTom's map. The pictures come through our server
- * (/api/public/map-tiles), so the TomTom key never reaches the phone. It takes the same
- * markers, circles and camera as the Mappls map; every other map in the app stays on Mappls.
+ * Every map in the website and the Android app, on TomTom's map. The pictures come through our
+ * server (/api/public/map-tiles), so the TomTom key never reaches a browser or phone.
  */
-export type TomTomMapSurfaceProps = Pick<
-  MapplsMapSurfaceProps,
-  "ariaLabel" | "markers" | "polylines" | "circles" | "camera" | "className" | "onMapClick" | "onUnavailable" | "fallbackDescription"
->;
+export type TomTomMapSurfaceProps = MapSurfaceProps;
 
 // The same map library the admin coverage map loads, in one shared file the app doesn't store for offline use.
 type Engine = typeof import("@/pages/adminPortal/coverage/mapEngine");
 const loadEngine = () => import("@/pages/adminPortal/coverage/mapEngine");
 
-/** The tile address as MapLibre wants it: the braces must reach it as they are. */
-export const tomTomTileUrl = () => apiUrl("/api/public/map-tiles/").replace(/\/$/, "") + "/{z}/{x}/{y}.png";
+export { tomTomTileUrl };
 
 // When this many pictures fail before any arrives, the map is off (no key, refused, offline).
 const FAILED_TILES_BEFORE_GIVING_UP = 4;
@@ -66,13 +61,18 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t 
 
 const prefersStill = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-type Placed = { marker: MapLibreMarker; element: HTMLDivElement; html: MapMarkerSpec["html"]; spec: MapMarkerSpec };
+type Placed = { marker: MapLibreMarker; element: HTMLDivElement; html: MapMarkerSpec["html"]; spec: MapMarkerSpec; dragging: boolean };
 
 function sizeElement(element: HTMLDivElement, spec: MapMarkerSpec) {
   if (spec.width) element.style.width = `${spec.width}px`;
   if (spec.height) element.style.height = `${spec.height}px`;
   element.style.zIndex = String(spec.zIndex ?? 100);
+  // Pins that point the way a vehicle is going turn with this.
+  if (spec.heading != null && Number.isFinite(spec.heading)) element.style.setProperty("--tracking-heading", `${spec.heading}deg`);
 }
+
+// Only moves a person makes count as touching the map; the camera moving by itself does not.
+const byPerson = (event: MapLibreEvent) => Boolean((event as { originalEvent?: unknown }).originalEvent);
 
 function fillElement(element: HTMLDivElement, html: MapMarkerSpec["html"]) {
   if (typeof html === "string") element.innerHTML = html;
@@ -80,8 +80,8 @@ function fillElement(element: HTMLDivElement, html: MapMarkerSpec["html"]) {
 }
 
 export function TomTomMapSurface({
-  ariaLabel, markers, polylines, circles, camera, className, onMapClick, onUnavailable,
-  fallbackDescription = "You can still browse everything nearby below.",
+  ariaLabel, markers, polylines, circles, camera, className, onMapClick, onUnavailable, onInteract, zoomControls = false,
+  cameraDiagnostics, fallbackDescription = "Live job details will continue updating.",
 }: TomTomMapSurfaceProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -90,6 +90,10 @@ export function TomTomMapSurface({
   const appliedCamera = useRef<number | null>(null);
   const clickRef = useRef(onMapClick);
   clickRef.current = onMapClick;
+  const interactRef = useRef(onInteract);
+  interactRef.current = onInteract;
+  const diagnosticsRef = useRef(cameraDiagnostics);
+  diagnosticsRef.current = cameraDiagnostics;
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -127,8 +131,17 @@ export function TomTomMapSurface({
       }
       map.touchZoomRotate.disableRotation();
       map.addControl(new engine.AttributionControl({ compact: true }), "bottom-left");
+      if (zoomControls) map.addControl(new engine.NavigationControl({ showCompass: false }), "top-right");
       map.on("load", () => { if (!gone) setLoaded(true); });
-      map.on("click", (event) => clickRef.current?.({ lat: event.lngLat.lat, lng: event.lngLat.lng }));
+      map.on("click", (event) => {
+        interactRef.current?.();
+        clickRef.current?.({ lat: event.lngLat.lat, lng: event.lngLat.lng });
+      });
+      const touched = () => interactRef.current?.();
+      map.on("mousedown", touched);
+      map.on("touchstart", touched);
+      map.on("dragstart", (event) => { if (byPerson(event)) touched(); });
+      map.on("zoomstart", (event) => { if (byPerson(event)) touched(); });
       map.on("sourcedata", (event) => {
         if (event.sourceId === "tomtom" && event.tile) tilesSeen += 1;
       });
@@ -138,6 +151,9 @@ export function TomTomMapSurface({
         tilesFailed += 1;
         if (!tilesSeen && tilesFailed >= FAILED_TILES_BEFORE_GIVING_UP && !gone) setFailed(true);
       });
+      // A small map (the home card's strip) asks for only a picture or two: once it has settled
+      // with every one of them failed, it is just as surely off.
+      map.on("idle", () => { if (!tilesSeen && tilesFailed > 0 && !gone) setFailed(true); });
       mapRef.current = map;
     }).catch(() => { if (!gone) setFailed(true); });
     const markersNow = placed.current;
@@ -150,6 +166,7 @@ export function TomTomMapSurface({
       appliedCamera.current = null;
       setLoaded(false);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the + and − buttons are set when the map is made.
   }, [attempt]);
 
   // Pins: added, moved, redrawn or taken away as the radar's list changes.
@@ -165,9 +182,12 @@ export function TomTomMapSurface({
       const lngLat: [number, number] = [spec.position.lng, spec.position.lat];
       const existing = placed.current.get(spec.id);
       if (existing && existing.spec.anchor === spec.anchor) {
-        existing.marker.setLngLat(lngLat);
+        // A pin being dragged stays under the finger until it is let go.
+        if (!existing.dragging) existing.marker.setLngLat(lngLat);
         if (existing.html !== spec.html) { fillElement(existing.element, spec.html); existing.html = spec.html; }
         sizeElement(existing.element, spec);
+        existing.marker.setDraggable(Boolean(spec.draggable));
+        existing.marker.setOffset(spec.offset ?? [0, 0]);
         existing.spec = spec;
         continue;
       }
@@ -176,12 +196,21 @@ export function TomTomMapSurface({
       element.className = "rq-tt-marker";
       fillElement(element, spec.html);
       sizeElement(element, spec);
-      const entry: Placed = {
-        element, html: spec.html, spec,
-        marker: new engine.Marker({ element, anchor: spec.anchor === "bottom" ? "bottom" : "center" }).setLngLat(lngLat).addTo(map),
-      };
-      // The current spec's onClick, so a pin keeps working after the list changes.
+      const marker = new engine.Marker({
+        element,
+        anchor: spec.anchor === "bottom" ? "bottom" : "center",
+        draggable: Boolean(spec.draggable),
+        offset: spec.offset ?? [0, 0],
+      }).setLngLat(lngLat).addTo(map);
+      const entry: Placed = { element, html: spec.html, spec, marker, dragging: false };
+      // The current spec's handlers, so a pin keeps working after the list changes.
       element.addEventListener("click", () => placed.current.get(spec.id)?.spec.onClick?.());
+      marker.on("dragstart", () => { entry.dragging = true; });
+      marker.on("dragend", () => {
+        entry.dragging = false;
+        const at = marker.getLngLat();
+        placed.current.get(spec.id)?.spec.onDragEnd?.({ lat: at.lat, lng: at.lng });
+      });
       placed.current.set(spec.id, entry);
     }
   }, [markers, loaded]);
@@ -208,8 +237,15 @@ export function TomTomMapSurface({
     const first = appliedCamera.current === null;
     appliedCamera.current = camera.revision;
     const still = first || prefersStill();
+    const trace = (method: string, reason: string, center: MapPoint, zoom: number, duration: number | null) =>
+      logLiveTrackingDiagnostic("[RT-MAP-CAMERA-CALL]", "camera_call", {
+        method, reason, centerLat: center.lat, centerLng: center.lng, zoom, duration,
+        autoFrame: diagnosticsRef.current?.autoFrame ?? null, mapMode: diagnosticsRef.current?.mapMode ?? null,
+      });
     if (camera.mode === "follow") {
-      map.easeTo({ center: [camera.center.lng, camera.center.lat], zoom: camera.zoom, bearing: camera.bearing ?? 0, duration: still ? 0 : 600, easing: easeInOut });
+      const duration = still ? 0 : 600;
+      trace("easeTo", "follow", camera.center, camera.zoom, duration);
+      map.easeTo({ center: [camera.center.lng, camera.center.lat], zoom: camera.zoom, bearing: camera.bearing ?? 0, pitch: camera.pitch ?? 0, duration, easing: easeInOut });
       return;
     }
     const points = camera.points;
@@ -225,6 +261,7 @@ export function TomTomMapSurface({
       left: camera.padding.left * sideScale, right: camera.padding.right * sideScale,
     };
     if (points.length === 1) {
+      trace(still ? "jumpTo" : "flyTo", "fit_single_point", points[0], camera.maxZoom, still ? 0 : null);
       const target = { center: [points[0].lng, points[0].lat] as [number, number], zoom: camera.maxZoom, padding };
       // A flight: out a little and back in when the place is further away, straight in when it is close.
       if (still) map.easeTo({ ...target, duration: 0 });
@@ -233,6 +270,7 @@ export function TomTomMapSurface({
     }
     const lngs = points.map((p) => p.lng);
     const lats = points.map((p) => p.lat);
+    trace("fitBounds", "fit_points", { lat: (Math.min(...lats) + Math.max(...lats)) / 2, lng: (Math.min(...lngs) + Math.max(...lngs)) / 2 }, camera.maxZoom, still ? 0 : 900);
     // absolutePadding: this padding replaces what the last move left behind instead of adding to it;
     // added together they can leave no room, and the map then refuses to move at all.
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, absolutePadding: true, maxZoom: camera.maxZoom, duration: still ? 0 : 900, easing: easeInOut });

@@ -1,4 +1,6 @@
-# Android Mappls builds
+# Android Mappls builds (retired)
+
+**Retired 10 December 2026:** the app no longer uses Mappls. Every map, on the website and in the Android app, is TomTom's, drawn in the page through the backend's map-picture proxy; the native Mappls plugin, SDK, key fingerprint and provider files were removed. What follows is kept as history.
 
 Current-main notice (23 November 2026): commit4875917 introduced a native Mappls SDK/plugin path on Android. That path needs the approved matching `<appId>.a.conf`/`<appId>.a.olf` files for `com.resqnow1.app` and its signing certificate. The Web key is not a substitute. The WebView repair/build evidence below describes the earlier66814bb-based implementation; it does not establish native SDK acceptance. See [current production delivery status](android-production-release-status-2026-11-23.md) before building or publishing.
 

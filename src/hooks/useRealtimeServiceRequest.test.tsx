@@ -191,7 +191,7 @@ describe("useRealtimeServiceRequest technician route metrics", () => {
         etaSeconds: 1_260,
         distanceMeters: 9_800,
         trafficAware: true,
-        provider: "mappls",
+        provider: "tomtom",
         calculatedAt: "2026-09-26T10:00:00.000Z",
       },
     });
@@ -200,7 +200,7 @@ describe("useRealtimeServiceRequest technician route metrics", () => {
       etaSeconds: 1_260,
       distanceMeters: 9_800,
       trafficAware: true,
-      provider: "mappls",
+      provider: "tomtom",
       destinationLat: 12.9,
       destinationLng: 77.5,
       calculatedAt: Date.parse("2026-09-26T10:00:00.000Z"),
@@ -215,7 +215,7 @@ describe("useRealtimeServiceRequest technician route metrics", () => {
       lat: 12.97,
       lng: 77.59,
       recordedAt,
-      eta: { requestId: "request-1", etaSeconds, distanceMeters: 5_000, trafficAware: true, provider: "mappls", calculatedAt },
+      eta: { requestId: "request-1", etaSeconds, distanceMeters: 5_000, trafficAware: true, provider: "tomtom", calculatedAt },
     });
 
     emit("tracking:location:v1", withEta(900, "2026-09-26T10:00:30.000Z", "2026-09-26T10:00:30.000Z"));
@@ -238,7 +238,7 @@ describe("useRealtimeServiceRequest technician route metrics", () => {
       etaSeconds: 600,
       distanceMeters: 4_000,
       trafficAware: true,
-      provider: "mappls",
+      provider: "tomtom",
       calculatedAt: "2026-09-26T10:00:00.000Z",
     };
 

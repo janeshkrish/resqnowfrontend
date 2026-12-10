@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
 import { expect, type Page, type Route, type WebSocketRoute } from "@playwright/test";
+import { serveTestMap } from "./testMap";
 
 // One pretend back end for the admin portal. Every number on screen comes from these replies;
 // writes are recorded in `calls` so a test can check what the portal asked the server to do.
 
-const fakeMappls = readFileSync(new URL("./fakeMapplsSdk.js", import.meta.url), "utf8");
 export const ADMIN_TOKEN = ["e30", Buffer.from(JSON.stringify({ role: "admin", type: "admin", email: "ops@resqnow.test" })).toString("base64url"), "e2e"].join(".");
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -408,7 +407,6 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
     localStorage.setItem("resqnow_admin_token", token);
     localStorage.setItem("resqnow_admin_user", JSON.stringify({ id: "admin", name: "Admin", email: "ops@resqnow.test", role: "admin" }));
   }, ADMIN_TOKEN);
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (route) => route.fulfill({ contentType: "application/javascript", body: fakeMappls }));
   const socket = await fakeAdminSocket(page);
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
     const call = route.request();
@@ -622,6 +620,7 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
     if (p === "/api/admin/technician/send-login-reminder" && method === "POST") return reply(200, { success: true });
     return reply(200, {});
   });
+  await serveTestMap(page);
   await page.goto(path);
   return { w, socket, errors };
 }

@@ -10,7 +10,7 @@ const eta = (seconds: number, distanceMeters = 2400): LiveEta => ({
   etaSeconds: seconds,
   distanceMeters,
   trafficAware: true,
-  provider: "mappls",
+  provider: "tomtom",
   calculatedAt: NOW,
   receivedAt: NOW,
   destinationLat: 11.01,

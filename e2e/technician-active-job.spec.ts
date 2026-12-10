@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { serveTestMap } from "./fixtures/testMap";
 
 import { TECHNICIAN, fakeSocketServer, openInAndroidApp, stripValue } from "./fixtures/technicianPortal";
 
-const fakeMappls = readFileSync(new URL("./fixtures/fakeMapplsSdk.js", import.meta.url), "utf8");
 const HOME = { latitude: 11.0168, longitude: 76.9558 };
 test.use({ geolocation: HOME, permissions: ["geolocation"] });
 
@@ -49,7 +48,6 @@ async function openActiveJob(page: Page, job: Job, route = { distanceKm: 3.4, du
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem("resqnow_technician_token", "e2e-technician-token"));
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (r) => r.fulfill({ contentType: "application/javascript", body: fakeMappls }));
   await page.route((url) => url.hostname === "api.e2e.test" && !url.pathname.startsWith("/socket.io"), async (r) => {
     const request = r.request();
     const path = new URL(request.url()).pathname;
@@ -93,6 +91,7 @@ async function openActiveJob(page: Page, job: Job, route = { distanceKm: 3.4, du
     if (path === "/api/technicians/requests" || path === "/api/technicians/me/notifications") return reply(200, []);
     return reply(404, {});
   });
+  await serveTestMap(page);
   return { state, calls, routes, etaRequests, errors };
 }
 
@@ -542,7 +541,7 @@ test.describe("the navigation screen", () => {
       // The follow view keeps the technician at the centre of the map. That centre has to
       // sit in what is left of the screen, between the instruction and the panel.
       const layout = async () => {
-        const map = await navigation.locator("[data-fake-map]").boundingBox();
+        const map = await navigation.locator('[data-map-provider="tomtom"]').boundingBox();
         const instruction = await navigation.getByTestId("navigation-instruction").boundingBox();
         const footer = await navigation.getByTestId("navigation-footer").boundingBox();
         if (!map || !instruction || !footer) return null;
@@ -733,7 +732,7 @@ test.describe("time to reach, and when", () => {
   test("with live traffic from the backend, the card and navigation show that ETA and the arrival time", async ({ page }) => {
     const { state, etaRequests, errors } = await openActiveJob(page, onTheWay);
     // 21 minutes in traffic, where the empty road route says 9.
-    state.eta = { requestId: "7201", etaSeconds: 21 * 60, distanceMeters: 3900, trafficAware: true, provider: "mappls", destinationLat: 11.0092, destinationLng: 76.9605 };
+    state.eta = { requestId: "7201", etaSeconds: 21 * 60, distanceMeters: 3900, trafficAware: true, provider: "tomtom", destinationLat: 11.0092, destinationLng: 76.9605 };
     await page.goto("/technician/active-job/7201");
     const card = page.getByRole("region", { name: "Active job" });
 

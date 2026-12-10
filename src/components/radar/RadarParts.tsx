@@ -489,7 +489,7 @@ export function StationDetail({ station: e, source, onClose }: { station: EvView
           <Link to="/request-service/ev-charging/ev" className="rqr-btn is-red rq-press">Ask for mobile charging</Link>
         </div>
       </div>
-      <p className="rqr-src">Charger details from {source === "mappls" ? "Mappls" : "TomTom"} and the charging companies. Directions open in Google Maps.</p>
+      <p className="rqr-src">Charger details from TomTom and the charging companies. Directions open in Google Maps.</p>
     </section>
   );
 }

@@ -1033,7 +1033,7 @@
 .cm-wrap{position:relative;height:100%;min-height:300px}
 .cm-wrap .ap-mbox{left:12px;bottom:12px}
 .td-map{position:relative;flex:1 1 auto;min-height:320px;border-top:1px solid var(--hair)}
-.td-map .mappls-surface,.td-map>div{height:100%}
+.td-map>div{height:100%}
 
 /* In the app, content sets the height: nothing may shrink below what it holds (the boards were fixed-height frames). */
 .adm .adm-main>*,.adm .adm-stack>*,.adm .pp-colstack>*,.adm .ap-pcol>*{flex-shrink:0}
@@ -1090,7 +1090,7 @@
 .adm .ad-results span{display:flex;flex-direction:column;gap:1px;min-width:0}
 .adm .ad-results b{color:var(--ink);font-size:13px;font-weight:800}
 .adm .ad-results small{overflow:hidden;color:var(--faint);font-size:12px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
-.adm .ad-map .mappls-surface,.adm .ad-map>div{height:100%}
+.adm .ad-map>div{height:100%}
 .adm .ad-up{cursor:pointer}
 .adm .ad-up .ad-file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .adm .ad-up button.ad-x{position:absolute;right:8px;top:8px;z-index:2;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border:0;border-radius:999px;background:#FFFFFF;color:var(--ink);box-shadow:0 2px 6px rgba(16,24,40,.25);cursor:pointer}

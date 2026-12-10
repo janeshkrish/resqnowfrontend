@@ -1,30 +1,20 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { openInAndroidApp } from "./fixtures/technicianPortal";
+import { centredMoves, framedBounds, followMoves, pinTrack, serveTestMap } from "./fixtures/testMap";
 
-const fakeMappls = readFileSync(new URL("./fixtures/fakeMapplsSdk.js", import.meta.url), "utf8");
 const SHOTS = process.env.TRACKING_SHOTS_DIR;
 
 const CUSTOMER_SPOT = { lat: 11.0168, lng: 76.9558 };
 const DROP_SPOT = { lat: 11.0401, lng: 76.9903 };
 
-test("a Mappls initialization failure keeps tracking usable and can retry", async ({ page }) => {
-  const healthy = "export const initializeMapplsSdk = () => Promise.resolve(runtime);";
-  expect(fakeMappls).toContain(healthy);
-  // Keep the SDK down through both initializations in React Strict Mode.
-  const recoveringSdk = fakeMappls.replace(healthy, `
-    export const initializeMapplsSdk = () => {
-      if (document.documentElement.dataset.mapplsAvailable !== "true") {
-        throw new Error("Controlled Mappls initialization failure");
-      }
-      return Promise.resolve(runtime);
-    };
-  `);
-  const { seen } = await openTracking(page, request(), recoveringSdk);
+test("a map that cannot load keeps tracking usable and can retry", async ({ page }) => {
+  // No map pictures arrive until the test lets them.
+  let tilesWork = false;
+  const { seen } = await openTracking(page, request(), { tilesWork: () => tilesWork });
   await expect(page.getByText("Map is temporarily unavailable", { exact: true })).toBeVisible();
   await expect(page.getByTestId("tracking-card")).toBeVisible();
   await expect(page.getByText("Something went wrong", { exact: true })).toHaveCount(0);
-  await page.evaluate(() => { document.documentElement.dataset.mapplsAvailable = "true"; });
+  tilesWork = true;
   await page.getByRole("button", { name: "Retry map" }).click();
   await expect(page.getByText("Map is temporarily unavailable", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("application")).toBeVisible();
@@ -85,7 +75,7 @@ async function fakeSocket(page: Page) {
   return { send: (event: string, data: unknown) => sockets.forEach((ws) => ws.send(`42${JSON.stringify([event, data])}`)) };
 }
 
-async function openTracking(page: Page, initial: TrackedRequest = request(), mapSdk = fakeMappls) {
+async function openTracking(page: Page, initial: TrackedRequest = request(), map: Parameters<typeof serveTestMap>[1] = {}) {
   const state = {
     request: initial,
     /** What the server says to a cancellation; "late" is the technician setting off first. */
@@ -98,7 +88,6 @@ async function openTracking(page: Page, initial: TrackedRequest = request(), map
 
   // A signed-in customer: the test token only ever reaches the mocked API below.
   await page.addInitScript(() => localStorage.setItem("resqnow_user_token", "e2e-customer-token"));
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (route) => route.fulfill({ contentType: "application/javascript", body: mapSdk }));
   const socket = await fakeSocket(page);
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
     const call = route.request();
@@ -126,6 +115,7 @@ async function openTracking(page: Page, initial: TrackedRequest = request(), map
     }
     return reply(404, {});
   });
+  await serveTestMap(page, map);
 
   await page.goto("/request-service-tracking/5502");
   await expect(page.getByTestId("tracking-card")).toBeVisible();
@@ -150,7 +140,7 @@ const fix = (overrides: Record<string, unknown> = {}) => {
       etaSeconds: 300,
       distanceMeters: 1600,
       trafficAware: true,
-      provider: "mappls",
+      provider: "tomtom",
       calculatedAt: now,
       destinationLat: CUSTOMER_SPOT.lat,
       destinationLng: CUSTOMER_SPOT.lng,
@@ -550,18 +540,8 @@ test.describe("after the work", () => {
 });
 
 test.describe("the map", () => {
-  type MapCalls = {
-    fits: Array<{ bounds?: [[number, number], [number, number]]; jump?: { center: [number, number]; zoom: number } }>;
-    eases: Array<{ center: [number, number]; zoom: number }>;
-  };
-  /** Everything the camera has been told to do, as the stand-in map recorded it. */
-  const mapCalls = (page: Page) => page.evaluate(() => {
-    const calls = (window as unknown as { __fakeMappls: MapCalls }).__fakeMappls;
-    return { fits: calls.fits, eases: calls.eases };
-  });
-  /** The frames drawn around two points: [[west, south], [east, north]]. */
-  const frames = async (page: Page) => (await mapCalls(page)).fits.flatMap((call) => (call.bounds ? [call.bounds] : []));
-  const followMoves = async (page: Page) => (await mapCalls(page)).eases;
+  /** The frames drawn around two points: [[west, south], [east, north]], as the real map was asked for them. */
+  const frames = framedBounds;
   // Arun starts at 11.0268, 76.9458 and the customer is at 11.0168, 76.9558.
   const BOTH_ENDS = [[76.9458, CUSTOMER_SPOT.lat], [CUSTOMER_SPOT.lng, 11.0268]];
   const assignTechnician = (world: Awaited<ReturnType<typeof openTracking>>) => {
@@ -577,7 +557,7 @@ test.describe("the map", () => {
   test("frames both when a technician is assigned after the page was opened", async ({ page }) => {
     const world = await openTracking(page, request({ status: "pending", technician: null }));
     // Still searching: the map is centred on the customer alone.
-    await expect.poll(async () => (await mapCalls(page)).fits.at(-1)?.jump?.center).toEqual([CUSTOMER_SPOT.lng, CUSTOMER_SPOT.lat]);
+    await expect.poll(async () => (await centredMoves(page)).at(-1)?.center).toEqual([CUSTOMER_SPOT.lng, CUSTOMER_SPOT.lat]);
     expect(await frames(page)).toEqual([]);
 
     assignTechnician(world);
@@ -593,36 +573,30 @@ test.describe("the map", () => {
 
   test("glides the technician between positions and turns the pointer the way they travel", async ({ page }) => {
     const { socket, seen } = await openTracking(page);
-    const left = () => page.evaluate(() => document.querySelector('[data-tracking-marker="technician"]')?.getBoundingClientRect().left ?? null);
+    // Where the technician's pin points on the map; its map point is 18px below the middle of its box.
+    const pin = (ms = 0) => pinTrack(page, '[data-tracking-marker="technician"]', { ms, drop: 18 });
+    const lngNow = async () => (await pin()).points.at(-1)?.lng ?? NaN;
     await expect(technicianMarker(page)).toBeVisible();
-    const opened = (await left())!;
     socket.send("tracking:location:v1", fix({ sequenceId: 30 }));
-    // Wait for the marker to come to rest on that position: 0.0023 degrees east of where the
-    // page first drew it, which the stand-in map draws as 13.8px.
-    await expect.poll(async () => Math.abs((await left())! - (opened + 13.8)), { intervals: [100] }).toBeLessThan(0.3);
-    const from = (await left())!;
+    // The same tolerances this test always had, in map degrees: the old stand-in map drew 6,000
+    // pixels to a degree, so one of its pixels is 1/6000 of a degree (about 18 m).
+    const step = 1 / 6000;
+    // Wait for the pin to come to rest on that position.
+    await expect.poll(async () => Math.abs((await lngNow()) - 76.9481) / step, { intervals: [100] }).toBeLessThan(0.3);
+    const from = await lngNow();
 
-    // 300 metres due east: 0.0027 degrees, which the stand-in map draws as 16.2px.
+    // 300 metres due east: 0.0027 degrees.
     socket.send("tracking:location:v1", fix({ lng: 76.9481 + 0.0027, sequenceId: 31, heading: 90, speed: 12 }));
-    const seenAt = await page.evaluate(async () => {
-      const positions: number[] = [];
-      const started = performance.now();
-      while (performance.now() - started < 2200) {
-        const marker = document.querySelector('[data-tracking-marker="technician"]');
-        if (marker) positions.push(marker.getBoundingClientRect().left);
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-      return positions;
-    });
+    const seenAt = (await pin(2200)).points.map((point) => point.lng);
 
-    const to = from + 16.2;
-    expect(Math.abs(seenAt.at(-1)! - to)).toBeLessThan(1);
-    // Not one jump: the marker was drawn at several places on the way.
-    const onTheWay = new Set(seenAt.filter((x) => x > from + 0.5 && x < to - 0.5).map((x) => x.toFixed(1)));
+    const to = 76.9481 + 0.0027;
+    expect(Math.abs(seenAt.at(-1)! - to) / step).toBeLessThan(1);
+    // Not one jump: the pin was drawn at several places on the way.
+    const onTheWay = new Set(seenAt.filter((x) => x > from + step / 2 && x < to - step / 2).map((x) => (x / step).toFixed(1)));
     expect(onTheWay.size).toBeGreaterThanOrEqual(4);
     // Never backwards, and never past where the technician really is.
-    expect(seenAt.every((x, index) => index === 0 || x >= seenAt[index - 1] - 0.05)).toBe(true);
-    expect(Math.max(...seenAt)).toBeLessThan(to + 1);
+    expect(seenAt.every((x, index) => index === 0 || x >= seenAt[index - 1] - step / 20)).toBe(true);
+    expect(Math.max(...seenAt)).toBeLessThan(to + step);
 
     await expect(technicianMarker(page)).toHaveClass(/has-heading/);
     const pointsTo = await technicianMarker(page).locator(".tracking-tech-marker__vehicle").evaluate((el) => {

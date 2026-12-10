@@ -7,42 +7,9 @@ export type MapPadding = {
   left: number;
 };
 
-export interface MapplsLayer {
-  remove?: () => void;
-  setData?: (data: unknown) => void;
-  setOptions?: (options: Record<string, unknown>) => void;
-}
-
-export interface MapplsMarker extends MapplsLayer {
-  addListener?: (event: string, handler: (event?: unknown) => void) => void;
-  getElement?: () => HTMLElement | null;
-  getPosition?: () => unknown;
-  setPosition?: (position: MapPoint | [number, number]) => void;
-  setLngLat?: (position: [number, number]) => void;
-}
-
-export interface MapplsMap {
-  loaded?: () => boolean;
-  on(event: string, handler: (event?: unknown) => void): void;
-  off(event: string, handler: (event?: unknown) => void): void;
-  fitBounds(bounds: unknown, options?: Record<string, unknown>): void;
-  easeTo?(options: Record<string, unknown>): void;
-  jumpTo(options: Record<string, unknown>): void;
-  resize(): void;
-  remove(): void;
-}
-
-export interface MapplsRuntime {
-  Map(options: { id: string; properties: Record<string, unknown> }): MapplsMap;
-  Marker(options: Record<string, unknown>): MapplsMarker;
-  Polyline(options: Record<string, unknown>): MapplsLayer;
-  Circle(options: Record<string, unknown>): MapplsLayer;
-  removeLayer(input: { map: MapplsMap; layer: MapplsLayer }): void;
-}
-
 export type MapMarkerSpec = {
-  /** Native presentation; web continues rendering html unchanged. */
-  visual?: import('./nativeMapTypes').NativeMapMarker['visual'];
+  /** A plain description of the pin, for screen readers and the small card some maps show on tap. */
+  visual?: { accessibleLabel?: string; [detail: string]: unknown };
   onClick?: () => void;
   onDragEnd?: (position: MapPoint) => void;
   id: string;
@@ -90,18 +57,23 @@ export type MapCameraSpec =
       revision: number;
     };
 
-export type MapProviderErrorCode =
-  | "missing_key"
-  | "sdk_load_failed"
-  | "map_failed";
-
-export class MapProviderError extends Error {
-  constructor(
-    public readonly code: MapProviderErrorCode,
-    message: string,
-    public readonly cause?: unknown,
-  ) {
-    super(message);
-    this.name = "MapProviderError";
-  }
-}
+/** What every map in the app is given: the same on the website and in the Android app. */
+export type MapSurfaceProps = {
+  /** Show + and − buttons on the map. */
+  zoomControls?: boolean;
+  ariaLabel: string;
+  markers: MapMarkerSpec[];
+  polylines: MapPolylineSpec[];
+  circles: MapCircleSpec[];
+  camera?: MapCameraSpec;
+  className?: string;
+  /** The person touched, dragged or zoomed the map themselves. */
+  onInteract?: () => void;
+  onMapClick?: (position: MapPoint) => void;
+  onUnavailable?: () => void;
+  fallbackDescription?: string;
+  cameraDiagnostics?: {
+    autoFrame: boolean;
+    mapMode: string;
+  };
+};

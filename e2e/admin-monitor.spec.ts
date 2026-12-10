@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { serveTestMap } from "./fixtures/testMap";
 
 // The admin Requests monitor, Watch list, Replay and the technician record. Every number on
 // screen comes from the mocked admin API below, and live changes arrive over the fake socket.
 
-const fakeMappls = readFileSync(new URL("./fixtures/fakeMapplsSdk.js", import.meta.url), "utf8");
 const ADMIN_TOKEN = ["e30", Buffer.from(JSON.stringify({ role: "admin", type: "admin", email: "ops@resqnow.test" })).toString("base64url"), "e2e"].join(".");
 const SHOTS = process.env.ADMIN_SHOTS_DIR;
 
@@ -141,7 +140,6 @@ async function openAdmin(page: Page, path: string) {
     localStorage.setItem("resqnow_admin_token", token);
     localStorage.setItem("resqnow_admin_user", JSON.stringify({ id: "admin", name: "Ops", email: "ops@resqnow.test", role: "admin" }));
   }, ADMIN_TOKEN);
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (route) => route.fulfill({ contentType: "application/javascript", body: fakeMappls }));
   const socket = await fakeAdminSocket(page);
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
     const call = route.request();
@@ -179,6 +177,7 @@ async function openAdmin(page: Page, path: string) {
     if (p.startsWith("/api/admin/command-center/actions/") || p.startsWith("/api/admin/requests/")) return reply(200, { success: true });
     return reply(200, {});
   });
+  await serveTestMap(page);
   await page.goto(path);
   return { w, socket, errors };
 }
@@ -253,11 +252,11 @@ test("Monitor: one job on its live map, the live feed moves the ETA, and the tim
   // The technician's position arrives on the request's own feed, with a newer ETA.
   socket.send("tracking:location:v1", {
     requestId: "5502", technicianId: 7, lat: 11.024, lng: 76.947, sequenceId: 40, recordedAt: iso(0), receivedAt: iso(0),
-    eta: { requestId: "5502", etaSeconds: 180, distanceMeters: 900, trafficAware: true, provider: "mappls", calculatedAt: iso(0) },
+    eta: { requestId: "5502", etaSeconds: 180, distanceMeters: 900, trafficAware: true, provider: "tomtom", calculatedAt: iso(0) },
   });
   await expect(panel.locator(".am-strip")).toContainText("0.9 km");
   // The technician is on the map, labelled with the live ETA.
-  await expect(panel.locator("[data-fake-marker]").filter({ hasText: "3 min" })).toBeVisible();
+  await expect(panel.locator(".rq-tt-marker").filter({ hasText: "3 min" })).toBeVisible();
   await expect(panel.locator(".am-strip")).toContainText(/\d+ s ago/);
 
   const timeline = panel.locator(".am-tl");

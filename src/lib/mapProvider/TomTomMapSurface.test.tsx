@@ -32,17 +32,33 @@ vi.mock("@/pages/adminPortal/coverage/mapEngine", () => {
   class FakeMarker {
     lngLat: [number, number] = [0, 0];
     removed = false;
-    constructor(public options: { element: HTMLElement; anchor: string }) { fake.markers.push(this); }
+    draggable: boolean;
+    offset: [number, number];
+    handlers: Record<string, Handler[]> = {};
+    constructor(public options: { element: HTMLElement; anchor: string; draggable?: boolean; offset?: [number, number] }) {
+      this.draggable = Boolean(options.draggable);
+      this.offset = options.offset ?? [0, 0];
+      fake.markers.push(this);
+    }
     setLngLat(lngLat: [number, number]) { this.lngLat = lngLat; return this; }
+    getLngLat() { return { lng: this.lngLat[0], lat: this.lngLat[1] }; }
+    setDraggable(value: boolean) { this.draggable = value; return this; }
+    setOffset(value: [number, number]) { this.offset = value; return this; }
+    on(name: string, handler: Handler) { (this.handlers[name] ??= []).push(handler); return this; }
+    emit(name: string) { (this.handlers[name] ?? []).forEach((handler) => handler({})); }
     addTo(map: FakeMap) { map.container.appendChild(this.options.element); return this; }
     remove() { this.removed = true; this.options.element.remove(); }
   }
   class AttributionControl { constructor(public options: unknown) {} }
-  return { Map: FakeMap, Marker: FakeMarker, AttributionControl, ScaleControl: class {} };
+  class NavigationControl { constructor(public options: unknown) {} }
+  return { Map: FakeMap, Marker: FakeMarker, AttributionControl, NavigationControl, ScaleControl: class {} };
 });
 
-type FakeMap = { options: { style: ReturnType<typeof tomTomStyle> }; emit: (name: string, event?: Record<string, unknown>) => void; fitBounds: ReturnType<typeof vi.fn>; easeTo: ReturnType<typeof vi.fn>; flyTo: ReturnType<typeof vi.fn>; sources: Record<string, { setData: ReturnType<typeof vi.fn> }>; remove: ReturnType<typeof vi.fn> };
-type FakeMarker = { options: { element: HTMLElement; anchor: string }; lngLat: [number, number]; removed: boolean };
+type FakeMap = { options: { style: ReturnType<typeof tomTomStyle> }; addControl: ReturnType<typeof vi.fn>; emit: (name: string, event?: Record<string, unknown>) => void; fitBounds: ReturnType<typeof vi.fn>; easeTo: ReturnType<typeof vi.fn>; flyTo: ReturnType<typeof vi.fn>; sources: Record<string, { setData: ReturnType<typeof vi.fn> }>; remove: ReturnType<typeof vi.fn> };
+type FakeMarker = {
+  options: { element: HTMLElement; anchor: string }; lngLat: [number, number]; removed: boolean;
+  draggable: boolean; offset: [number, number]; setLngLat: (lngLat: [number, number]) => unknown; emit: (name: string) => void;
+};
 const lastMap = () => fake.maps.at(-1) as FakeMap;
 
 const marker = (id: string, lat: number, lng: number, onClick = vi.fn()): MapMarkerSpec =>
@@ -58,7 +74,7 @@ async function ready(view: ReturnType<typeof render>) {
 
 beforeEach(() => { fake.maps.length = 0; fake.markers.length = 0; fake.throwOnCreate = false; });
 
-describe("the live radar on TomTom's map", () => {
+describe("every map on TomTom's map", () => {
   it("draws TomTom's pictures through our server, so the key stays off the phone", () => {
     const style = tomTomStyle("https://api.test/api/public/map-tiles/{z}/{x}/{y}.png");
     expect(style.sources.tomtom).toMatchObject({ type: "raster", tiles: ["https://api.test/api/public/map-tiles/{z}/{x}/{y}.png"], attribution: "© TomTom" });
@@ -144,11 +160,79 @@ describe("the live radar on TomTom's map", () => {
     expect(screen.queryByText("Map is temporarily unavailable")).toBeNull();
   });
 
+  it("a small map whose only pictures failed gives up once it settles, but not while pictures arrive", async () => {
+    const onUnavailable = vi.fn();
+    await ready(render(<TomTomMapSurface ariaLabel="Map" markers={[]} polylines={[]} circles={[]} onUnavailable={onUnavailable} />));
+    act(() => { lastMap().emit("idle"); });
+    expect(onUnavailable).not.toHaveBeenCalled();
+    act(() => { lastMap().emit("error", { sourceId: "tomtom", error: new Error("503") }); lastMap().emit("idle"); });
+    expect(await screen.findByText("Map is temporarily unavailable")).toBeVisible();
+    expect(onUnavailable).toHaveBeenCalledOnce();
+  });
+
+  it("a settled map that drew some pictures keeps going when one failed", async () => {
+    const onUnavailable = vi.fn();
+    await ready(render(<TomTomMapSurface ariaLabel="Map" markers={[]} polylines={[]} circles={[]} onUnavailable={onUnavailable} />));
+    act(() => {
+      lastMap().emit("sourcedata", { sourceId: "tomtom", tile: {} });
+      lastMap().emit("error", { sourceId: "tomtom", error: new Error("timeout") });
+      lastMap().emit("idle");
+    });
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
   it("on a phone without WebGL, falls back to the list", async () => {
     fake.throwOnCreate = true;
     const onUnavailable = vi.fn();
     render(<TomTomMapSurface ariaLabel="Map" markers={[]} polylines={[]} circles={[]} onUnavailable={onUnavailable} />);
     expect(await screen.findByText("Map is temporarily unavailable")).toBeVisible();
     expect(onUnavailable).toHaveBeenCalledOnce();
+  });
+
+  it("lets a shop owner drag their pin and reports where it was let go", async () => {
+    const onDragEnd = vi.fn();
+    const shop: MapMarkerSpec = { ...marker("shop", 11, 77), draggable: true, offset: [0, -4], onDragEnd };
+    const view = await ready(render(<TomTomMapSurface ariaLabel="Shop location" markers={[shop]} polylines={[]} circles={[]} />));
+    const [pin] = fake.markers as FakeMarker[];
+    expect(pin.draggable).toBe(true);
+    expect(pin.offset).toEqual([0, -4]);
+    pin.emit("dragstart");
+    pin.setLngLat([77.01, 11.02]);
+    // A new list while the pin is held does not snap it back under the finger.
+    view.rerender(<TomTomMapSurface ariaLabel="Shop location" markers={[{ ...shop }]} polylines={[]} circles={[]} />);
+    expect(pin.lngLat).toEqual([77.01, 11.02]);
+    pin.emit("dragend");
+    expect(onDragEnd).toHaveBeenCalledWith({ lat: 11.02, lng: 77.01 });
+  });
+
+  it("turns a moving vehicle's pin the way it is heading", async () => {
+    const bike: MapMarkerSpec = { ...marker("technician", 11, 77), heading: 135 };
+    await ready(render(<TomTomMapSurface ariaLabel="Live tracking" markers={[bike]} polylines={[]} circles={[]} />));
+    const [pin] = fake.markers as FakeMarker[];
+    expect(pin.options.element.style.getPropertyValue("--tracking-heading")).toBe("135deg");
+  });
+
+  it("tells the screen when a person moves the map, but not when the map moves itself", async () => {
+    const onInteract = vi.fn();
+    await ready(render(<TomTomMapSurface ariaLabel="Live tracking" markers={[]} polylines={[]} circles={[]} onInteract={onInteract} />));
+    act(() => { lastMap().emit("dragstart", {}); lastMap().emit("zoomstart", {}); });
+    expect(onInteract).not.toHaveBeenCalled();
+    act(() => { lastMap().emit("dragstart", { originalEvent: {} }); });
+    expect(onInteract).toHaveBeenCalledTimes(1);
+    act(() => { lastMap().emit("touchstart", {}); });
+    expect(onInteract).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows + and − buttons only where the screen asks for them", async () => {
+    await ready(render(<TomTomMapSurface ariaLabel="Job map" markers={[]} polylines={[]} circles={[]} zoomControls />));
+    expect(lastMap().addControl).toHaveBeenCalledWith(expect.objectContaining({ options: { showCompass: false } }), "top-right");
+    await ready(render(<TomTomMapSurface ariaLabel="Radar" markers={[]} polylines={[]} circles={[]} />));
+    expect(lastMap().addControl).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows a moving technician with the tilt the screen asks for", async () => {
+    const follow = { mode: "follow" as const, center: { lat: 11, lng: 77 }, zoom: 17, bearing: 40, pitch: 45, revision: 1 };
+    await ready(render(<TomTomMapSurface ariaLabel="Navigation" markers={[]} polylines={[]} circles={[]} camera={follow} />));
+    expect(lastMap().easeTo).toHaveBeenLastCalledWith(expect.objectContaining({ center: [77, 11], zoom: 17, bearing: 40, pitch: 45 }));
   });
 });

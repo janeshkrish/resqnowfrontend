@@ -3,11 +3,11 @@ import React, { useCallback, useState, useEffect, useMemo, useRef } from "react"
 import { LoadingLine } from "@/components/loading/LoadingLine";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { cn } from "@/lib/utils";
-import MapplsPlaceInput from "./MapplsPlaceInput";
+import PlaceSearchInput from "./PlaceSearchInput";
 import TowingEstimateCard from "./TowingEstimateCard";
 import { fetchRoute, reverseGeocode, routePolylineFromMetadata } from "@/lib/geo";
 import { reverseGeocodeWithGoogle } from "@/lib/googlePlaces";
-import { PlatformMapSurface as MapplsMapSurface } from "@/lib/mapProvider/PlatformMapSurface";
+import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
 import type { MapCameraSpec, MapMarkerSpec, MapPolylineSpec, MapPoint } from "@/lib/mapProvider/types";
 
 interface LocationStepProps {
@@ -310,7 +310,7 @@ const LocationStep = ({
   return (
     <div className="rqf-location">
       <div className={cn("rqf-map", requiresDropLocation && "tow")}>
-        <MapplsMapSurface
+        <MapSurface
           ariaLabel="Service request location map"
           className="h-full min-h-0 w-full"
           markers={markers}
@@ -320,12 +320,12 @@ const LocationStep = ({
           onMapClick={handleMapClick}
           fallbackDescription="You can still use your current location or search for the address."
         />
-        <span className="rqf-map-hint" aria-hidden="true" data-native-map-overlay>
+        <span className="rqf-map-hint" aria-hidden="true">
           <MaterialSymbol name="pan_tool" />
           {requiresDropLocation ? `Tap the map to move the ${activePin === "pickup" ? "pick up" : "drop"} pin` : "Drag the pin to the exact spot"}
         </span>
         {requiresDropLocation ? (
-          <div className="rqf-pin-toggle" role="radiogroup" aria-label="Which pin the map moves" data-native-map-overlay>
+          <div className="rqf-pin-toggle" role="radiogroup" aria-label="Which pin the map moves">
             <button type="button" role="radio" aria-checked={activePin === "pickup"} className={cn(activePin === "pickup" && "is-on")} onClick={() => setActivePin("pickup")}>Pick up</button>
             <button type="button" role="radio" aria-checked={activePin === "drop"} className={cn(activePin === "drop" && "is-on")} onClick={() => setActivePin("drop")}>Drop</button>
           </div>
@@ -348,7 +348,7 @@ const LocationStep = ({
               <span className="rqf-dot" aria-hidden="true" />
               <div className="rqf-route-field">
                 <label htmlFor="location" className="rqf-loc-lbl">Pick up from</label>
-                <MapplsPlaceInput
+                <PlaceSearchInput
                   id="location"
                   name="location"
                   value={normalizeAddressValue(formData.location)}
@@ -364,7 +364,7 @@ const LocationStep = ({
               <span className="rqf-square" aria-hidden="true" />
               <div className="rqf-route-field">
                 <label htmlFor="dropLocation" className="rqf-loc-lbl">Take it to</label>
-                <MapplsPlaceInput
+                <PlaceSearchInput
                   id="dropLocation"
                   name="dropLocation"
                   value={normalizeAddressValue(formData.dropLocation)}
@@ -382,7 +382,7 @@ const LocationStep = ({
             <span className={cn("rqf-dot", emergency && "sos")} aria-hidden="true" />
             <div className="rqf-route-field">
               <label htmlFor="location" className="rqf-loc-lbl">Help comes to</label>
-              <MapplsPlaceInput
+              <PlaceSearchInput
                 id="location"
                 name="location"
                 value={normalizeAddressValue(formData.location)}

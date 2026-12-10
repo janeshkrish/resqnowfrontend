@@ -598,7 +598,7 @@ const RadarMap = () => {
               </button>
             ) : null}
             {layer === "ev" ? (
-              <p className="rqr-src">Charger details come from {evQuery.data?.source === "mappls" ? "Mappls" : "TomTom"} and the charging companies. Free or busy is shown only where the company shares it live.{evQuery.data?.positionsAttribution ? <OsmCredit /> : null}</p>
+              <p className="rqr-src">Charger details come from TomTom and the charging companies. Free or busy is shown only where the company shares it live.{evQuery.data?.positionsAttribution ? <OsmCredit /> : null}</p>
             ) : null}
             {layer === "fuel" ? (
               <p className="rqr-src">Prices are today’s city prices for {area || "your area"}. Directions open in Google Maps.{fuelQuery.data?.positionsAttribution ? <OsmCredit /> : null}</p>
@@ -707,7 +707,7 @@ const RadarMap = () => {
         />
       </div>
 
-      <header ref={headerRef} className="rqr-top rqr-glass" data-native-map-overlay>
+      <header ref={headerRef} className="rqr-top rqr-glass">
         <div className="rqr-brandrow">
           <img className="rqr-wm" src="/images/resqnow-wordmark.png" alt="ResQNow" />
           <button type="button" className="rqr-place rq-press" onClick={locateMe} aria-label={`Your location: ${placeTitle}${placeCity ? `, ${placeCity}` : ""}. Tap to find you again.`}>
@@ -733,7 +733,6 @@ const RadarMap = () => {
       </header>
 
       <motion.section
-        data-native-map-overlay
         className={cn("rqr-sheet", !draggable && "is-panel", peeking && "is-peek")}
         aria-label={trip ? "Will I make it?" : layerInfo.label}
         ref={sheetRef}

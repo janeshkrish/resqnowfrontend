@@ -10,7 +10,7 @@ import {
   type TrackingPlaybackPoint,
 } from "@/lib/liveTrackingPlayback";
 import { logLiveTrackingDiagnostic } from "@/lib/liveTrackingDiagnostics";
-import { PlatformMapSurface as MapplsMapSurface } from "@/lib/mapProvider/PlatformMapSurface";
+import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
 import type {
   MapCameraSpec,
   MapCircleSpec,
@@ -66,10 +66,6 @@ const NO_CIRCLES: MapCircleSpec[] = [];
 const ROUTE_REFRESH_MIN_DISTANCE_METERS = 25;
 const ROUTE_REFRESH_MIN_INTERVAL_MS = 5_000;
 
-export function isMapplsAdvancedTrackingEnabled(value = import.meta.env.VITE_MAPPLS_ADVANCED_TRACKING) {
-  return String(value || "").trim().toLowerCase() === "true";
-}
-
 const normalizeStatusLabel = (status: string | undefined) => {
   const raw = String(status || "").trim().toLowerCase();
   if (raw === "en-route" || raw === "on_the_way" || raw === "on-the-way") return "On the way";
@@ -122,7 +118,7 @@ const buildRouteCurve = (
 };
 
 // Marker pictures. Each sits in the same box, with the same anchor and offset, as the
-// markers it replaces, so nothing about where Mappls puts a marker changes: the map
+// markers it replaces, so nothing about where the map puts a marker changes: the map
 // point is 18px below the middle of the box.
 
 // While a technician is being found, the customer's spot sits in a soft area with waves spreading from it.
@@ -131,7 +127,7 @@ const SEARCH_WAVES =
 
 /** A place on the map: the customer's spot (a dot) or the drop (a square), with one word over it. */
 const createPlaceMarkerHtml = (label: string, kind: "customer" | "drop", searching = false) => `
-  <div class="mappls-marker-shell tracking-place-marker${kind === "drop" ? " is-drop" : ""}${searching ? " is-searching" : ""}" data-tracking-place="${kind}">
+  <div class="map-marker-shell tracking-place-marker${kind === "drop" ? " is-drop" : ""}${searching ? " is-searching" : ""}" data-tracking-place="${kind}">
     ${searching ? SEARCH_WAVES : ""}
     ${label ? `<span class="tracking-place-marker__label">${escapeHtml(label)}</span>` : ""}
     ${kind === "customer" ? '<span class="tracking-place-marker__pulse"></span>' : ""}
@@ -141,7 +137,7 @@ const createPlaceMarkerHtml = (label: string, kind: "customer" | "drop", searchi
 
 /** A technician nearby who could take the job: a small white disc with their kind of vehicle. */
 const createNearbyMarkerHtml = (glyph: string) => `
-  <div class="mappls-marker-shell tracking-nearby-marker" data-tracking-marker="nearby">
+  <div class="map-marker-shell tracking-nearby-marker" data-tracking-marker="nearby">
     <span class="rq-symbol" aria-hidden="true">${escapeHtml(glyph)}</span>
   </div>
 `;
@@ -159,7 +155,7 @@ const createTechnicianMarkerHtml = (
   etaLabel: string,
   { vehicle = "bike", hasHeading = false, stale = false }: { vehicle?: "bike" | "tow"; hasHeading?: boolean; stale?: boolean } = {},
 ) => `
-  <div class="mappls-marker-shell tracking-tech-marker${hasHeading ? " has-heading" : ""}${stale ? " is-stale" : ""}" data-tracking-marker="technician">
+  <div class="map-marker-shell tracking-tech-marker${hasHeading ? " has-heading" : ""}${stale ? " is-stale" : ""}" data-tracking-marker="technician">
     ${etaChipText(etaLabel) ? `<span class="tracking-tech-marker__eta">${escapeHtml(etaChipText(etaLabel))}</span>` : ""}
     <span class="tracking-tech-marker__pulse"></span>
     <span class="tracking-tech-marker__vehicle" aria-hidden="true"><i></i></span>
@@ -339,24 +335,6 @@ const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
     () => routeDestination ? { lat: routeDestination.lat, lng: routeDestination.lng } : null,
     [routeDestination],
   );
-  const advancedTrackingDestination = activeRouteDestination ?? dropLocation ?? userLocation ?? null;
-  const advancedTracking = useMemo(() => {
-    if (!isMapplsAdvancedTrackingEnabled() || !playbackTarget || !advancedTrackingDestination) {
-      return undefined;
-    }
-    return {
-      enabled: true,
-      ...(trackingSessionId != null ? { sessionId: trackingSessionId } : {}),
-      technician: {
-        lat: playbackTarget.lat,
-        lng: playbackTarget.lng,
-        speed: playbackTarget.speed ?? null,
-        heading: playbackTarget.heading ?? null,
-        recordedAtMs: playbackTarget.recordedAtMs ?? null,
-      },
-      destination: advancedTrackingDestination,
-    };
-  }, [advancedTrackingDestination, playbackTarget, trackingSessionId]);
   const routeWaypoints = useMemo<MapPoint[]>(() => {
     if (techLocation && activeRouteDestination) {
       return [techLocation, activeRouteDestination];
@@ -689,14 +667,13 @@ const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
   };
 
   const map = (
-    <MapplsMapSurface
+    <MapSurface
       ariaLabel="Live service tracking map"
       markers={markers}
       polylines={polylines}
       circles={NO_CIRCLES}
       camera={camera}
       cameraDiagnostics={{ autoFrame, mapMode }}
-      advancedTracking={advancedTracking}
       className={cn("tracking-live-map h-full w-full", variant === "mini" && "min-h-0")}
       onInteract={variant === "fullscreen" ? handleInteract : undefined}
       onUnavailable={onUnavailable}

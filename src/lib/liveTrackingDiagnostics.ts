@@ -6,11 +6,6 @@ export type LiveTrackingDiagnosticPrefix =
   | '[RT-CUSTOMER-STATE]'
   | '[RT-CUSTOMER-ETA]'
   | '[RT-PLAYBACK]'
-  | '[RT-MAPPLS-MARKER]'
-  | '[RT-MAPPLS-MARKER-VERIFY]'
-  | '[RT-MAPPLS-DOM-VERIFY]'
-  | '[RT-MAPPLS-DOM-POSITION]'
-  | '[RT-MAPPLS-ADV]'
   | '[RT-MAP-CAMERA-VERIFY]'
   | '[RT-MAP-CAMERA-CALL]';
 

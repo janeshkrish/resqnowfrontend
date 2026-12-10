@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 
-import { PlatformMapSurface as MapplsMapSurface } from "@/lib/mapProvider/PlatformMapSurface";
+import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
 import type { MapCameraSpec, MapMarkerSpec } from "@/lib/mapProvider/types";
 
 export type RoadPin = { id: string; lat: number; lng: number; kind: "truck" | "customer"; label: string; quiet?: boolean };
@@ -33,7 +33,7 @@ export function FleetRoadMap({ pins, label }: { pins: RoadPin[]; label: string }
   const spec: MapCameraSpec = { mode: "fit", points: camera.current.points, padding: { top: 48, right: 40, bottom: 40, left: 40 }, maxZoom: 14, revision: camera.current.revision };
 
   return (
-    <MapplsMapSurface
+    <MapSurface
       ariaLabel={label}
       className="h-full w-full"
       markers={markers}

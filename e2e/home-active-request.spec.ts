@@ -1,12 +1,6 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { framedBounds, cameraCalls, serveTestMap } from "./fixtures/testMap";
 
-const fakeMappls = readFileSync(new URL("./fixtures/fakeMapplsSdk.js", import.meta.url), "utf8");
-// The same stand-in map, but one that fails to start, as when the map service is down.
-const brokenMappls = fakeMappls.replace(
-  "export const initializeMapplsSdk = () => Promise.resolve(runtime);",
-  'export const initializeMapplsSdk = () => Promise.reject(new Error("The map service is down"));',
-);
 const SHOTS = process.env.TRACKING_SHOTS_DIR;
 
 const CUSTOMER_SPOT = { lat: 11.0168, lng: 76.9558 };
@@ -44,8 +38,6 @@ async function openHome(page: Page, initial: ActiveRequest = request(), { mapWor
 
   // A signed-in customer: the test token only ever reaches the mocked API below.
   await page.addInitScript(() => localStorage.setItem("resqnow_user_token", "e2e-customer-token"));
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (route) =>
-    route.fulfill({ contentType: "application/javascript", body: mapWorks ? fakeMappls : brokenMappls }));
   await page.routeWebSocket(/\/socket\.io\//, (ws) => {
     sockets.add(ws);
     ws.send(`0${JSON.stringify({ sid: `e2e-${sockets.size}`, upgrades: [], pingInterval: 25000, pingTimeout: 20000, maxPayload: 1e6 })}`);
@@ -69,6 +61,7 @@ async function openHome(page: Page, initial: ActiveRequest = request(), { mapWor
     if (url.pathname === "/api/payments/config") return reply(200, { currency: "INR" });
     return reply(404, {});
   });
+  await serveTestMap(page, { tilesWork: () => mapWorks });
 
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Your active request" })).toBeVisible();
@@ -94,7 +87,7 @@ const fix = (overrides: Record<string, unknown> = {}, etaMinutes?: number) => {
     receivedAt: now,
     ...(etaMinutes == null ? {} : {
       eta: {
-        requestId: "5502", etaSeconds: etaMinutes * 60, distanceMeters: etaMinutes * 320, trafficAware: true, provider: "mappls",
+        requestId: "5502", etaSeconds: etaMinutes * 60, distanceMeters: etaMinutes * 320, trafficAware: true, provider: "tomtom",
         calculatedAt: now, destinationLat: CUSTOMER_SPOT.lat, destinationLng: CUSTOMER_SPOT.lng,
       },
     }),
@@ -128,18 +121,18 @@ test("is a short card: the map, what is happening with Call, and the trip line w
 
   // The real map, 92px tall, with the technician and the customer framed inside it.
   await expect(map(page)).toHaveAttribute("data-map", "live");
-  await expect(map(page).locator("[data-fake-map]")).toBeVisible();
+  await expect(map(page).locator('[data-map-provider="tomtom"]')).toBeVisible();
   await expect(map(page).locator(".rq-h-map-canvas")).toHaveCount(0);
   await expect(technician(page).locator(".tracking-tech-marker__badge")).toBeVisible();
   await expect(technician(page).locator(".rq-symbol")).toHaveText("two_wheeler");
   await expect(map(page).locator('[data-tracking-place="customer"] .tracking-place-marker__dot')).toBeVisible();
   await expect(map(page).locator(".tracking-tech-marker__eta")).toHaveCount(0);
   await expect(map(page).locator(".tracking-place-marker__label")).toHaveCount(0);
-  const framed = await page.evaluate(() => (window as unknown as { __fakeMappls: { fits: Array<{ bounds?: unknown; options?: { padding?: unknown } }> } }).__fakeMappls.fits.filter((call) => call.bounds).at(-1));
-  expect(framed?.bounds).toEqual([[76.9458, CUSTOMER_SPOT.lat], [CUSTOMER_SPOT.lng, 11.0268]]);
-  expect(framed?.options?.padding).toEqual({ top: 22, right: 28, bottom: 18, left: 28 });
+  await expect.poll(async () => (await framedBounds(page)).at(-1)).toEqual([[76.9458, CUSTOMER_SPOT.lat], [CUSTOMER_SPOT.lng, 11.0268]]);
+  const framed = (await cameraCalls(page)).filter((call) => call.method === "fitBounds").at(-1);
+  expect(framed?.padding).toEqual({ top: 22, right: 28, bottom: 18, left: 28 });
   const area = (await map(page).boundingBox())!;
-  const surface = (await map(page).locator("[data-fake-map]").boundingBox())!;
+  const surface = (await map(page).locator('[data-map-provider="tomtom"]').boundingBox())!;
   expect(Math.round(area.height)).toBe(92);
   expect(Math.round(surface.height)).toBe(92);
   expect(Math.round(surface.width)).toBe(Math.round(area.width));
@@ -305,7 +298,7 @@ test("keeps the drawn map when the request has no location", async ({ page }) =>
 
   await expect(map(page)).toHaveAttribute("data-map", "drawn");
   await expect(map(page).locator(".rq-h-map-canvas")).toBeVisible();
-  await expect(map(page).locator("[data-fake-map]")).toHaveCount(0);
+  await expect(map(page).locator('[data-map-provider="tomtom"]')).toHaveCount(0);
   await expect(map(page).getByText("Live")).toBeVisible();
   // The rest of the card works as usual.
   await expect(say(page)).toHaveText("Arun is coming to you");

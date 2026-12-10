@@ -5,7 +5,7 @@ import {validateProductionSettings} from './android-release.mjs';
 import {nativePublicSettings} from './android-web-assets.mjs';
 
 // 1.4.8 was released unable to report an install: the release list dropped the setting, and nothing noticed.
-const settings={VITE_API_URL:'https://resqnowbackend-production-c392.up.railway.app',VITE_FRONTEND_ONLY:'false',VITE_APP_UPDATES_ENABLED:'true',VITE_NATIVE_BUILD:'true',VITE_NATIVE_WAKE_ENABLED:'true',VITE_FIREBASE_API_KEY:'AIzaSyApprovedPublicConfigKey12345678901',VITE_FIREBASE_AUTH_DOMAIN:'resqnow-prod.firebaseapp.com',VITE_FIREBASE_PROJECT_ID:'resqnow-prod',VITE_FIREBASE_MESSAGING_SENDER_ID:'123456789012',VITE_FIREBASE_APP_ID:'1:123456789012:web:abcdef123456',VITE_MAPPLS_MAP_SDK_KEY:'approved-public-map-key',VITE_RAZORPAY_KEY_ID:'rzp_live_1234567890'};
+const settings={VITE_API_URL:'https://resqnowbackend-production-c392.up.railway.app',VITE_FRONTEND_ONLY:'false',VITE_APP_UPDATES_ENABLED:'true',VITE_NATIVE_BUILD:'true',VITE_NATIVE_WAKE_ENABLED:'true',VITE_FIREBASE_API_KEY:'AIzaSyApprovedPublicConfigKey12345678901',VITE_FIREBASE_AUTH_DOMAIN:'resqnow-prod.firebaseapp.com',VITE_FIREBASE_PROJECT_ID:'resqnow-prod',VITE_FIREBASE_MESSAGING_SENDER_ID:'123456789012',VITE_FIREBASE_APP_ID:'1:123456789012:web:abcdef123456',VITE_RAZORPAY_KEY_ID:'rzp_live_1234567890'};
 
 test('a released app counts installs unless that is switched off, and a typo stops the release',()=>{
   for(const value of [undefined,'','true'])assert.equal(validateProductionSettings({...settings,VITE_APP_ANALYTICS_ENABLED:value}).VITE_APP_ANALYTICS_ENABLED,'true');

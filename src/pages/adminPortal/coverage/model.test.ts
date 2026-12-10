@@ -226,9 +226,9 @@ describe("what makes the map wrong", () => {
   });
   it("says what is wrong with live traffic", () => {
     const problem = (reason: "refused" | "quota" | "silent", provider = "tomtom") => ({ provider, reason, at: "" });
-    expect(trafficProblem({ providers: ["mappls"], problems: [] })).toBe("Live traffic is set up with Mappls, but has not been measured here in the last hour.");
+    expect(trafficProblem({ providers: ["tomtom"], problems: [] })).toBe("Live traffic is set up with TomTom, but has not been measured here in the last hour.");
     expect(trafficProblem({ providers: ["tomtom"], problems: [problem("quota")] })).toBe("TomTom says we have used up our limit.");
-    expect(trafficProblem({ providers: ["tomtom", "mappls"], problems: [problem("refused"), problem("silent", "mappls")] })).toBe("TomTom refused our key or account, and Mappls is not answering.");
+    expect(trafficProblem({ providers: ["tomtom", "backup"], problems: [problem("refused"), problem("silent", "backup")] })).toBe("TomTom refused our key or account, and Backup is not answering.");
   });
   it("the places one technician serves, those only they serve, and those they reach in time", () => {
     const d = data({ technicians: [tech(1, 11, 77, { radiusKm: 60 }), tech(2, 11, 77, { radiusKm: 8 })] }), v = view(d, { mode: "time" });

@@ -3,8 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 5193;
 
 // End-to-end tests run the real app on the Vite dev server in the installed
-// Chrome. Every backend call is answered by the test, and the Mappls SDK is
-// replaced by e2e/fixtures/fakeMapplsSdk.js, so no keys or network are needed.
+// Chrome. Every backend call is answered by the test, and the TomTom map's pictures are
+// blank stand-ins from e2e/fixtures/testMap.ts, so no keys or network are needed.
 export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,

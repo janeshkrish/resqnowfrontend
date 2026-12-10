@@ -37,7 +37,7 @@ const roadEta = (overrides: Record<string, unknown> = {}) => ({
   etaSeconds: 17 * 60,
   distanceMeters: 12_300,
   trafficAware: true,
-  provider: "mappls",
+  provider: "tomtom",
   calculatedAt: Date.now(),
   receivedAt: Date.now(),
   destinationLat: 0,
@@ -526,7 +526,7 @@ describe("RequestTracking live metrics", () => {
     [false, "road estimate"],
   ])("says what the minutes are based on (trafficAware=%s)", async (trafficAware, basis) => {
     viewportHarness.isMobile = true;
-    trackingHarness.technician.liveEta = roadEta({ trafficAware, provider: trafficAware ? "mappls" : "osrm" });
+    trackingHarness.technician.liveEta = roadEta({ trafficAware, provider: trafficAware ? "tomtom" : "osrm" });
 
     await renderTracking();
 

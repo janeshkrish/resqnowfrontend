@@ -90,7 +90,7 @@ jobs:
       - run: node scripts/android-release-build.mjs --prepare-sdk
       - name: Android unit tests and debug build (tries again only if a library download is refused)
         run: bash scripts/gradle-retry.sh -p android :app:testDebugUnitTest :app:compileDebugAndroidTestJavaWithJavac :app:assembleDebug --no-daemon
-      - name: Reject direct release producers without native Mappls configuration
+      - name: Check the release build still refuses unsigned or non-updater builds
         run: node scripts/android-release-guards.mjs
         env:
           ANDROID_CHECKS_ONLY: 'true'
@@ -314,7 +314,6 @@ jobs:
           VITE_NATIVE_WAKE_ENABLED: 'true'
           VITE_APP_UPDATES_ENABLED: 'true'
           VITE_APP_ANALYTICS_ENABLED: ${{ vars.VITE_APP_ANALYTICS_ENABLED || 'true' }}
-          VITE_NATIVE_MAPPLS_ENABLED: ${{ vars.VITE_NATIVE_MAPPLS_ENABLED || 'true' }}
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
@@ -322,7 +321,6 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
           VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
-          VITE_MAPPLS_MAP_SDK_KEY: ${{ vars.VITE_MAPPLS_MAP_SDK_KEY }}
           VITE_RAZORPAY_KEY_ID: ${{ vars.VITE_RAZORPAY_KEY_ID }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ vars.VITE_GOOGLE_MAPS_API_KEY }}
       - name: Retain only public signed dry-run artifacts

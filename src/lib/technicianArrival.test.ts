@@ -11,7 +11,7 @@ const eta = (overrides: Partial<LiveEta> = {}): LiveEta => ({
   etaSeconds: 21 * 60,
   distanceMeters: 3900,
   trafficAware: true,
-  provider: "mappls",
+  provider: "tomtom",
   calculatedAt: Date.parse("2026-10-03T11:00:00.000Z"),
   receivedAt: NOW,
   destinationLat: customer.lat,

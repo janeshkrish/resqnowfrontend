@@ -25,7 +25,7 @@ const normalized = (overrides: Record<string, unknown> = {}) => ({
     etaSeconds: 540,
     distanceMeters: 3_200,
     trafficAware: true,
-    provider: "mappls",
+    provider: "tomtom",
     calculatedAt: "2026-09-26T09:59:50.000Z",
     ...overrides,
   },
@@ -38,7 +38,7 @@ describe("parseLiveEta", () => {
       etaSeconds: 540,
       distanceMeters: 3_200,
       trafficAware: true,
-      provider: "mappls",
+      provider: "tomtom",
       calculatedAt: Date.parse("2026-09-26T09:59:50.000Z"),
       receivedAt: NOW,
       destinationLat: 11.02,
@@ -55,12 +55,12 @@ describe("parseLiveEta", () => {
 
   it("reads the legacy route-metric fields and never treats them as traffic-aware by source name", () => {
     expect(
-      parseLiveEta({ distanceKm: 4.2, durationMinutes: 9.4, etaSource: "mappls", receivedAt: "2026-09-26T09:59:58.000Z" }, "42", NOW),
+      parseLiveEta({ distanceKm: 4.2, durationMinutes: 9.4, etaSource: "tomtom", receivedAt: "2026-09-26T09:59:58.000Z" }, "42", NOW),
     ).toMatchObject({
       etaSeconds: 564,
       distanceMeters: 4_200,
       trafficAware: false,
-      provider: "mappls",
+      provider: "tomtom",
       calculatedAt: Date.parse("2026-09-26T09:59:58.000Z"),
     });
   });
@@ -141,7 +141,7 @@ describe("traffic provider boundary", () => {
 
   it("never calls a routing or traffic ETA provider from the frontend", () => {
     const offenders = sourceFiles(join(process.cwd(), "src")).filter((file) =>
-      /route\.mappls\.com|route_eta|route_traffic|distance_matrix_eta|MAPPLS_REST_API_KEY|TRAFFIC_ETA_/.test(
+      /api\.tomtom\.com\/routing|calculateRoute|route_eta|route_traffic|distance_matrix_eta|TOMTOM_API_KEY|TRAFFIC_ETA_/.test(
         readFileSync(file, "utf8"),
       ),
     );

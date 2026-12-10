@@ -26,7 +26,7 @@ const REASONS: [RegExp, string][] = [
 /** Why someone gets no jobs, in words an admin can act on. */
 export const whyNoJobs = (codes: string[]) => REASONS.filter(([test]) => codes.some((code) => test.test(code))).map(([, text]) => text).slice(0, 2).join(" · ") || "None of their services can be booked";
 
-export const providerName = (key: string) => ({ tomtom: "TomTom", mappls: "Mappls" })[key] ?? title(key);
+export const providerName = (key: string) => ({ tomtom: "TomTom" } as Record<string, string>)[key] ?? title(key);
 /** Why there is no live traffic although it is set up. */
 export const trafficProblem = ({ providers, problems }: Pick<CoverageData["traffic"], "providers" | "problems">) => {
   const why = { refused: "refused our key or account", quota: "says we have used up our limit", silent: "is not answering" };

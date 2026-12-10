@@ -39,10 +39,10 @@ const { logLiveTrackingDiagnostic } = vi.hoisted(() => ({
   logLiveTrackingDiagnostic: vi.fn(),
 }));
 
-vi.mock("@/lib/mapProvider/MapplsMapSurface", () => ({
-  MapplsMapSurface: (props: CapturedSurfaceProps) => {
+vi.mock("@/lib/mapProvider/TomTomMapSurface", () => ({
+  TomTomMapSurface: (props: CapturedSurfaceProps) => {
     surfaceCapture.props = props;
-    return <div data-testid="mappls-surface" />;
+    return <div data-testid="map-surface" />;
   },
 }));
 
@@ -66,7 +66,7 @@ describe("LiveTrackingMap", () => {
     fetchRouteMock.mockResolvedValue({ polyline: [] });
   });
 
-  it("passes the technician and customer markers, a cased route, and a fit camera to Mappls", () => {
+  it("passes the technician and customer markers, a cased route, and a fit camera to the map", () => {
     render(
       <LiveTrackingMap
         techLocation={{ lat: 12.97, lng: 77.59 }}
@@ -151,7 +151,7 @@ describe("LiveTrackingMap", () => {
     it("is only the map: no card frame, no recentre button, and it is never told it was touched", () => {
       const { container } = render(<LiveTrackingMap {...mini} className="h-full w-full" />);
 
-      expect(screen.getByTestId("mappls-surface")).toBeInTheDocument();
+      expect(screen.getByTestId("map-surface")).toBeInTheDocument();
       expect(screen.queryByTestId("live-tracking-recenter")).not.toBeInTheDocument();
       expect(container.querySelector(".shadow-lg")).toBeNull();
       expect(surfaceCapture.props?.onInteract).toBeUndefined();
@@ -358,7 +358,7 @@ describe("LiveTrackingMap", () => {
 
       const technician = markerHtml("technician");
       const shell = technician.querySelector('[data-tracking-marker="technician"]');
-      expect(shell).toHaveClass("mappls-marker-shell", "tracking-tech-marker");
+      expect(shell).toHaveClass("map-marker-shell", "tracking-tech-marker");
       expect(technician.querySelector(".tracking-tech-marker__badge .rq-symbol")).toHaveTextContent("two_wheeler");
       expect(technician.querySelector(".tracking-tech-marker__eta")).toHaveTextContent("8 min");
       // The part the map surface turns with the heading, and reads back in its diagnostics.
@@ -404,7 +404,7 @@ describe("LiveTrackingMap", () => {
       render(<LiveTrackingMap {...base} />);
 
       const customer = markerHtml("customer");
-      expect(customer.querySelector('[data-tracking-place="customer"]')).toHaveClass("mappls-marker-shell", "tracking-place-marker");
+      expect(customer.querySelector('[data-tracking-place="customer"]')).toHaveClass("map-marker-shell", "tracking-place-marker");
       expect(customer.querySelector(".tracking-place-marker__label")).toHaveTextContent("You");
       expect(customer.querySelector(".tracking-place-marker__dot")).not.toBeNull();
       expect(customer.querySelector(".tracking-place-marker__pulse")).not.toBeNull();
@@ -444,7 +444,7 @@ describe("LiveTrackingMap", () => {
       // Under the customer's own marker.
       expect(first!.zIndex!).toBeLessThan(surfaceCapture.props!.markers[2].zIndex!);
       const marker = markerHtml("nearby-21");
-      expect(marker.querySelector('[data-tracking-marker="nearby"]')).toHaveClass("mappls-marker-shell", "tracking-nearby-marker");
+      expect(marker.querySelector('[data-tracking-marker="nearby"]')).toHaveClass("map-marker-shell", "tracking-nearby-marker");
       expect(marker.querySelector(".rq-symbol")).toHaveTextContent("auto_towing");
       searching.unmount();
 
@@ -491,47 +491,6 @@ describe("LiveTrackingMap", () => {
       expect(spec("customer")).toEqual({ anchor: "center", width: 86, height: 92, offset: [0, -18], zIndex: 640 });
       expect(spec("destination")).toEqual({ anchor: "center", width: 86, height: 92, offset: [0, -18], zIndex: 620 });
       expect(spec("technician")).toEqual({ anchor: "center", width: 108, height: 96, offset: [0, -18], zIndex: 720 });
-    });
-  });
-
-  it("keeps the current renderer untouched unless the advanced tracking flag is enabled", () => {
-    render(
-      <LiveTrackingMap
-        techLocation={{ lat: 12.97, lng: 77.59 }}
-        userLocation={{ lat: 12.98, lng: 77.6 }}
-        routeDestination={{ lat: 12.98, lng: 77.6 }}
-        technicianSpeed={8}
-        technicianHeading={90}
-        technicianRecordedAt={1_000}
-      />,
-    );
-
-    expect(surfaceCapture.props?.advancedTracking).toBeUndefined();
-  });
-
-  it("passes the existing authoritative technician stream to the feature-flagged renderer", () => {
-    vi.stubEnv("VITE_MAPPLS_ADVANCED_TRACKING", "true");
-    render(
-      <LiveTrackingMap
-        techLocation={{ lat: 12.97, lng: 77.59 }}
-        userLocation={{ lat: 12.98, lng: 77.6 }}
-        routeDestination={{ lat: 12.98, lng: 77.6 }}
-        technicianSpeed={8}
-        technicianHeading={90}
-        technicianRecordedAt={1_000}
-      />,
-    );
-
-    expect(surfaceCapture.props?.advancedTracking).toEqual({
-      enabled: true,
-      technician: {
-        lat: 12.97,
-        lng: 77.59,
-        speed: 8,
-        heading: 90,
-        recordedAtMs: 1_000,
-      },
-      destination: { lat: 12.98, lng: 77.6 },
     });
   });
 

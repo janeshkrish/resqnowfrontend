@@ -167,7 +167,7 @@ const powerNumber = (value: unknown) => {
 
 const firstSegment = (address?: string) => address?.split(",")[0]?.trim() || undefined;
 
-/** Mappls names chargers in full ("… Electric Vehicle Charging Station"); "EV" keeps cards readable. */
+/** Place lists name chargers in full ("… Electric Vehicle Charging Station"); "EV" keeps cards readable. */
 const shortStationName = (name: string) => name.replace(/\belectric vehicle\b/gi, "EV").replace(/\s{2,}/g, " ").trim();
 
 export function toEvView(e: EVChargingStation): EvView {

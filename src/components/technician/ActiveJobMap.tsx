@@ -13,7 +13,7 @@ import {
 import { LoadingLine } from "@/components/loading/LoadingLine";
 import { Button } from "@/components/ui/button";
 import { fetchRoute, routePolylineFromMetadata } from "@/lib/geo";
-import { PlatformMapSurface as MapplsMapSurface } from "@/lib/mapProvider/PlatformMapSurface";
+import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
 import type {
   MapCameraSpec,
   MapMarkerSpec,
@@ -104,7 +104,7 @@ function coordinateRevision(points: MapPoint[]) {
 }
 
 function pinMarker(label: string, color: string) {
-  return `<div class="mappls-marker-shell" aria-label="${label}">
+  return `<div class="map-marker-shell" aria-label="${label}">
     <svg width="38" height="44" viewBox="0 0 38 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <path d="M19 42C19 42 35 29.4 35 17C35 8.16 27.84 1 19 1S3 8.16 3 17C3 29.4 19 42 19 42Z" fill="${color}" stroke="white" stroke-width="3"/>
       <circle cx="19" cy="17" r="5" fill="white"/>
@@ -113,7 +113,7 @@ function pinMarker(label: string, color: string) {
 }
 
 function technicianMarker(heading: number) {
-  return `<div class="mappls-marker-shell active-job-navigation-marker" style="--marker-heading:${heading}deg" aria-label="Technician live location">
+  return `<div class="map-marker-shell active-job-navigation-marker" style="--marker-heading:${heading}deg" aria-label="Technician live location">
     <span class="active-job-navigation-marker__pulse"></span>
     <span class="active-job-navigation-marker__arrow">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -519,7 +519,7 @@ const ActiveJobMap: React.FC<ActiveJobMapProps> = ({
         : {})}
     >
       <div className="absolute inset-x-0 bottom-0" style={{ top: -mapLift }}>
-        <MapplsMapSurface
+        <MapSurface
           ariaLabel={navigationMode ? "Active route navigation map" : "Active job map"}
           markers={markers}
           polylines={polylines}
@@ -531,7 +531,7 @@ const ActiveJobMap: React.FC<ActiveJobMapProps> = ({
       </div>
 
       {showRouteInterruption && (
-        <div data-native-map-overlay className="absolute inset-0 z-30 grid place-items-center bg-slate-950/35 p-5 backdrop-blur-[2px]">
+        <div className="absolute inset-0 z-30 grid place-items-center bg-slate-950/35 p-5 backdrop-blur-[2px]">
           <div role="status" aria-live="polite" className="max-w-xs rounded-2xl bg-white/95 p-5 text-center shadow-2xl">
             {routeStatus === "error" ? (
               <>
@@ -602,7 +602,6 @@ const ActiveJobMap: React.FC<ActiveJobMapProps> = ({
           <div
             ref={footerRef}
             data-testid="navigation-footer"
-            data-native-map-overlay
             className="absolute inset-x-3 bottom-3 z-20 rounded-2xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur"
           >
             {navigationPanel}

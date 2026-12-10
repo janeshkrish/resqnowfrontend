@@ -26,7 +26,7 @@ build/
 # Local configuration file (sdk path, etc)
 local.properties
 
-# Private Mappls Android registration/license inputs (provision locally).
+# Old Mappls Android license files (the app no longer uses Mappls); never commit them.
 *.a.conf
 *.a.olf
 app/src/*/assets/mappls-conf.txt

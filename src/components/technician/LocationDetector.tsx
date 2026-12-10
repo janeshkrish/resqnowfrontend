@@ -7,8 +7,7 @@ import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { apiUrl } from "@/lib/api";
-import { PlatformLegacyMap, useLegacyMapCamera } from '@/lib/mapProvider/PlatformLegacyMap';
-import type { MapMarkerSpec } from '@/lib/mapProvider/types';
+import { TOMTOM_ATTRIBUTION, tomTomTileUrl } from '@/lib/mapProvider/tiles';
 
 // Fix Leaflet icons
 import icon from 'leaflet/dist/images/marker-icon.png';
@@ -157,9 +156,6 @@ const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected,
     const handleMarkerDragEnd = (lat: number, lng: number) => {
         void geocodePosition(lat, lng, startLocationRequest());
     };
-    const nativeMarkers: MapMarkerSpec[] = markerPosition ? [{id:'shop',position:markerPosition,html:'',draggable:true,
-        visual:{kind:'shop',accessibleLabel:'Your Location'},onDragEnd:({lat,lng})=>void handleMarkerDragEnd(lat,lng)}] : [];
-    const nativeCamera=useLegacyMapCamera([markerPosition ?? {lat:12.9716,lng:77.5946}],0,markerPosition ? 16 : 13);
 
     return (
         <div className="space-y-4">
@@ -192,19 +188,17 @@ const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected,
 
             <div className="rounded-md border overflow-hidden mt-4 bg-muted relative z-0">
                 <div className="h-[300px] w-full">
-                    <PlatformLegacyMap ariaLabel="Shop location selection" markers={nativeMarkers} camera={nativeCamera}>
                     <MapContainer
                         center={markerPosition || [20.5937, 78.9629]}
                         zoom={markerPosition ? 16 : 4}
                         style={{ height: '100%', width: '100%' }}
                     >
                         <TileLayer
-                            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                            attribution={TOMTOM_ATTRIBUTION}
+                            url={tomTomTileUrl()}
                         />
                         <LocationMarker position={markerPosition} onDragEnd={handleMarkerDragEnd} />
                     </MapContainer>
-                    </PlatformLegacyMap>
                 </div>
 
                 {location.address && (

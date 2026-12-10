@@ -6,12 +6,9 @@ import { Button } from "../ui/button";
 import { LoadingLine } from "@/components/loading/LoadingLine";
 import { Input } from "../ui/input";
 import { cn } from "@/lib/utils";
-import {
-  type MapplsPlaceSearchResult,
-} from "@/lib/mapProvider/mapplsSdk";
-import { searchMapPlaces as searchMapplsPlaces } from '@/lib/mapProvider/placeSearch';
+import { searchMapPlaces, type PlaceSearchResult } from '@/lib/mapProvider/placeSearch';
 
-type MapplsPlaceInputProps = {
+type PlaceSearchInputProps = {
   id: string;
   name: string;
   value: string;
@@ -29,9 +26,9 @@ type MapplsPlaceInputProps = {
   disabled?: boolean;
 };
 
-const searchCache = new Map<string, MapplsPlaceSearchResult[]>();
+const searchCache = new Map<string, PlaceSearchResult[]>();
 
-export default function MapplsPlaceInput({
+export default function PlaceSearchInput({
   id,
   name,
   value,
@@ -41,7 +38,7 @@ export default function MapplsPlaceInput({
   onTextChange,
   onPlaceSelect,
   disabled,
-}: MapplsPlaceInputProps) {
+}: PlaceSearchInputProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const requestRevisionRef = useRef(0);
   const pendingSearchRef = useRef<AbortController | null>(null);
@@ -49,7 +46,7 @@ export default function MapplsPlaceInput({
   const selectedValueRef = useRef<string | null>(null);
   // Only what the customer types is searched; an address filled in from their location isn't.
   const typedRef = useRef(false);
-  const [results, setResults] = useState<MapplsPlaceSearchResult[]>([]);
+  const [results, setResults] = useState<PlaceSearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +92,7 @@ export default function MapplsPlaceInput({
     const abort = new AbortController();
     pendingSearchRef.current = abort;
     try {
-      const nextResults = await searchMapplsPlaces(query, {
+      const nextResults = await searchMapPlaces(query, {
         limit: 7,
         location: locationBias,
         signal: abort.signal,
@@ -108,7 +105,7 @@ export default function MapplsPlaceInput({
     } catch (searchError: unknown) {
       if (requestRevision === requestRevisionRef.current) {
         setResults([]);
-        setError(searchError instanceof Error ? searchError.message : "Mappls location search failed.");
+        setError(searchError instanceof Error ? searchError.message : "Location search failed.");
         setActiveIndex(-1);
       }
     } finally {
@@ -156,7 +153,7 @@ export default function MapplsPlaceInput({
     return () => window.removeEventListener("pointerdown", handlePointerDown);
   }, []);
 
-  const selectResult = (result: MapplsPlaceSearchResult) => {
+  const selectResult = (result: PlaceSearchResult) => {
     pendingSearchRef.current?.abort();
     typedRef.current = false;
     selectedValueRef.current = result.address;
@@ -236,7 +233,7 @@ export default function MapplsPlaceInput({
         autoComplete="off"
         role="combobox"
         aria-expanded={isOpen}
-        aria-controls={`${id}-mappls-results`}
+        aria-controls={`${id}-place-results`}
       />
       <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
         {statusIcon}
@@ -244,7 +241,7 @@ export default function MapplsPlaceInput({
 
       {isOpen && (results.length > 0 || error || (query.length >= 2 && !isLoading)) && (
         <div
-          id={`${id}-mappls-results`}
+          id={`${id}-place-results`}
           role="listbox"
           className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-[900] max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl"
         >
@@ -272,7 +269,7 @@ export default function MapplsPlaceInput({
 
           {error && (
             <div className="space-y-2 px-3 py-3">
-              <p className="text-xs font-semibold text-amber-700">Unable to fetch Mappls locations.</p>
+              <p className="text-xs font-semibold text-amber-700">Unable to fetch locations.</p>
               <Button
                 type="button"
                 size="sm"
@@ -287,7 +284,7 @@ export default function MapplsPlaceInput({
           )}
 
           {!error && !isLoading && results.length === 0 && query.length >= 2 && (
-            <p className="px-3 py-3 text-xs font-semibold text-slate-500">No matching Mappls locations found.</p>
+            <p className="px-3 py-3 text-xs font-semibold text-slate-500">No matching locations found.</p>
           )}
         </div>
       )}

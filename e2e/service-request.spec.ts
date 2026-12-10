@@ -1,15 +1,12 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { serveTestMap, type TestPlace } from "./fixtures/testMap";
 
-// The Mappls stand-in, with place search answering from a small list of real Coimbatore places.
-const fakeMappls = readFileSync(new URL("./fixtures/fakeMapplsSdk.js", import.meta.url), "utf8").replace(
-  "export const searchMapplsPlaces = () => Promise.resolve([]);",
-  `const PLACES = [
-    { id: "P1", placeId: "P1", name: "Sri Ranga Motors", label: "Sri Ranga Motors, Avinashi Road, Coimbatore", address: "Sri Ranga Motors, Avinashi Road, Coimbatore", lat: 11.0256, lng: 77.0081, provider: "mappls", category: "GARAGE" },
-    { id: "P2", placeId: "P2", name: "RS Puram", label: "RS Puram, Coimbatore", address: "RS Puram, Coimbatore, Tamil Nadu", lat: 11.0086, lng: 76.9504, provider: "mappls", category: "LOCALITY" },
-  ];
-  export const searchMapplsPlaces = (query) => Promise.resolve(PLACES.filter((p) => p.label.toLowerCase().includes(String(query).toLowerCase())));`,
-);
+// Place search answers from a small list of real Coimbatore places.
+const PLACES: TestPlace[] = [
+  { id: "P1", name: "Sri Ranga Motors", label: "Sri Ranga Motors, Avinashi Road, Coimbatore", address: "Sri Ranga Motors, Avinashi Road, Coimbatore", lat: 11.0256, lng: 77.0081, category: "GARAGE" },
+  { id: "P2", name: "RS Puram", label: "RS Puram, Coimbatore", address: "RS Puram, Coimbatore, Tamil Nadu", lat: 11.0086, lng: 76.9504, category: "LOCALITY" },
+];
 const SHOTS = process.env.REQUEST_SHOTS_DIR;
 const HOME = { latitude: 11.0168, longitude: 76.9558 };
 const PHOTO = readFileSync(new URL("../public/images/vehicles/car.webp", import.meta.url));
@@ -42,7 +39,6 @@ async function openForm(page: Page, path: string, { garage = [] as Vehicle[] } =
 
   // A signed-in customer: the test token only ever reaches the mocked API below.
   await page.addInitScript(() => localStorage.setItem("resqnow_user_token", "e2e-customer-token"));
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (route) => route.fulfill({ contentType: "application/javascript", body: fakeMappls }));
   await page.route((url) => url.hostname === "upload.wikimedia.org", (route) => route.fulfill({ contentType: "image/webp", body: PHOTO }));
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
     const request = route.request();
@@ -69,7 +65,7 @@ async function openForm(page: Page, path: string, { garage = [] as Vehicle[] } =
       ] });
     }
     if (url.pathname === "/api/public/fuel-stations") {
-      return reply(200, { source: "mappls", radiusMeters: 5000, total: 1, located: 1, stations: [{ id: "F1", name: "Indian Oil", latitude: 11.03, longitude: 76.96, distance: 1800 }] });
+      return reply(200, { source: "tomtom", radiusMeters: 5000, total: 1, located: 1, stations: [{ id: "F1", name: "Indian Oil", latitude: 11.03, longitude: 76.96, distance: 1800 }] });
     }
     if (url.pathname === "/api/public/route") return reply(404, {});
     if (url.pathname === "/api/pricing/towing-estimate") { estimates.push(json()); return reply(200, quote); }
@@ -85,6 +81,7 @@ async function openForm(page: Page, path: string, { garage = [] as Vehicle[] } =
     if (url.pathname === "/api/technicians/nearby") return reply(200, []);
     return reply(404, {});
   });
+  await serveTestMap(page, { places: PLACES });
 
   await page.goto(path);
   return { posts, estimates, errors };

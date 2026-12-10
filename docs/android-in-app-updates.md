@@ -4,9 +4,7 @@ Implementation is in the regular frontend/backend main checkouts. A local commit
 
 For current verification evidence, the bootstrap limitation and owner-controlled release prerequisites, see [production delivery status, 23 November 2026](android-production-release-status-2026-11-23.md). The earlier [19 November checkpoint](android-production-release-status-2026-11-19.md) is retained as history.
 
-Current Android main also uses the native Mappls SDK. Before a signed release, securely supply its matching approved `<appId>.a.conf` and `<appId>.a.olf` pair in `android/app`; never commit their contents or substitute the Web Maps key. The release adapter refuses absent, mismatched, ambiguous, empty or non-regular-file pairs before build/signing commands. The direct Gradle release task graph also rejects a missing configuration/license pair. Presence is only a preflight, not proof of provider licensing or live map operation. Hosted provisioning of the approved pair and actual native map acceptance remain release prerequisites.
-
-The owner-approved updater bootstrap may instead set `VITE_NATIVE_MAPPLS_ENABLED=false` with matching Gradle `RESQNOW_MAPPLS_ENABLED=false`. This is an intentional Android-only map-disabled release, not working Mappls authentication: the UI shows maps temporarily disabled, native map/search calls and plugin registration are blocked, and provider files/plugin processing are not used. All map implementation/dependencies and normal website maps remain intact. Both modes default to `true`; enabled releases still require the provider pair, and malformed/mismatched modes fail closed. Signing, artifact, updater and safe-install checks apply in either mode. Restore the settings to `true` only with valid provider files and native map acceptance. No private files may be committed.
+Maps (since 10 December 2026): the Android app draws the same TomTom map as the website, in the WebView, with the map pictures served by our backend. It has no native map SDK, no map key and no provider files, so a release needs no map setup. The old `VITE_NATIVE_MAPPLS_ENABLED` / `RESQNOW_MAPPLS_ENABLED` switches are gone.
 
 ## Delivery and user flow
 
@@ -61,7 +59,7 @@ Repository variables required before a signed dry-run:
 - `ANDROID_DISTRIBUTION_CONFIRMED=true` only after reviewing all previously distributed versions and signer continuity.
 - `ANDROID_DISTRIBUTED_MAX_VERSION_CODE`, `ANDROID_VERSION_FLOOR` (floor at least that maximum), and lowercase `ANDROID_DISTRIBUTION_CERT_SHA256`.
 - `ANDROID_GOOGLE_SERVICES_JSON_BASE64`: the approved Android public Firebase configuration, not a Firebase Admin/service-account key.
-- The approved client-safe `VITE_FIREBASE_*`, `VITE_MAPPLS_MAP_SDK_KEY`, `VITE_RAZORPAY_KEY_ID` (live), and optional `VITE_GOOGLE_MAPS_API_KEY`. The API origin and packaged/native feature flags are fixed explicitly by the release job.
+- The approved client-safe `VITE_FIREBASE_*`, `VITE_RAZORPAY_KEY_ID` (live), and optional `VITE_GOOGLE_MAPS_API_KEY`. The API origin and packaged/native feature flags are fixed explicitly by the release job.
 
 Owner-configured repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`. Supply the existing signing key directly to GitHub's secret UI, never through this chat or a commit. The release helper materializes it with exclusive/private access in runner temp, removes it in finally, and never passes it, passwords or the API token as command arguments. Web build children receive neither signing credentials nor GitHub tokens; Gradle alone receives signing configuration. Artifacts contain only the signed public APK and manifest.
 

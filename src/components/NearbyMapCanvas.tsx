@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-// The live radar is on TomTom's map; every other map in the app stays on Mappls.
+// The live radar is on TomTom's map, like every other map in the app.
 import { TomTomMapSurface } from "@/lib/mapProvider/TomTomMapSurface";
 import type { MapCameraSpec, MapCircleSpec, MapMarkerSpec, MapPoint, MapPolylineSpec } from "@/lib/mapProvider/types";
 

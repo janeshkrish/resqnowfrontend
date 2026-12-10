@@ -1,4 +1,4 @@
-# Shared UI primitives relevant to Mappls screens
+# Shared UI primitives relevant to map screens
 
 ## Button
 - Path: `src/components/ui/button.tsx`

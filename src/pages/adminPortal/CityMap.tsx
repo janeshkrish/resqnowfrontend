@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import { PlatformMapSurface as MapplsMapSurface } from "@/lib/mapProvider/PlatformMapSurface";
+import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
 import type { MapCameraSpec, MapMarkerSpec } from "@/lib/mapProvider/types";
 
 export type CityPin = { id: string; lat: number; lng: number; tone: "" | "warn" | "hot" | "ok" | "soft"; icon: string; tag?: string | null; tagWarn?: boolean; label: string; onClick?: () => void };
@@ -30,7 +30,7 @@ export function CityMap({ pins, dots, onUnavailable }: { pins: CityPin[]; dots: 
   }
   const spec: MapCameraSpec = { mode: "fit", points: camera.current.points, padding: { top: 48, right: 32, bottom: 64, left: 32 }, maxZoom: 14, revision: camera.current.revision };
   return (
-    <MapplsMapSurface
+    <MapSurface
       ariaLabel="Live jobs and free technicians across the city"
       className="h-full w-full"
       markers={markers}

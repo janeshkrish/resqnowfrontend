@@ -1,16 +1,13 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { serveTestMap, type TestPlace } from "./fixtures/testMap";
 
 // ResQNow-Thozhan: the customer talks, the request form fills itself, and the form sends it as always.
 // The microphone and the phone's voice are stand-ins (below), so the tests hear exactly what they say.
 
-const fakeMappls = readFileSync(new URL("./fixtures/fakeMapplsSdk.js", import.meta.url), "utf8").replace(
-  "export const searchMapplsPlaces = () => Promise.resolve([]);",
-  `const PLACES = [
-    { id: "P1", placeId: "P1", name: "Gandhipuram Bus Stand", label: "Gandhipuram Bus Stand, Coimbatore", address: "Gandhipuram Bus Stand, Coimbatore", lat: 11.0183, lng: 76.9725, provider: "mappls", category: "TRANSPORT" },
-  ];
-  export const searchMapplsPlaces = (query) => Promise.resolve(PLACES.filter((p) => p.label.toLowerCase().includes(String(query).toLowerCase().split(" ")[0])));`,
-);
+// Place search answers from one real Coimbatore place, matched on the first word heard.
+const PLACES: TestPlace[] = [
+  { id: "P1", name: "Gandhipuram Bus Stand", label: "Gandhipuram Bus Stand, Coimbatore", address: "Gandhipuram Bus Stand, Coimbatore", lat: 11.0183, lng: 76.9725, category: "TRANSPORT" },
+];
 const SHOTS = process.env.VOICE_SHOTS_DIR;
 const HOME = { latitude: 11.0168, longitude: 76.9558 };
 const GARAGE = [
@@ -97,7 +94,6 @@ async function openVoice(page: Page, path: string, { enabled = true, ai = false,
     window.speechSynthesis.cancel = () => {};
   }, { heard, noMic, micBlocked, tamilVoice, confidence });
 
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (route) => route.fulfill({ contentType: "application/javascript", body: fakeMappls }));
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -135,6 +131,7 @@ async function openVoice(page: Page, path: string, { enabled = true, ai = false,
     if (url.pathname === "/api/technicians/nearby") return reply(200, []);
     return reply(404, {});
   });
+  await serveTestMap(page, { places: PLACES, matches: (place, typed) => place.label.toLowerCase().includes(typed.split(" ")[0]) });
 
   await page.goto(path);
   return { posts, errors, spokenLines };

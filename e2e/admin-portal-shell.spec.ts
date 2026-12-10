@@ -41,7 +41,7 @@ test("Today: the live numbers, the city map, what needs a person, the day by the
   await expect(today.getByTestId("kpi-arrival")).toContainText("12");
 
   const map = today.getByTestId("city-map");
-  await expect(map.locator("[data-fake-marker]")).toHaveCount(5);
+  await expect(map.locator(".rq-tt-marker")).toHaveCount(5);
   await expect(map.locator(".cm-pin.is-warn")).toHaveCount(1);
   await expect(map.locator(".cm-tag").filter({ hasText: "#5499" })).toBeVisible();
   await expect(map).toContainText("14 free technicians");

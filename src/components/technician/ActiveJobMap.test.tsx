@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ActiveJobMap from "./ActiveJobMap";
 
-vi.mock("@/lib/mapProvider/MapplsMapSurface", () => ({
-  MapplsMapSurface: (props: { camera: { mode: string } }) => (
-    <div data-testid="mappls-surface" data-camera={props.camera.mode} />
+vi.mock("@/lib/mapProvider/TomTomMapSurface", () => ({
+  TomTomMapSurface: (props: { camera: { mode: string } }) => (
+    <div data-testid="map-surface" data-camera={props.camera.mode} />
   ),
 }));
 
@@ -44,7 +44,7 @@ async function navigate(props: Partial<React.ComponentProps<typeof ActiveJobMap>
     <ActiveJobMap technicianLocation={location} navigationDestination={DESTINATION} navigationMode {...props} />
   );
   const view = render(element(START));
-  await screen.findByTestId("mappls-surface");
+  await screen.findByTestId("map-surface");
   await waitFor(() => expect(fetchRoute).toHaveBeenCalledTimes(1));
   if (props.navigationMode !== false) await screen.findByText("Remaining");
   else await waitFor(() => expect(props.onRouteStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ status: "ready" })));
@@ -72,7 +72,7 @@ describe("ActiveJobMap", () => {
     });
   });
 
-  it("renders an overview Mappls surface with job markers", () => {
+  it("renders an overview map with job markers", () => {
     render(
       <ActiveJobMap
         technicianLocation={{ lat: 12.97, lng: 77.59 }}
@@ -80,7 +80,7 @@ describe("ActiveJobMap", () => {
       />,
     );
 
-    expect(screen.getByTestId("mappls-surface")).toHaveAttribute(
+    expect(screen.getByTestId("map-surface")).toHaveAttribute(
       "data-camera",
       "fit",
     );

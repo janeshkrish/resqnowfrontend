@@ -112,7 +112,6 @@ All frontend environment variables must be prefixed with `VITE_` because they ar
 | `VITE_API_URL` | Yes for backend-connected builds | Backend API origin, for example `http://localhost:5000` or `https://resqnowbackend.onrender.com`. Do not append `/api`. |
 | `VITE_FRONTEND_ONLY` | Optional | Set to `true` only for demo mode without a backend. Do not enable for production backend-connected deployments. |
 | `VITE_GOOGLE_MAPS_API_KEY` | Required for Google map/geocoding UI | Public browser key restricted by domain and API. |
-| `VITE_MAPPLS_MAP_SDK_KEY` | Required for service-request, active-job, and live-tracking maps and service-request place search | Client-safe Mappls Web SDK access token with Web Maps and Search plugin access. Its Mappls IP/domain restrictions must include every browser and Capacitor origin that serves the app. |
 | `VITE_RAZORPAY_KEY_ID` | Required for payment UI | Razorpay public key ID. The secret key must stay only in the backend. |
 | `VITE_PAYMENTS_DISABLED` | Optional | Feature flag for disabling payment flows in local/demo environments. |
 | `VITE_FIREBASE_API_KEY` | Required for FCM | Firebase public client API key. Restrict it in Google Cloud/Firebase. |
@@ -125,31 +124,9 @@ All frontend environment variables must be prefixed with `VITE_` because they ar
 
 Never place backend secrets, database credentials, JWT secrets, Razorpay secrets, SMTP credentials, or Firebase Admin private keys in this repository.
 
-### Mappls SDK authorization
+### Maps (TomTom)
 
-`VITE_MAPPLS_MAP_SDK_KEY` is embedded by Vite at build time. After adding or changing it, restart the dev server and rebuild the web/Capacitor bundle.
-
-The website and older hybrid APKs use the Web Maps SDK. Current Android main uses the native Mappls SDK through `ResqnowMappls`: it needs the approved matching `<appId>.a.conf` and `<appId>.a.olf` files associated with `com.resqnow1.app` and the production signing certificate. A Web/Backend key does not replace that native configuration. See [Android Mappls build status](docs/android-mappls.md) before publishing; file presence alone is not proof of provider authentication.
-
-The signed GitHub Actions build still reads `vars.VITE_MAPPLS_MAP_SDK_KEY` for the shared web assets; keep it aligned with the website's Web Maps key. Native Android configuration/license files must be securely provisioned separately, never committed. Release checks reject an absent pair. Editing a local `.env` or changing hosting settings does not update an APK that has already been built. Build Android web assets with `VITE_NATIVE_BUILD=true`, run Capacitor sync, then build and sign an APK with an increased version code only after all release prerequisites pass.
-
-For Web SDK use (including legacy hybrid APKs), add each actual app origin to the key's IP/domain restrictions. For this repository, that normally includes:
-
-```text
-http://localhost:8080
-http://127.0.0.1:8080
-http://localhost:4173
-https://resqnow.org
-https://www.resqnow.org
-https://resqnowfrontend.vercel.app
-https://localhost
-```
-
-Add any custom production or preview domain that is used as well. Mappls returns `401 ASSET_ACCESS_DENIED` with `IP/Domain validation failed` when its IP/domain policy rejects the request. Web SDK requests originate in visitors' browsers; an IP allowlist containing only a hosting IP such as `216.198.79.1` does not authorize all visitors. Configure the application's Web SDK domain whitelist and review/remove the incompatible server-IP restriction with Mappls if the console does not permit editing it.
-
-The service-request location step, `/map`, and job tracking use Mappls. The pinned `mappls-web-maps@3.8.1` package uses `initialize(token, { map: true, version: "3.0" }, callback)`, followed by uppercase `Map(...)`. Old lowercase `map({key}, callback)` examples are incompatible with this package. Service-request autocomplete separately initializes the official `search` plugin, so the same key must also have Search plugin access.
-
-From the frontend directory, run `node scripts/diagnose-mappls.cjs` to inspect direct requests to the official SDK endpoints without printing the local key. Confirm authorization in the actual browser or Android WebView as well: a direct-request `401` such as `Required String parameter 'domain' is not present` alone does not establish that the browser map fails. An APK can contain a different key from both the local environment and the deployed website, so inspect the artifact being installed. After fixing configuration, rebuild/redeploy Vercel with `VITE_MAPPLS_MAP_SDK_KEY` in the Production environment and rebuild Android separately. Mappls authorization scripts use NetworkOnly caching so old authorization responses are not reused.
+Every map in the website and the Android app is TomTom's, drawn in the page by MapLibre (`src/lib/mapProvider/TomTomMapSurface.tsx`). The map pictures come through the backend at `/api/public/map-tiles/{z}/{x}/{y}.png`, and place search through `/api/public/location-search?provider=tomtom`, so the TomTom key (`TOMTOM_API_KEY`) stays on the server: the frontend needs no map key. The few older Leaflet screens draw the same TomTom pictures. The Android app shows the same web map; it has no native map SDK.
 
 ## API Configuration
 
@@ -260,7 +237,6 @@ Required Netlify environment variables:
 ```text
 VITE_API_URL=https://your-backend.example.com
 VITE_GOOGLE_MAPS_API_KEY=your-public-google-maps-key
-VITE_MAPPLS_MAP_SDK_KEY=your-client-safe-mappls-sdk-token
 VITE_RAZORPAY_KEY_ID=your-razorpay-key-id
 VITE_FIREBASE_API_KEY=your-firebase-public-api-key
 VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com

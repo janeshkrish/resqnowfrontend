@@ -103,7 +103,7 @@ export default defineConfig(({ mode, command }) => {
           clientsClaim: true,
           skipWaiting: true,
           // "Hey ResQNow" (about 15 MB) is fetched only by customers who turn it on, never precached for everyone.
-          // mapEngine is the admin coverage map's library: only an admin who opens that page fetches it.
+          // mapEngine is the map library: only a page that shows a map fetches it (the app has it inside the APK).
           globIgnores: ["**/firebase-messaging-sw.js", "**/hey-resqnow/**", "**/mapEngine-*", "**/maplibre-gl-worker-*"],
           navigateFallback: "/index.html",
           navigateFallbackDenylist: [/^\/api\//],
@@ -111,13 +111,6 @@ export default defineConfig(({ mode, command }) => {
             {
               // Metadata and delivery must never come from the generic API cache.
               urlPattern: /\/api\/public\/android-app(?:\/|$)/,
-              handler: "NetworkOnly",
-              method: "GET",
-            },
-            {
-              // Authorization responses must not survive in the generic script cache.
-              urlPattern: ({ url }) =>
-                url.hostname === "sdk.mappls.com" || url.hostname === "apis.mappls.com",
               handler: "NetworkOnly",
               method: "GET",
             },

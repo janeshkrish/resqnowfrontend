@@ -66,11 +66,14 @@ export function routePolylineFromMetadata(value: unknown): Array<[number, number
   return [];
 }
 
-export async function searchLocations(query: string, limit = 6, options: {provider?: 'photon';signal?: AbortSignal} = {}): Promise<LocationSearchResult[]> {
+export async function searchLocations(query: string, limit = 6, options: {provider?: 'photon' | 'tomtom';location?: {lat: number; lng: number} | null;signal?: AbortSignal} = {}): Promise<LocationSearchResult[]> {
   const normalizedQuery = query.trim();
   if (normalizedQuery.length < 2) return [];
 
-  const queryString = `q=${encodeURIComponent(normalizedQuery)}&limit=${encodeURIComponent(String(limit))}${options.provider==='photon'?'&provider=photon':''}`;
+  const near = options.location && Number.isFinite(options.location.lat) && Number.isFinite(options.location.lng)
+    ? `&lat=${options.location.lat.toFixed(3)}&lng=${options.location.lng.toFixed(3)}`
+    : '';
+  const queryString = `q=${encodeURIComponent(normalizedQuery)}&limit=${encodeURIComponent(String(limit))}${options.provider ? `&provider=${options.provider}` : ''}${near}`;
   const get=(url:string)=>options.signal?apiFetch(url,{signal:options.signal}):apiFetch(url);
   let response = await get(`/api/public/location-search?${queryString}`);
   if (response.status === 404) {

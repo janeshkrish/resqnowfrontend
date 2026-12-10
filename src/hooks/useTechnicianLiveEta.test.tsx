@@ -11,7 +11,7 @@ const answer = (body: unknown, ok = true) => ({ ok, json: async () => body }) as
 /** What GET /api/technicians/me/active-job/eta sends when the backend has an ETA. */
 const etaAnswer = (etaSeconds: number, calculatedAt: string, serverTime = calculatedAt) => ({
   eta: {
-    requestId: "7201", etaSeconds, distanceMeters: 3900, trafficAware: true, provider: "mappls",
+    requestId: "7201", etaSeconds, distanceMeters: 3900, trafficAware: true, provider: "tomtom",
     calculatedAt, destinationLat: 11.0092, destinationLng: 76.9605,
   },
   serverTime,

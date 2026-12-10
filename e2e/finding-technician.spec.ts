@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { serveTestMap } from "./fixtures/testMap";
 
-const fakeMappls = readFileSync(new URL("./fixtures/fakeMapplsSdk.js", import.meta.url), "utf8");
 const SHOTS = process.env.FINDING_SHOTS_DIR;
 
 const CUSTOMER_SPOT = { lat: 11.0168, lng: 76.9558 };
@@ -94,7 +93,6 @@ async function openSearch(page: Page, { request = pending(), fromTheSlide = fals
     // with the page, across a reload as well.
     await page.addInitScript(() => history.replaceState({ usr: { requestSent: true }, key: "e2e-sent", idx: 0 }, ""));
   }
-  await page.route(/\/src\/lib\/mapProvider\/mapplsSdk\.ts(\?.*)?$/, (route) => route.fulfill({ contentType: "application/javascript", body: fakeMappls }));
   const socket = await fakeSocket(page);
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
     const call = route.request();
@@ -116,6 +114,7 @@ async function openSearch(page: Page, { request = pending(), fromTheSlide = fals
     }
     return reply(404, {});
   });
+  await serveTestMap(page);
 
   await page.goto("/request-service-tracking/5502", { waitUntil: "domcontentloaded" });
   const accept = () => {

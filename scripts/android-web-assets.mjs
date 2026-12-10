@@ -11,6 +11,6 @@ export function nativePublicSettings({root,load=loadEnv}){
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const root=fileURLToPath(new URL('../',import.meta.url));
   prepareAndroidWebAssets({root,publicSettings:nativePublicSettings({root})})
-    .then(()=>console.log('Native web assets built, Mappls-verified and synced. No APK signing, installation or publication performed.'))
+    .then(()=>console.log('Native web assets built, verified and synced. No APK signing, installation or publication performed.'))
     .catch(error=>{console.error(error.message);process.exitCode=1;});
 }

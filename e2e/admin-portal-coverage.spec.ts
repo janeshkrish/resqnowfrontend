@@ -327,10 +327,10 @@ test("in 25 minutes: without traffic, road times or jobs it says so instead of m
 
 test("in 25 minutes: traffic that is set up but not answering, and too few jobs to judge by, are said", async ({ page }, info) => {
   const coverage = coverageWorld();
-  Object.assign(coverage.map.traffic, { providers: ["tomtom", "mappls"], provider: null, measuredAt: null, now: {}, byHour: {}, problems: [{ provider: "tomtom", reason: "quota", at: "" }, { provider: "mappls", reason: "refused", at: "" }] });
+  Object.assign(coverage.map.traffic, { providers: ["tomtom", "backup"], provider: null, measuredAt: null, now: {}, byHour: {}, problems: [{ provider: "tomtom", reason: "quota", at: "" }, { provider: "backup", reason: "refused", at: "" }] });
   Object.assign(coverage.map.settings, { readyMinutes: null, readyMeasured: { minutes: null, jobs: 3, needed: 10 } });
   await openCoverage(page, `${COV}?view=time`, { coverage });
-  await expect(side(page)).toContainText("TomTom says we have used up our limit, and Mappls refused our key or account. Times are on an empty road.");
+  await expect(side(page)).toContainText("TomTom says we have used up our limit, and Backup refused our key or account. Times are on an empty road.");
   await expect(side(page)).toContainText("is not known yet (3 of 10 jobs so far). Set it above");
   await expect(page.getByRole("group", { name: "To accept and set off" }).locator("b")).toHaveText("not known");
   await shot(page, "coverage-no-traffic", info.project.name);

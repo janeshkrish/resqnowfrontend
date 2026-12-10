@@ -5,13 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import LocationStep from "./LocationStep";
 import type { ServiceRequestFormData } from "./types";
 
-const { searchMapplsPlaces } = vi.hoisted(() => ({
-  searchMapplsPlaces: vi.fn(),
+const { searchMapPlaces } = vi.hoisted(() => ({
+  searchMapPlaces: vi.fn(),
 }));
 
-vi.mock("@/lib/mapProvider/mapplsSdk", () => ({ searchMapplsPlaces }));
-vi.mock("@/lib/mapProvider/MapplsMapSurface", () => ({
-  MapplsMapSurface: (props: any) => (
+vi.mock("@/lib/mapProvider/placeSearch", () => ({ searchMapPlaces }));
+vi.mock("@/lib/mapProvider/TomTomMapSurface", () => ({
+  TomTomMapSurface: (props: any) => (
     <div role="application" aria-label={props.ariaLabel}>
       <button type="button" onClick={() => props.onMapClick?.({ lat: 11.03, lng: 76.98 })}>
         Choose map point
@@ -96,10 +96,10 @@ function LocationHarness({
   );
 }
 
-describe("service request Mappls location step", () => {
+describe("service request location step", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    searchMapplsPlaces.mockResolvedValue([{
+    searchMapPlaces.mockResolvedValue([{
       id: "ABC123",
       placeId: "ABC123",
       label: "RS Puram, Coimbatore, Tamil Nadu, 641002",
@@ -107,12 +107,12 @@ describe("service request Mappls location step", () => {
       address: "RS Puram, Coimbatore, Tamil Nadu, 641002",
       lat: 11.0086,
       lng: 76.9504,
-      provider: "mappls",
+      provider: "tomtom",
       category: "LOCALITY",
     }]);
   });
 
-  it("uses Mappls search while preserving the pickup selection contract", async () => {
+  it("uses place search while preserving the pickup selection contract", async () => {
     const onInputChange = vi.fn();
     const onLocationSelect = vi.fn();
     render(<LocationHarness onInputChange={onInputChange} onLocationSelect={onLocationSelect} />);
@@ -169,7 +169,7 @@ describe("service request Mappls location step", () => {
     );
 
     await new Promise((resolve) => setTimeout(resolve, 450));
-    expect(searchMapplsPlaces).not.toHaveBeenCalled();
+    expect(searchMapPlaces).not.toHaveBeenCalled();
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Landmark or exact spot")).toBeInTheDocument();
   });
@@ -189,7 +189,7 @@ describe("service request Mappls location step", () => {
     expect(screen.getByText("Set pick up and drop to check the route")).toBeInTheDocument();
   });
 
-  it("does not bias Mappls search to the display fallback before coordinates are acquired", async () => {
+  it("does not bias place search to the display fallback before coordinates are acquired", async () => {
     const onInputChange = vi.fn();
     render(
       <LocationHarness
@@ -208,9 +208,9 @@ describe("service request Mappls location step", () => {
       target: { value: "Coimbatore" },
     });
 
-    await waitFor(() => expect(searchMapplsPlaces).toHaveBeenCalledWith(
+    await waitFor(() => expect(searchMapPlaces).toHaveBeenCalledWith(
       "Coimbatore",
-      { limit: 7, location: null },
+      expect.objectContaining({ limit: 7, location: null }),
     ));
   });
 });

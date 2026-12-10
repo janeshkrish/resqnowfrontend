@@ -1,6 +1,6 @@
 # Extractable components
 
-The Mappls change is localized inside two self-contained page map regions. No shared shell component needs extraction for this target; passing the actual page/map source preserves fidelity better than converting the large application headers.
+The map change is localized inside two self-contained page map regions. No shared shell component needs extraction for this target; passing the actual page/map source preserves fidelity better than converting the large application headers.
 
 ## LiveStatusPill
 - Source: `src/components/user/LiveTrackingMap.tsx`

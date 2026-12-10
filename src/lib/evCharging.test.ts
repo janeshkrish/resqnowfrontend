@@ -48,7 +48,7 @@ describe("EV charging helpers", () => {
   });
 
   it("passes on whether more pins are coming and their credit", async () => {
-    apiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ stations: [], radiusMeters: 5000, total: 0, located: 0, source: "mappls", positionsPending: true, positionsAttribution: "© OpenStreetMap contributors" }), { status: 200 }));
+    apiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ stations: [], radiusMeters: 5000, total: 0, located: 0, source: "tomtom", positionsPending: true, positionsAttribution: "© OpenStreetMap contributors" }), { status: 200 }));
     expect(await fetchEvStations({ lat: 11, lng: 76 })).toMatchObject({ positionsPending: true, positionsAttribution: "© OpenStreetMap contributors" });
     apiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ stations: [], total: 0, located: 0 }), { status: 200 }));
     expect(await fetchEvStations({ lat: 11, lng: 76 })).toMatchObject({ positionsPending: false, positionsAttribution: undefined });
@@ -62,7 +62,7 @@ describe("EV charging helpers", () => {
     expect(nextSearchAnchor(first, null)).toBe(first);
   });
 
-  it("formats only the values Mappls returned", () => {
+  it("formats only the values TomTom returned", () => {
     expect(formatStationDistance(640)).toBe("640 m away");
     expect(formatStationDistance(1830)).toBe("1.8 km away");
     expect(formatStationDistance(undefined)).toBeNull();
@@ -77,8 +77,8 @@ describe("EV charging helpers", () => {
     expect(hasChargerDetails(station({ connectorTypes: ["CCS2"] }))).toBe(true);
   });
 
-  it("asks the backend, not Mappls, and surfaces its error code", async () => {
-    apiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ stations: [station()], radiusMeters: 5000, total: 1, located: 1, source: "mappls" }), { status: 200 }));
+  it("asks the backend, not TomTom, and surfaces its error code", async () => {
+    apiFetch.mockResolvedValueOnce(new Response(JSON.stringify({ stations: [station()], radiusMeters: 5000, total: 1, located: 1, source: "tomtom" }), { status: 200 }));
     const result = await fetchEvStations({ lat: 11.0168, lng: 76.9558 });
     expect(apiFetch).toHaveBeenLastCalledWith("/api/public/ev-stations?lat=11.0168&lng=76.9558&radius=5000", { signal: undefined });
     expect(result.stations).toHaveLength(1);
@@ -98,9 +98,9 @@ describe("EV provider boundary", () => {
       return /\.(ts|tsx|js|jsx)$/.test(name) && !/\.test\./.test(name) ? [path] : [];
     });
 
-  it("never calls Mappls search APIs or loads the Google Maps SDK in the browser", () => {
+  it("never calls TomTom directly or loads the Google Maps SDK in the browser", () => {
     const offenders = sourceFiles(join(process.cwd(), "src")).filter((file) =>
-      /search\.mappls\.com|place\.mappls\.com|atlas\.mapmyindia|maps\.googleapis\.com\/maps\/api\/js|MAPPLS_REST_API_KEY/.test(
+      /api\.tomtom\.com|TOMTOM_API_KEY|maps\.googleapis\.com\/maps\/api\/js/.test(
         readFileSync(file, "utf8"),
       ),
     );

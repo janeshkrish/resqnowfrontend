@@ -3,8 +3,8 @@ import { apiFetch } from "@/lib/api";
 /**
  * Nearby EV charging stations for the Live Radar.
  *
- * Stations come from Mappls through our backend (the Mappls key never reaches
- * the browser). Any field Mappls did not return is absent, so the UI only
+ * Stations come from TomTom through our backend (the TomTom key never reaches
+ * the browser). Any field TomTom did not return is absent, so the UI only
  * shows what is actually known about a station.
  */
 
@@ -19,7 +19,7 @@ export type EVAvailability = {
 export interface EVChargingStation {
   id: string;
   name: string;
-  /** Null when Mappls gave no coordinates for this station. */
+  /** Null when TomTom gave no coordinates for this station. */
   latitude: number | null;
   longitude: number | null;
   address?: string;
@@ -41,9 +41,8 @@ export interface EVChargingStation {
   /** Each kind of plug with its own power and how many there are, fastest first, when the source lists them. */
   connectors?: EVConnector[];
   amenities?: string[];
-  mapplsPlaceId?: string;
   availability?: EVAvailability;
-  /** "osm" when the pin was placed from OpenStreetMap (approximate); absent for Mappls positions. */
+  /** "osm" when the pin was placed from OpenStreetMap (approximate); absent for TomTom positions. */
   positionSource?: "osm";
 }
 
@@ -68,7 +67,7 @@ export type EVStationsResponse = {
   positionsAttribution?: string;
 };
 
-/** Search radius for the EV layer. Mappls accepts 500 m to 10 km. */
+/** Search radius for the EV layer. Our server accepts 500 m to 10 km. */
 export const EV_SEARCH_RADIUS_METERS = 5_000;
 
 /** A new search runs only after the customer moves this far from the last one. */
@@ -120,7 +119,7 @@ export async function fetchEvStations(
   }
   const data = await response.json();
   return {
-    source: String(data?.source ?? "mappls"),
+    source: String(data?.source ?? "tomtom"),
     radiusMeters: Number(data?.radiusMeters) || radiusMeters,
     stations: Array.isArray(data?.stations) ? data.stations : [],
     total: Number(data?.total) || 0,
@@ -135,14 +134,14 @@ export const hasCoordinates = (station: EVChargingStation): station is EVChargin
   typeof station.longitude === "number" && Number.isFinite(station.longitude);
 
 /**
- * Google Maps turn-by-turn directions to the station. Uses the Mappls
- * coordinates; only a station Mappls could not place falls back to its
+ * Google Maps turn-by-turn directions to the station. Uses the TomTom
+ * coordinates; only a station TomTom could not place falls back to its
  * name and address.
  */
 type DirectionsTarget = Pick<EVChargingStation, "name" | "address" | "latitude" | "longitude" | "positionSource">;
 
 /**
- * Google Maps directions to a station. Exact Mappls coordinates are used as
+ * Google Maps directions to a station. Exact TomTom coordinates are used as
  * they are; an approximate OpenStreetMap pin sends the name and address
  * instead, so Google finds the station itself.
  */
@@ -177,7 +176,7 @@ export function operatingStatus(station: EVChargingStation): "open" | "closed" |
   return null;
 }
 
-/** Whether Mappls told us anything about the chargers themselves. */
+/** Whether TomTom told us anything about the chargers themselves. */
 export function hasChargerDetails(station: EVChargingStation) {
   return Boolean(
     station.connectorTypes?.length ||

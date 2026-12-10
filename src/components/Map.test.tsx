@@ -51,7 +51,6 @@ const technicians = [
 
 const fullStation = {
   id: "EVA001",
-  mapplsPlaceId: "EVA001",
   name: "Tata Power EZ Charge",
   brand: "tatapower",
   address: "Race Course Road, Coimbatore",
@@ -103,7 +102,7 @@ const prices = {
 };
 
 const json = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
-const stationsOk = (stations: unknown[]) => json({ source: "mappls", radiusMeters: 5000, stations, total: stations.length, located: stations.length });
+const stationsOk = (stations: unknown[]) => json({ source: "tomtom", radiusMeters: 5000, stations, total: stations.length, located: stations.length });
 
 let currentSearch = "";
 function LocationProbe() {
@@ -252,7 +251,7 @@ describe("Live radar", () => {
     const directions = within(card).getByRole("link", { name: /directions to tata power ez charge/i });
     expect(directions).toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=11.0228%2C76.9648");
     expect(directions).toHaveAttribute("target", "_blank");
-    // The station Mappls couldn't place has no pin but is still listed.
+    // The station TomTom couldn't place has no pin but is still listed.
     expect(pins().map((pin) => pin.id)).toEqual(["ev-EVA001", "ev-EVA002"]);
     expect(screen.getByRole("article", { name: "EV charging point" })).toBeInTheDocument();
   });
@@ -316,7 +315,7 @@ describe("Live radar", () => {
     expect(within(detail).queryByRole("link", { name: /call/i })).not.toBeInTheDocument();
   });
 
-  it("sends a station Mappls could not place to Google Maps by name and address", async () => {
+  it("sends a station TomTom could not place to Google Maps by name and address", async () => {
     harness.responses["/api/public/ev-stations"] = stationsOk([unplacedStation]);
     renderRadar("/map?layer=ev");
     const card = await screen.findByRole("article", { name: "EV charging point" });
@@ -355,7 +354,7 @@ describe("Live radar", () => {
 
   it("pins stations placed from OpenStreetMap, credits it, and still routes by address", async () => {
     harness.responses["/api/public/fuel-stations"] = json({
-      source: "mappls", radiusMeters: 5000, total: 2, located: 1, positionsAttribution: "© OpenStreetMap contributors",
+      source: "tomtom", radiusMeters: 5000, total: 2, located: 1, positionsAttribution: "© OpenStreetMap contributors",
       stations: [
         { ...pumps[0], latitude: 11.0101, longitude: 76.9601, positionSource: "osm" },
         { ...pumps[1], latitude: null, longitude: null },

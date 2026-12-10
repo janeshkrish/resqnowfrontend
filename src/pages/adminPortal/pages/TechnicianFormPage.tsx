@@ -8,7 +8,7 @@ import { canonicalizeServiceKey, canonicalizeVehicleKey, normalizeSpecialtiesFor
 import { apiFetch, apiUrl } from "@/lib/api";
 import { recordId, type RecordId } from "@/lib/recordId";
 import { searchLocations, type LocationSearchResult } from "@/lib/geo";
-import { PlatformMapSurface as MapplsMapSurface } from "@/lib/mapProvider/PlatformMapSurface";
+import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
 import { technicianSchema, technicianWithShopPinSchema } from "@/services/technicianAuthService";
 import { buildTechnicianSignupPayload } from "@/utils/technicianSignupPayload";
 import { filterSignupPricing, getSelectedSignupVehicleTypes, getSignupPricingError, SIGNUP_EV_CONNECTORS, SIGNUP_SERVICES, SIGNUP_SUBTYPES, SIGNUP_VEHICLES, signupCsvTokens, type SignupVehicle } from "@/utils/technicianSignupPricing";
@@ -374,7 +374,7 @@ function Personal({ form, set, err, editing }: StepProps & { editing: boolean })
           </div>
           <div className="ad-map" style={{ height: 180 }}>
             {mapDown ? <div className="ap-state"><Icon name="map" /><span>The map could not load. Search for the place instead.</span></div> : (
-              <MapplsMapSurface ariaLabel="The shop's location. Tap the map to move the pin." className="h-full w-full" markers={markers} polylines={[]} circles={[]} camera={camera}
+              <MapSurface ariaLabel="The shop's location. Tap the map to move the pin." className="h-full w-full" markers={markers} polylines={[]} circles={[]} camera={camera}
                 onMapClick={(position) => void pin(position.lat, position.lng)} onUnavailable={() => setMapDown(true)} fallbackDescription="The map could not load. Search for the shop's address instead." />
             )}
           </div>

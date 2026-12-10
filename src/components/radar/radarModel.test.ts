@@ -44,7 +44,7 @@ describe("radar model", () => {
     expect(toFuelView({ ...base, brand: "shell" }, undefined)).toMatchObject({ prices: [], logo: "/images/brands/shell.png", km: "1.5 km" });
   });
 
-  it("shortens Mappls' long charger names and shows where the charger is", () => {
+  it("shortens long charger names and shows where the charger is", () => {
     const view = toEvView({ id: "e", name: "Tata Power Electric Vehicle Charging Station", brand: "tatapower", latitude: null, longitude: null, address: "JW Marriott Hotel UB City, Vittal Mallya Road, Bengaluru" });
     expect(view).toMatchObject({ name: "Tata Power EV Charging Station", area: "JW Marriott Hotel UB City", sub: "Tata Power EZ Charge · JW Marriott Hotel UB City", initials: "TP" });
   });

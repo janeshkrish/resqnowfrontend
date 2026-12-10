@@ -372,7 +372,7 @@
   font-family: "Plus Jakarta Sans", "Inter", sans-serif;
 }
 
-.mappls-marker-shell {
+.map-marker-shell {
   background: transparent;
   border: 0;
   filter: drop-shadow(0 12px 12px rgba(15, 23, 42, 0.2));
@@ -415,7 +415,7 @@
   backface-visibility: hidden;
 }
 
-.tracking-live-map .mappls-marker-shell {
+.tracking-live-map .map-marker-shell {
   background: transparent;
   border: 0;
 }

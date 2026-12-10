@@ -10,8 +10,8 @@ ResQNow is an Indian roadside-assistance marketplace. The two target experiences
 - Preserve the existing red primary (`hsl(0 84% 60%)` / approximately `#ef4444`), white cards, deep slate copy, pale slate surfaces, and semantic emerald/amber/indigo states.
 - Use rounded 20–32px cards over the map with thin white/slate borders, strong but soft downward shadows, and restrained translucent blur.
 - Map content is full bleed inside its existing frame. Brand overlays float above it with safe-area-aware top and bottom spacing.
-- Route styling uses a light/white casing and a saturated red or blue primary stroke with rounded caps. The route must remain legible over Mappls vector styling.
-- Keep Mappls attribution visible and visually unobstructed.
+- Route styling uses a light/white casing and a saturated red or blue primary stroke with rounded caps. The route must remain legible over the TomTom map.
+- Keep the TomTom attribution visible and visually unobstructed.
 
 ## Technician navigation composition
 
@@ -38,5 +38,5 @@ ResQNow is an Indian roadside-assistance marketplace. The two target experiences
 ## Hard constraints
 
 - Use only existing fonts, semantic colors, spacing, and shadcn/Tailwind component language.
-- Do not introduce purple/neon palettes, decorative fonts, skeuomorphic road signs, or Mappls default pins.
+- Do not introduce purple/neon palettes, decorative fonts, skeuomorphic road signs, or map-provider default pins.
 - Do not obscure status, attribution, or the draggable customer tracking sheet.

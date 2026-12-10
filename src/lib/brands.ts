@@ -1,6 +1,6 @@
 /**
  * Fuel and EV charging brands the radar can show a logo for. The backend
- * detects the brand from the place name Mappls returns; anything it cannot
+ * detects the brand from the place name TomTom returns; anything it cannot
  * match shows the place's initials instead.
  */
 const BRANDS: Record<string, { name: string; logo: string }> = {

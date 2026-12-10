@@ -9,28 +9,22 @@ async function fixture(body){
   try{await fs.mkdir(path.join(root,'android/app'),{recursive:true});await body(root);}
   finally{await fs.rm(root,{recursive:true,force:true});}
 }
-const rejection='Release requires approved matching Mappls Android configuration/license files';
+const rejection='Release requires checked version overrides and enabled packaged/native updater build flags';
 
-test('map-disabled producer checks cover native/web mismatch, typo, valid dry-run and preserved updater/signing gates',()=>fixture(async root=>{
+test('every release producer keeps its updater and signing gates, and the valid case is a dry run',()=>fixture(async root=>{
   const calls=[];
   const result=await api.verifyAndroidReleaseGuards({root,env:{CI:'true',ANDROID_CHECKS_ONLY:'true',JAVA_HOME:root},run:async(_c,args,options)=>{
     calls.push({args,env:options.env});
     return graphResult(args,options.env);
   }});
-  assert.equal(result.checked,14);
-  const disabled=calls.filter(c=>c.args.includes('-PRESQNOW_MAPPLS_ENABLED=false'));
-  assert.equal(disabled.filter(c=>c.env.VITE_NATIVE_MAPPLS_ENABLED==='true').length,5);
-  assert.ok(disabled.some(c=>c.env.VITE_APP_UPDATES_ENABLED==='false'));
-  assert.ok(disabled.some(c=>!c.env.RESQNOW_ANDROID_KEYSTORE_PATH));
-  assert.ok(disabled.some(c=>c.env.VITE_APP_UPDATES_ENABLED==='true'&&c.env.VITE_NATIVE_MAPPLS_ENABLED==='false'&&c.env.RESQNOW_ANDROID_KEYSTORE_PATH));
-  assert.ok(calls.every(c=>c.args.includes('--dry-run')));
+  assert.equal(result.checked,11);
+  assert.equal(calls.filter(c=>c.env.VITE_APP_UPDATES_ENABLED==='false').length,5);
+  assert.equal(calls.filter(c=>!c.env.RESQNOW_ANDROID_KEYSTORE_PATH).length,5);
+  assert.ok(calls.some(c=>c.env.VITE_APP_UPDATES_ENABLED==='true'&&c.env.RESQNOW_ANDROID_KEYSTORE_PATH));
+  assert.ok(calls.every(c=>c.args.includes('--dry-run')&&!c.args.some(a=>/MAPPLS/.test(a))));
 }));
 
 function graphResult(args,env){
-  const mode=args.find(a=>a.startsWith('-PRESQNOW_MAPPLS_ENABLED='))?.split('=')[1];
-  if(mode===undefined)return {code:1,output:rejection};
-  if(mode!=='false')return {code:1,output:'RESQNOW_MAPPLS_ENABLED must be true or false'};
-  if(env.VITE_NATIVE_MAPPLS_ENABLED!=='false')return {code:1,output:'Release requires matching web/native Mappls mode'};
   if(env.VITE_APP_UPDATES_ENABLED!=='true')return {code:1,output:'Release requires checked version overrides and enabled packaged/native updater build flags'};
   if(!env.RESQNOW_ANDROID_KEYSTORE_PATH)return {code:1,output:'Release requires the existing owner signing key through environment-only configuration'};
   return {code:0,output:'BUILD SUCCESSFUL'};
@@ -43,11 +37,11 @@ test('negative release checks exercise every direct producer without real signin
     assert.equal(options.env.GITHUB_TOKEN,undefined);assert.notEqual(options.env.RESQNOW_ANDROID_STORE_PASSWORD,'owner-do-not-forward');
     if(options.env.RESQNOW_ANDROID_KEYSTORE_PATH){fixtureKey=options.env.RESQNOW_ANDROID_KEYSTORE_PATH;assert.ok((await fs.readFile(fixtureKey,'utf8')).startsWith('Not a keystore.'));}
     assert.ok(!JSON.stringify(args).includes('password'));
-    if(!args.some(arg=>arg.startsWith('-PRESQNOW_MAPPLS_ENABLED=')))tasks.push(args.find(arg=>arg.startsWith(':app:')));
+    if(options.env.VITE_APP_UPDATES_ENABLED==='false')tasks.push(args.find(arg=>arg.startsWith(':app:')));
     return graphResult(args,options.env);
   }});
   assert.deepEqual(tasks,[':app:assembleRelease',':app:bundleRelease',':app:packageRelease',':app:signReleaseBundle',':app:packageReleaseBundle']);
-  assert.equal(result.checked,14);await assert.rejects(()=>fs.stat(fixtureKey));
+  assert.equal(result.checked,11);await assert.rejects(()=>fs.stat(fixtureKey));
 }));
 test('a successful graph or an unrelated failure never passes the release guard check and cleans its fixture',()=>fixture(async root=>{
   assert.equal(typeof api.verifyAndroidReleaseGuards,'function');

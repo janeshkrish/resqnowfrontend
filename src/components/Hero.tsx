@@ -166,7 +166,7 @@ const Hero = () => {
                     </div>
                     <div>
                       <h4 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors">Auto Parts Store</h4>
-                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">OEM & Aftermarket Parts</p>
+                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">OEM & Aftermarket Parts · Coming soon</p>
                     </div>
                   </div>
                   <div className="p-2 rounded-full bg-white dark:bg-slate-950 group-hover:bg-primary group-hover:text-white transition-colors border border-slate-100 dark:border-slate-800 shadow-sm">

@@ -7,7 +7,7 @@ import type { PricingRow, PricingTemplate as SignupTemplate } from "@/components
 import { canonicalizeServiceKey, canonicalizeVehicleKey, normalizeSpecialtiesForApi, normalizeVehicleTypesForApi } from "@/config/technicianNormalization";
 import { apiFetch, apiUrl } from "@/lib/api";
 import { recordId, type RecordId } from "@/lib/recordId";
-import { searchLocations, type LocationSearchResult } from "@/lib/geo";
+import { isBusiness, placeDetail, useShopSearch } from "@/lib/mapProvider/useShopSearch";
 import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
 import { technicianSchema, technicianWithShopPinSchema } from "@/services/technicianAuthService";
 import { buildTechnicianSignupPayload } from "@/utils/technicianSignupPayload";
@@ -309,22 +309,15 @@ function Personal({ form, set, err, editing }: StepProps & { editing: boolean })
   const loc = form.location;
   const setLoc = (patch: Partial<FormState["location"]>) => set("location", { ...loc, ...patch });
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<LocationSearchResult[]>([]);
-  const [searching, setSearching] = useState(false);
+  // Shops by name ("MS Towing") or by address, nearest to the pin (or Coimbatore) first.
+  const shopSearch = useShopSearch(query, loc.latitude != null && loc.longitude != null ? { lat: loc.latitude, lng: loc.longitude } : null);
+  const results = shopSearch.results;
   const [mapDown, setMapDown] = useState(false);
   const [readAgreement, setReadAgreement] = useState(false);
-  useEffect(() => {
-    if (query.trim().length < 3) { setResults([]); return; }
-    const timer = window.setTimeout(async () => {
-      setSearching(true);
-      try { setResults(await searchLocations(query, 5)); } catch { setResults([]); } finally { setSearching(false); }
-    }, 400);
-    return () => window.clearTimeout(timer);
-  }, [query]);
   const pin = async (lat: number, lng: number, label?: string) => {
     const point = { latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) };
     setLoc(point);
-    setResults([]);
+    setQuery("");
     try {
       const response = await apiFetch(`/api/public/reverse-geocode?lat=${point.latitude}&lng=${point.longitude}`);
       const data = await response.json();
@@ -361,15 +354,26 @@ function Personal({ form, set, err, editing }: StepProps & { editing: boolean })
           </div>
           <p className="ad-hint"><Icon name="info" />{editing ? "Leave the password blank to keep the current one." : "An email is optional. Once one is entered, a password of 8 or more characters is needed."}</p>
         </Card>
-        <Card icon="location_on" title="Operating area *" sub={editing ? "Search for the shop or tap the map to add a pin." : "The shop's pin is needed. Locality, district and pincode fill in from it."}>
+        <Card icon="location_on" title="Operating area *" sub={editing ? "Search the shop by its name or address, or tap the map to add a pin." : "The shop's pin is needed. Search the shop by its name or address, or tap the map. Locality, district and pincode fill in from it."}>
           <div className="ad-field">
             <label htmlFor="t-where">Find the shop</label>
-            <input id="t-where" className="ad-in" value={query} placeholder="Search the shop's address or area" onChange={(event) => setQuery(event.target.value)} />
-            {searching ? <small className="ap-faint">Searching…</small> : null}
+            <input id="t-where" className="ad-in" type="search" autoComplete="off" value={query} placeholder="Shop name or address, for example MS Towing" onChange={(event) => setQuery(event.target.value)} />
+            {shopSearch.searching ? <small className="ap-faint">Searching…</small> : null}
             {results.length ? (
               <div className="ad-results" role="listbox" aria-label="Places found">
-                {results.map((result) => <button key={result.id} type="button" role="option" aria-selected={false} onClick={() => { setQuery(""); void pin(result.lat, result.lng, result.address); }}><Icon name="location_on" /><span><b>{result.name}</b><small>{result.address}</small></span></button>)}
+                {results.map((result) => (
+                  <button key={result.id} type="button" role="option" aria-selected={false} onClick={() => {
+                    setQuery("");
+                    // A shop picked by its name fills the shop name, if it is still empty.
+                    if (isBusiness(result) && !form.name.trim()) set("name", result.name);
+                    void pin(result.lat, result.lng, result.address);
+                  }}><Icon name={isBusiness(result) ? "storefront" : "location_on"} /><span><b>{result.name}</b><small>{placeDetail(result)}</small></span></button>
+                ))}
               </div>
+            ) : null}
+            {results.length && shopSearch.source === "google" ? <small className="ap-faint" data-testid="google-credit">Powered by Google</small> : null}
+            {!shopSearch.searching && shopSearch.done && !results.length ? (
+              <small className="ap-faint">{shopSearch.failed ? "Search is not working just now. Tap the map to place the pin." : "Nothing found. Try the shop's area or town, or tap the map to place the pin."}</small>
             ) : null}
           </div>
           <div className="ad-map" style={{ height: 180 }}>

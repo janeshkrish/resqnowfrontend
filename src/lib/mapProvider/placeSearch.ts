@@ -1,6 +1,6 @@
 import { searchLocations } from '@/lib/geo';
 
-/** A place the search box can offer, from TomTom through our server. */
+/** A place the search box can offer, from TomTom (or Google, for shop search) through our server. */
 export type PlaceSearchResult = {
   id: string;
   placeId: string;
@@ -11,6 +11,8 @@ export type PlaceSearchResult = {
   lng: number;
   provider: string;
   category: string | null;
+  /** Metres from the point the search was made near, when the server knows. */
+  distanceMeters?: number;
 };
 
 const real = (lat: number, lng: number) =>
@@ -19,10 +21,10 @@ const real = (lat: number, lng: number) =>
 /** Places matching what was typed, nearest to `location` first; the same on the website and in the app. */
 export async function searchMapPlaces(
   query: string,
-  options: { limit?: number; location?: { lat: number; lng: number } | null; signal?: AbortSignal } = {},
+  options: { limit?: number; location?: { lat: number; lng: number } | null; nearKm?: number; provider?: 'tomtom' | 'google'; signal?: AbortSignal } = {},
 ): Promise<PlaceSearchResult[]> {
   const limit = Math.min(8, Math.max(1, options.limit ?? 6));
-  const results = await searchLocations(query, limit, { provider: 'tomtom', location: options.location ?? null, signal: options.signal });
+  const results = await searchLocations(query, limit, { provider: options.provider ?? 'tomtom', location: options.location ?? null, nearKm: options.nearKm, signal: options.signal });
   return results
     .filter((place) => real(place.lat, place.lng))
     .map((place) => ({
@@ -33,7 +35,8 @@ export async function searchMapPlaces(
       address: place.address,
       lat: place.lat,
       lng: place.lng,
-      provider: place.provider ?? 'tomtom',
+      provider: place.provider ?? options.provider ?? 'tomtom',
       category: place.category ?? null,
+      ...(place.distanceMeters != null ? { distanceMeters: place.distanceMeters } : {}),
     }));
 }

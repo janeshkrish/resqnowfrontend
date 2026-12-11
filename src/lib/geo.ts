@@ -12,6 +12,8 @@ export type LocationSearchResult = GeoPoint & {
   address: string;
   provider?: string;
   category?: string | null;
+  /** How far the place is from where the search was made near, when the server knows. */
+  distanceMeters?: number;
 };
 
 export type RouteResponse = {
@@ -66,14 +68,14 @@ export function routePolylineFromMetadata(value: unknown): Array<[number, number
   return [];
 }
 
-export async function searchLocations(query: string, limit = 6, options: {provider?: 'photon' | 'tomtom';location?: {lat: number; lng: number} | null;signal?: AbortSignal} = {}): Promise<LocationSearchResult[]> {
+export async function searchLocations(query: string, limit = 6, options: {provider?: 'photon' | 'tomtom' | 'google';location?: {lat: number; lng: number} | null;nearKm?: number;signal?: AbortSignal} = {}): Promise<LocationSearchResult[]> {
   const normalizedQuery = query.trim();
   if (normalizedQuery.length < 2) return [];
 
   const near = options.location && Number.isFinite(options.location.lat) && Number.isFinite(options.location.lng)
     ? `&lat=${options.location.lat.toFixed(3)}&lng=${options.location.lng.toFixed(3)}`
     : '';
-  const queryString = `q=${encodeURIComponent(normalizedQuery)}&limit=${encodeURIComponent(String(limit))}${options.provider ? `&provider=${options.provider}` : ''}${near}`;
+  const queryString = `q=${encodeURIComponent(normalizedQuery)}&limit=${encodeURIComponent(String(limit))}${options.provider ? `&provider=${options.provider}` : ''}${near}${near && options.nearKm ? `&near=${options.nearKm}` : ''}`;
   const get=(url:string)=>options.signal?apiFetch(url,{signal:options.signal}):apiFetch(url);
   let response = await get(`/api/public/location-search?${queryString}`);
   if (response.status === 404) {
@@ -97,6 +99,7 @@ export async function searchLocations(query: string, limit = 6, options: {provid
         address,
         provider: item.provider ? String(item.provider) : undefined,
         category: item.category || null,
+        ...(Number.isFinite(item.distanceMeters) ? { distanceMeters: Number(item.distanceMeters) } : {}),
       };
     })
     .filter((item): item is LocationSearchResult => Boolean(item));

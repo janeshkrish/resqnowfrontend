@@ -1,13 +1,15 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { BusyLabel } from "@/components/loading/LoadingLine";
 import { Button } from "@/components/ui/button";
-import { MapPin, AlertCircle } from "lucide-react";
+import { MapPin, AlertCircle, Search, Store } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { apiUrl } from "@/lib/api";
 import { TOMTOM_ATTRIBUTION, tomTomTileUrl } from '@/lib/mapProvider/tiles';
+import { isBusiness, placeDetail, useShopSearch } from '@/lib/mapProvider/useShopSearch';
 
 // Fix Leaflet icons
 import icon from 'leaflet/dist/images/marker-icon.png';
@@ -87,6 +89,9 @@ const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected,
     );
 
     useEffect(() => () => locationRequest.current?.abort(), []);
+    // Find the shop by its name ("MS Towing") or address, nearest to the pin first.
+    const [query, setQuery] = useState("");
+    const shopSearch = useShopSearch(query, markerPosition);
 
     const startLocationRequest = () => {
         locationRequest.current?.abort();
@@ -97,7 +102,7 @@ const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected,
         return request.signal;
     };
 
-    const geocodePosition = async (lat: number, lng: number, signal: AbortSignal) => {
+    const geocodePosition = async (lat: number, lng: number, signal: AbortSignal, knownAddress?: string) => {
         setMarkerPosition({ lat, lng });
         const coordinates = { latitude: lat, longitude: lng, accuracy: 10 };
         let detected: Partial<LocationState> = coordinates;
@@ -118,7 +123,9 @@ const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected,
             };
         } catch {
             if (signal.aborted) return;
-            setError("We found your GPS position but could not fill in the address. You can enter it manually.");
+            // A shop picked from the search already has its address.
+            if (knownAddress) detected = { ...coordinates, address: knownAddress };
+            else setError("We found your GPS position but could not fill in the address. You can enter it manually.");
         }
 
         if (signal.aborted) return;
@@ -157,6 +164,11 @@ const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected,
         void geocodePosition(lat, lng, startLocationRequest());
     };
 
+    const pickPlace = (lat: number, lng: number, address: string) => {
+        setQuery("");
+        void geocodePosition(lat, lng, startLocationRequest(), address);
+    };
+
     return (
         <div className="space-y-4">
             <div className="flex flex-col gap-2">
@@ -174,6 +186,51 @@ const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected,
                 {location.accuracy != null && (
                     <p className="text-xs text-muted-foreground text-center">
                         Accuracy: ±{Math.round(location.accuracy)} meters
+                    </p>
+                )}
+            </div>
+
+            <div className="space-y-2">
+                <label htmlFor="shop-search" className="text-sm font-medium">Or find your shop</label>
+                <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                    <Input
+                        id="shop-search"
+                        type="search"
+                        autoComplete="off"
+                        className="pl-9"
+                        value={query}
+                        placeholder="Shop name or address, for example MS Towing"
+                        onChange={(event) => setQuery(event.target.value)}
+                    />
+                </div>
+                {shopSearch.searching && <p className="text-xs text-muted-foreground">Searching…</p>}
+                {shopSearch.results.length > 0 && (
+                    <div role="listbox" aria-label="Places found" className="max-h-72 overflow-y-auto rounded-md border bg-background divide-y">
+                        {shopSearch.results.map((place) => (
+                            <button
+                                key={place.id}
+                                type="button"
+                                role="option"
+                                aria-selected={false}
+                                onClick={() => pickPlace(place.lat, place.lng, place.label)}
+                                className="flex w-full items-start gap-3 px-3 py-3 text-left hover:bg-muted focus:bg-muted focus:outline-none"
+                            >
+                                {isBusiness(place) ? <Store className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" /> : <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                                <span className="min-w-0">
+                                    <span className="block font-medium">{place.name}</span>
+                                    <span className="block text-xs text-muted-foreground">{placeDetail(place)}</span>
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                )}
+                {shopSearch.results.length > 0 && shopSearch.source === "google" && (
+                    <p className="text-right text-xs text-muted-foreground" data-testid="google-credit">Powered by Google</p>
+                )}
+                {!shopSearch.searching && shopSearch.done && shopSearch.results.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                        {shopSearch.failed ? "Search is not working just now. Use your GPS location and drag the pin instead." : "Nothing found. Try your shop's area or town, or use your GPS location and drag the pin."}
                     </p>
                 )}
             </div>

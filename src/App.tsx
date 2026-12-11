@@ -64,7 +64,6 @@ const Marketplace = lazyWithReload(() => import("./pages/Marketplace"));
 const MyGaragePage = lazyWithReload(() => import("./pages/MyGaragePage"));
 const VoiceThozhanPage = lazyWithReload(() => import("./pages/VoiceThozhanPage"));
 const HeyResQNow = lazyWithReload(() => import("./components/voice/HeyResQNow"));
-const ProductDetail = lazyWithReload(() => import("./pages/ProductDetail"));
 const MapPage = lazyWithReload(() => import("./pages/MapPage"));
 const TechnicianLayout = lazyWithReload(() => import("./components/technician/TechnicianLayout"));
 const TechnicianLanding = lazyWithReload(() => import("./pages/technician/TechnicianLanding"));
@@ -278,7 +277,8 @@ const App = () => {
                               <Route path="my-garage" element={<ProtectedRoute><MyGaragePage /></ProtectedRoute>} />
                               <Route path="my-garage/add" element={<ProtectedRoute><MyGaragePage /></ProtectedRoute>} />
                               <Route path="marketplace" element={<Marketplace />} />
-                              <Route path="marketplace/product/:id" element={<ProductDetail />} />
+                              {/* Checklist #30: the parts store is coming later; both addresses show its coming-soon page. */}
+                              <Route path="marketplace/product/:id" element={<Marketplace />} />
                               <Route path="service-communication/:serviceId" element={<Navigate to="/my-requests" replace />} />
                               <Route path="map" element={<MapPage />} />
                               <Route path="job/:jobId" element={<JobDeepLink />} />

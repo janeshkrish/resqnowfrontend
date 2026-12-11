@@ -8,7 +8,7 @@ const footerGroups = [
       { label: "Command Center", to: "/#platform" },
       { label: "Live Tracking", to: "/#fleet" },
       { label: "Service Catalog", to: "/services" },
-      { label: "Marketplace", to: "/marketplace" },
+      { label: "Parts store (coming soon)", to: "/marketplace" },
     ],
   },
   {

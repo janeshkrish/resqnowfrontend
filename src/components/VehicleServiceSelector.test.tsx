@@ -199,6 +199,11 @@ describe('signup pricing', () => {
 describe('technician application preview', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    // Finding a button by its name asks for the style of everything on the page. jsdom works that out
+    // from its built-in style sheet each time, which was three quarters of these tests' time: about
+    // 10 seconds each, past the limit on a busy computer. No app CSS is loaded here, so an element's
+    // own style is all there is to read; `hidden` and `aria-hidden` are still respected.
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => (element as HTMLElement).style);
   });
   afterEach(() => {
     Reflect.deleteProperty(navigator, 'geolocation');

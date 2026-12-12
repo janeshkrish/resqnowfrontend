@@ -99,7 +99,7 @@ describe("the watch list survives a reload", () => {
 });
 
 // Regression guard: no reachable admin code may turn a record ID into a number.
-const ADMIN_DIRS = ["src/pages/adminPortal", "src/pages/adminExtended/monitor"];
+const ADMIN_DIRS = ["src/pages/adminPortal", "src/pages/adminExtended"];
 const NUMERIC_ID_PATTERNS = [
   /\b(?:Number|parseInt)\(\s*params\.get\(/, // Number(params.get("open"))
   // Number(x.id), Number(row.payment_id), Number(params.requestId), Number((data as …)?.requestId)

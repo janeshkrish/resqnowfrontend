@@ -160,11 +160,7 @@ The Vite dev server runs on:
 http://localhost:8080
 ```
 
-Run a mobile-oriented dev session:
-
-```bash
-npm run dev:mobile
-```
+To try it on a phone on the same Wi-Fi, open `http://<this computer's IP address>:8080` there.
 
 Run a production preview after building:
 
@@ -191,20 +187,11 @@ Do not set `VITE_FRONTEND_ONLY=true` for production.
 | Script | Description |
 | --- | --- |
 | `npm run dev` | Start Vite development server. |
-| `npm run dev:mobile` | Start mobile-oriented development helper. |
 | `npm run build` | Create production build in `dist/`. |
 | `npm run build:dev` | Build with Vite development mode. |
 | `npm run preview` | Preview the built app locally. |
 | `npm test` | Run Vitest tests. |
 | `npm run lint` | Run ESLint. |
-| `npm run repair:brand-logos` | Repair brand logo assets. |
-| `npm run migrate:technicians:domains:dry` | Dry-run technician service domain normalization helper. |
-| `npm run migrate:technicians:domains:apply` | Apply technician service domain normalization helper. |
-| `npm run migrate:requests:amounts:dry` | Dry-run service request amount backfill helper. |
-| `npm run migrate:requests:amounts:apply` | Apply service request amount backfill helper. |
-| `npm run audit:dispatch:matrix` | Run dispatch matrix audit helper. |
-| `npm run audit:dispatch:matrix:full` | Run dispatch matrix audit including passing cases. |
-| `npm run audit:dispatch:matrix:simulate` | Simulate ready-state dispatch matrix audit. |
 
 Some migration and audit scripts depend on backend/server-side code paths and environment configuration. Use them only in authorized environments.
 

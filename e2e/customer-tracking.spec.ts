@@ -149,6 +149,17 @@ const fix = (overrides: Record<string, unknown> = {}) => {
   };
 };
 
+/**
+ * Sends the technician's position every two seconds until the page closes, as their phone does.
+ * After 8 seconds without a new one the card adds its "Location is delayed" line and grows.
+ * A position counts as new only when its sequence number is higher than the last.
+ */
+function keepReporting(page: Page, socket: Awaited<ReturnType<typeof fakeSocket>>) {
+  let sequenceId = 100;
+  const timer = setInterval(() => socket.send("tracking:location:v1", fix({ sequenceId: sequenceId += 1 })), 2_000);
+  page.once("close", () => clearInterval(timer));
+}
+
 const isPhone = () => test.info().project.name === "phone";
 const technicianMarker = (page: Page) => page.locator('[data-tracking-marker="technician"]');
 const placeLabel = (page: Page, kind: "customer" | "drop") => page.locator(`[data-tracking-place="${kind}"] .tracking-place-marker__label`);
@@ -309,6 +320,7 @@ test.describe("the card changes size on a phone", () => {
   test("shrinks to a strip for the map, comes back, and opens for details", async ({ page }) => {
     const { socket, seen } = await openTracking(page);
     await expect.poll(async () => { socket.send("tracking:location:v1", fix()); return page.getByTestId("tracking-big").textContent(); }).toBe("5 min");
+    keepReporting(page, socket);
     const screen = page.viewportSize()!.height;
 
     // As it opens: the whole card, ending exactly on the bottom edge.
@@ -581,8 +593,12 @@ test.describe("the map", () => {
     // The same tolerances this test always had, in map degrees: the old stand-in map drew 6,000
     // pixels to a degree, so one of its pixels is 1/6000 of a degree (about 18 m).
     const step = 1 / 6000;
-    // Wait for the pin to come to rest on that position.
-    await expect.poll(async () => Math.abs((await lngNow()) - 76.9481) / step, { intervals: [100] }).toBeLessThan(0.3);
+    // Wait for the pin to come to rest on that position. The map draws pins on whole pixels, so one
+    // that is exactly right can measure up to half a pixel away.
+    await expect.poll(async () => {
+      const { points, degreesPerPixel } = await pin();
+      return Math.abs((points.at(-1)?.lng ?? NaN) - 76.9481) / degreesPerPixel;
+    }, { intervals: [100] }).toBeLessThan(0.6);
     const from = await lngNow();
 
     // 300 metres due east: 0.0027 degrees.

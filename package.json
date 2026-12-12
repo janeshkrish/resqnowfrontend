@@ -8,7 +8,6 @@
   },
   "scripts": {
     "dev": "vite",
-    "dev:mobile": "node scripts/start-mobile.js",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "android:sync": "node scripts/android-web-assets.mjs",
@@ -19,16 +18,7 @@
     "test:e2e": "playwright test",
     "test:e2e:analytics": "playwright test --config=playwright.analytics.config.ts",
     "lint": "eslint .",
-    "preview": "vite preview",
-    "server": "node server/index.js",
-    "migrate:technicians:domains:dry": "node server/scripts/normalize_technician_service_domains.js",
-    "migrate:technicians:domains:apply": "node server/scripts/normalize_technician_service_domains.js --apply",
-    "migrate:requests:amounts:dry": "node server/scripts/backfill_service_request_amounts.js",
-    "migrate:requests:amounts:apply": "node server/scripts/backfill_service_request_amounts.js --apply",
-    "repair:brand-logos": "node scripts/repair_brand_logos.js",
-    "audit:dispatch:matrix": "node server/scripts/dispatch_matrix_audit.js",
-    "audit:dispatch:matrix:full": "node server/scripts/dispatch_matrix_audit.js --include-passing",
-    "audit:dispatch:matrix:simulate": "node server/scripts/dispatch_matrix_audit.js --simulate-ready"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@capacitor/android": "8.6.0",

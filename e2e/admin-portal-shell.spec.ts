@@ -114,6 +114,8 @@ test("the bell lists applications and alerts, and marks them read; the account m
   await expect(account).toContainText("ops@resqnow.test");
   await account.getByRole("menuitem", { name: "Audit log" }).click();
   await expect(page).toHaveURL(/\/admin\/audit$/);
+  // The address changes just before the menu closes; a click in between would close it, not open it.
+  await expect(account).toHaveCount(0);
   await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/admin\/login$/);

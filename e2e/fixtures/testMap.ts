@@ -90,10 +90,16 @@ import { Map as __RecordedMap } from ${JSON.stringify(library)};
 
 async function recordCamera(page: Page) {
   await page.route(/\/src\/pages\/adminPortal\/coverage\/mapEngine\.ts(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    const body = await response.text();
-    const library = /from\s*["']([^"']*maplibre-gl[^"']*)["']/.exec(body)?.[1];
-    return route.fulfill({ response, body: library ? body + recorder(library) : body });
+    try {
+      const response = await route.fetch();
+      const body = await response.text();
+      const library = /from\s*["']([^"']*maplibre-gl[^"']*)["']/.exec(body)?.[1];
+      await route.fulfill({ response, body: library ? body + recorder(library) : body });
+    } catch (error) {
+      // A test can finish while the map is still loading. Its browser then closes under this
+      // request, and nobody is left to answer. Anything else is a real failure.
+      if (!page.context().isClosed()) throw error;
+    }
   });
 }
 

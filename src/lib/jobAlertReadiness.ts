@@ -5,7 +5,7 @@ import { requestForToken } from "@/lib/firebase";
 import { rememberPushToken } from "@/lib/pushDevice";
 
 /** Something on this phone or browser that would keep a job alert from reaching the technician. */
-export type JobAlertIssue = "notifications_off" | "notifications_blocked" | "full_screen_off" | "battery_restricted";
+export type JobAlertIssue = "location_blocked" | "notifications_off" | "notifications_blocked" | "full_screen_off" | "battery_restricted";
 
 type NativeJobAlertStatus = {
   notificationsEnabled: boolean;
@@ -23,6 +23,15 @@ let plugin: JobAlertsPlugin | null = null;
 // Registered lazily so web builds and tests never touch the native bridge.
 const getPlugin = () => (plugin ??= registerPlugin<JobAlertsPlugin>("JobAlerts"));
 
+/** Jobs go to technicians near the customer, so a blocked position means no jobs at all (#40). */
+async function isBrowserLocationBlocked() {
+  try {
+    return (await navigator.permissions.query({ name: "geolocation" })).state === "denied";
+  } catch {
+    return false; // A browser that cannot say.
+  }
+}
+
 export async function checkJobAlerts(): Promise<JobAlertIssue[]> {
   if (Capacitor.isNativePlatform()) {
     try {
@@ -36,10 +45,14 @@ export async function checkJobAlerts(): Promise<JobAlertIssue[]> {
       return []; // An app build from before the JobAlerts plugin.
     }
   }
-  if (typeof window === "undefined" || !("Notification" in window)) return [];
-  if (Notification.permission === "denied") return ["notifications_blocked"];
-  if (Notification.permission === "default") return ["notifications_off"];
-  return [];
+  if (typeof window === "undefined") return [];
+  const issues: JobAlertIssue[] = [];
+  if (await isBrowserLocationBlocked()) issues.push("location_blocked");
+  if ("Notification" in window) {
+    if (Notification.permission === "denied") issues.push("notifications_blocked");
+    if (Notification.permission === "default") issues.push("notifications_off");
+  }
+  return issues;
 }
 
 async function registerPushToken(token: string) {

@@ -246,7 +246,7 @@ function Dispatch({ audit, loading, error, live, onAssign, onWiden }: { audit: D
         })}
         <div className="ap-foot"><span>Showing {rows.length} of {audit.technicians.length} · those who can take it first, then nearest</span>{audit.technicians.length > 12 ? <Btn size="sm" onClick={() => setAll(!all)}>{all ? "Show fewer" : "Show all"}</Btn> : null}</div>
       </div>
-      <p className="ad-hint"><Icon name="info" />The same check dispatch runs: approved, on duty, not busy, not hidden, has a location, does this service and this vehicle, and within range.</p>
+      <p className="ad-hint"><Icon name="info" />The same check dispatch runs: approved, on duty, not busy, not hidden, has a location, does this service and this vehicle, within range, and has a price for it.</p>
       {live ? (
         <div className="ap-row" style={{ gap: 8, flexWrap: "wrap" }}>
           <Btn icon="zoom_out_map" onClick={() => onWiden(10)}>Look within 10 km</Btn>

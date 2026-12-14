@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { TECHNICIAN, fakeSocketServer } from "./fixtures/technicianPortal";
 
+// A technician who allowed location; the test browser blocks it unless told otherwise.
+test.use({ permissions: ["geolocation"], geolocation: { latitude: 11.0168, longitude: 76.9558 } });
+
 // The technician app outside a job: home, money, jobs, rating, me, and a towing operator's vehicles and team.
 // Every figure on screen comes from the answers below, shaped as resqnowbackend/routes/technicians.js sends them.
 

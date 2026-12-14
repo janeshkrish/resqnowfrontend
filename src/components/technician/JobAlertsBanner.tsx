@@ -8,6 +8,7 @@ import type { TechTextKey } from "@/lib/technicianText";
 // What each thing in the way is called, and the button that fixes it. A blocked browser has no button:
 // only the technician can allow it, from the address bar.
 const COPY: Record<JobAlertIssue, { text: TechTextKey; sub?: TechTextKey; action?: TechTextKey }> = {
+  location_blocked: { text: "alerts.location_blocked" },
   notifications_off: { text: "alerts.notifications_off", action: "alerts.notifications_off.action" },
   notifications_blocked: { text: "alerts.notifications_blocked" },
   full_screen_off: { text: "alerts.full_screen_off", action: "alerts.full_screen_off.action" },

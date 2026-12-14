@@ -2,6 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { TECHNICIAN, fakeSocketServer, openInAndroidApp, slideToAccept, stripValue } from "./fixtures/technicianPortal";
 
+// A technician who allowed location; the test browser blocks it unless told otherwise.
+test.use({ permissions: ["geolocation"], geolocation: { latitude: 11.0168, longitude: 76.9558 } });
+
 // A job offer as resqnowbackend/services/dispatchQueueService.js sends it on the socket.
 const offer = {
   id: "6101",
@@ -235,6 +238,21 @@ test.describe("web app", () => {
     await page.evaluate(() => Object.assign(window, { __notificationAnswer: "granted" }));
     await banner.getByRole("button", { name: "Turn on" }).click();
     await expect(banner).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("the dashboard says when a blocked location keeps nearby jobs away", async ({ page }) => {
+    await page.addInitScript(() => {
+      const ask = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = async (what) => (what.name === "geolocation" ? ({ state: "denied" } as PermissionStatus) : ask(what));
+    });
+    await fakeNotificationPermission(page, "granted");
+    const { errors } = await signInTechnician(page);
+    await page.goto("/technician/dashboard");
+
+    const banner = page.getByTestId("job-alerts-banner");
+    await expect(banner).toContainText("Location is blocked, so nearby jobs can’t reach you.");
+    await expect(banner.getByRole("listitem")).toHaveCount(1);
     expect(errors).toEqual([]);
   });
 

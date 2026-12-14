@@ -102,7 +102,6 @@ const TechnicianDashboard = () => {
   const socketRef = useRef<Socket | null>(null);
   const trackingInterval = useRef<NodeJS.Timeout | null>(null);
   const trackingWanted = useRef(false);
-  const locationBlockedNotified = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const confirmationAudioContextRef = useRef<AudioContext | null>(null);
   const isOnlineRef = useRef(false);
@@ -1562,13 +1561,7 @@ const TechnicianDashboard = () => {
           const { latitude, longitude } = position.coords;
           applyLocationUpdate(latitude, longitude);
         },
-        (err) => {
-          console.warn("Web geolocation error", err);
-          if (err?.code === 1 && !locationBlockedNotified.current) {
-            locationBlockedNotified.current = true;
-            toast.error("Location is blocked. Allow it for this site so nearby jobs can reach you.");
-          }
-        },
+        (err) => console.warn("Web geolocation error", err),
         { enableHighAccuracy: true }
       );
     };

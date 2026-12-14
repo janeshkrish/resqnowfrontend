@@ -6,14 +6,14 @@ import TechnicianDashboard from "./TechnicianDashboard";
 // Checklist #40: dispatch offers a job to technicians near the customer, measured from the last
 // position their phone sent. The dashboard used to send it only after the Online switch was tapped.
 
-const state = vi.hoisted(() => ({ isOnline: true, technician: { id: "7", name: "Ravi", verification_status: "verified", service_type: "mechanic", vehicle_types: ["car"] }, fetch: vi.fn(), toastError: vi.fn() }));
+const state = vi.hoisted(() => ({ isOnline: true, technician: { id: "7", name: "Ravi", verification_status: "verified", service_type: "mechanic", vehicle_types: ["car"] }, fetch: vi.fn() }));
 vi.mock("@/contexts/TechnicianAuthContext", () => ({ useTechnicianAuth: () => ({ technician: state.technician, isOnline: state.isOnline, isLoading: false, setIsOnline: vi.fn() }) }));
 vi.mock("@/contexts/TechnicianJobContext", () => ({ useTechnicianJob: () => ({ acceptedJobId: null, setAcceptedJobId: vi.fn(), clearAcceptedJobId: vi.fn(), acceptJob: vi.fn(), pendingAcceptanceId: null, acceptanceMessage: null, checkAcceptance: vi.fn(), canRetryAcceptance: false, retryAcceptance: vi.fn() }) }));
 vi.mock("@/hooks/useTechnicianActiveJob", () => ({ useTechnicianActiveJob: () => ({ activeJob: null, setActiveJob: vi.fn(), refreshActiveJob: vi.fn().mockResolvedValue(null) }) }));
 vi.mock("@/hooks/useRoadRouteEstimate", () => ({ useRoadRouteEstimate: () => ({ status: "ready", distanceKm: 2.4, durationMinutes: 8 }) }));
 vi.mock("@/hooks/useTechnicianTowingManagement", () => ({ useTechnicianTowingManagement: () => ({ vehicles: [], employees: [] }) }));
 vi.mock("@/lib/api", () => ({ apiFetch: state.fetch, apiUrl: (path: string) => path, FRONTEND_ONLY_MODE: true, getRequiredApiBaseUrl: () => "", readJsonSafely: async (response: Response) => response.json() }));
-vi.mock("sonner", () => ({ toast: { error: state.toastError, success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/components/technician/TechnicianJobMap", () => ({ default: () => null }));
 vi.mock("@/components/technician/JobAlertsBanner", () => ({ default: () => null }));
 vi.mock("@/components/technician/TechnicianJobCompletion", () => ({ default: () => null }));
@@ -31,7 +31,6 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   localStorage.clear(); sessionStorage.clear();
   state.isOnline = true;
-  state.toastError.mockReset();
   state.fetch.mockReset().mockImplementation(async (path: string) => new Response(JSON.stringify(/history|reviews|notifications|requests/.test(path) ? [] : {}), { status: 200 }));
   getCurrentPosition.mockReset().mockImplementation((ok) => ok({ coords: { latitude: 11.0168, longitude: 76.9558 } }));
   Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition } });
@@ -63,11 +62,4 @@ it("going offline stops it", async () => {
   view.rerender(<MemoryRouter><TechnicianDashboard /></MemoryRouter>);
   await wait(15_000);
   expect(sentPositions()).toHaveLength(1);
-});
-
-it("says once that blocked location keeps jobs away", async () => {
-  getCurrentPosition.mockImplementation((_ok, fail) => fail({ code: 1, message: "denied" }));
-  show();
-  await wait(15_000);
-  expect(state.toastError.mock.calls.filter(([message]) => /Location is blocked/.test(message))).toHaveLength(1);
 });

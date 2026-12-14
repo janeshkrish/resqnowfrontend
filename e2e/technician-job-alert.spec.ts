@@ -241,8 +241,11 @@ test.describe("web app", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the dashboard says when a blocked location keeps nearby jobs away", async ({ page, context }) => {
-    await context.clearPermissions();
+  test("the dashboard says when a blocked location keeps nearby jobs away", async ({ page }) => {
+    await page.addInitScript(() => {
+      const ask = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = async (what) => (what.name === "geolocation" ? ({ state: "denied" } as PermissionStatus) : ask(what));
+    });
     await fakeNotificationPermission(page, "granted");
     const { errors } = await signInTechnician(page);
     await page.goto("/technician/dashboard");

@@ -51,6 +51,8 @@ export type TripLiveUpdateInput = {
   distanceLabel: string | null;
   /** The amount due, e.g. "₹110.00". */
   amountLabel: string | null;
+  /** The customer chose cash: the technician still has to confirm getting it. */
+  cashChosen?: boolean;
   startedAt?: string | null;
   dropAddress?: string | null;
   /** The first ETA of this leg, so the bar shows how much of the way is done. */
@@ -174,6 +176,11 @@ export function tripLiveUpdate(input: TripLiveUpdateInput): TripLiveUpdate | nul
     case "finished":
       return say({ title: "Work done", text: "Your bill will show here in a moment.", chip: "Done", progress: 75, tracker: "check" });
     case "pay": {
+      if (input.cashChosen) {
+        const give = `Give ${first} ${amount || "the cash"}`;
+        const wait = `Waiting for ${first} to confirm the cash.`;
+        return say({ title: give, text: wait, chip: amount || "Pay", tone: "hot", progress: 75, tracker: "check", alertTitle: give, alertText: wait });
+      }
       const title = amount ? `Work done · ${amount} to pay` : "Work done · payment due";
       const text = `Pay online, or give cash to ${first}.`;
       return say({ title, text, chip: amount || "Pay", tone: "hot", progress: 75, tracker: "check", alertTitle: title, alertText: text });

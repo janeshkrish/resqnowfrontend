@@ -91,6 +91,11 @@ describe("the Android Live Update for a request", () => {
       alertTitle: "Work done · ₹110 to pay",
     });
     expect(tripLiveUpdate(input({ phase: "pay" }))?.title).toBe("Work done · payment due");
+    expect(tripLiveUpdate(input({ phase: "pay", amountLabel: "₹110.00", cashChosen: true }))).toMatchObject({
+      title: "Give Arun ₹110",
+      text: "Waiting for Arun to confirm the cash.",
+      chip: "₹110",
+    });
   });
 
   it("thanks the customer once it is paid, without another alert", () => {

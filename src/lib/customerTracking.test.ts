@@ -188,6 +188,14 @@ describe("trackingHeadline", () => {
       side: "to pay",
       sub: "Pay online, or give cash to Arun.",
     });
+    // Cash chosen: what to hand over, and who it is waiting for.
+    expect(trackingHeadline(input({ phase: "pay", cashChosen: true }))).toEqual({
+      say: "Work finished",
+      big: "Give Arun ₹110.00",
+      bigIsText: true,
+      side: null,
+      sub: "Waiting for Arun to confirm the cash.",
+    });
     expect(trackingHeadline(input({ phase: "rate" }))).toMatchObject({ say: "Payment received · ₹110.00", big: "How was Arun?" });
     expect(trackingHeadline(input({ phase: "cancelled" }))).toMatchObject({ say: "Request #5502", big: "Request cancelled" });
     expect(trackingHeadline(input({ phase: "other" }))).toMatchObject({ big: "Request status updated", sub: "Your request is being processed." });
@@ -222,6 +230,7 @@ describe("trackingStripHeadline", () => {
 
   it("shows the amount when payment is due and the timer during the work", () => {
     expect(strip({ phase: "pay" })).toEqual({ big: "₹110.00", bigIsText: false, side: "to pay", sub: "Work finished" });
+    expect(strip({ phase: "pay", cashChosen: true })).toEqual({ big: "Give Arun ₹110.00", bigIsText: true, side: null, sub: "Waiting for Arun to confirm" });
     expect(strip({ phase: "working" })).toEqual({ big: "04:12", bigIsText: false, side: "Work in progress", sub: "Started at 9:47 pm" });
     expect(strip({ phase: "arrived" })).toMatchObject({ big: "Arun has arrived", bigIsText: true });
     expect(strip({ phase: "search", liveEta: null })).toMatchObject({ big: "Finding a technician", sub: "Checking nearby partners" });

@@ -209,6 +209,37 @@ describe("RequestTracking live metrics", () => {
     expect(trackingHarness.refresh).toHaveBeenCalled();
   });
 
+  const cashIntent = { intentId: 'intent-1', technicianId: 'technician-1', amountPaise: 132000, currency: 'INR' };
+  it('says what cash to give as soon as it is chosen, before the request is read again', async () => {
+    trackingHarness.request = { ...trackingHarness.request, status: 'payment_pending', amount: 1200, pricing_status: 'confirmed', pricing_finalized: true };
+    paymentHarness.apiFetch.mockImplementation(async (path: string) => new Response(JSON.stringify(
+      path === '/api/payments/cash' ? { success: true, pendingReceipt: true, cash_intent: cashIntent } : { error: 'No quote fixture' }),{ status: path === '/api/payments/cash' ? 200 : 400 }));
+    await renderTracking();
+    fireEvent.click(screen.getByRole('button',{ name: /pay cash to test/i }));
+    await waitFor(() => expect(paymentHarness.summaryProps?.isOpen).toBe(true));
+    await act(async () => { await paymentHarness.summaryProps.onConfirm(); });
+    expect(screen.getByTestId('tracking-big')).toHaveTextContent('Give Test ₹1,320.00');
+    expect(screen.queryByText('Payment is next')).toBeNull();
+    expect(screen.queryByRole('button',{ name: /pay cash to test/i })).toBeNull();
+  });
+
+  it('still waits for the cash after a reload, and reads the request again when online payment is opened and left', async () => {
+    trackingHarness.request = { ...trackingHarness.request, status: 'awaiting_payment', amount: 1200, pricing_status: 'confirmed', pricing_finalized: true, payment_method: 'cash', cash_payment_intent: JSON.stringify(cashIntent) };
+    paymentHarness.apiFetch.mockImplementation(async (path: string) => path === '/api/payments/create-order'
+      ? new Response(JSON.stringify({ id: 'order-1', key_id: 'rzp_test_simulated', amount: 132200, total_amount: 1322, currency: 'INR' }), { status: 200 })
+      : new Response(JSON.stringify({ error: 'No quote fixture' }), { status: 400 }));
+    (window as any).Razorpay = function(options: any) { paymentHarness.gatewayOptions = options; this.open = vi.fn(); };
+    await renderTracking();
+    expect(screen.getByTestId('tracking-big')).toHaveTextContent('Give Test ₹1,320.00');
+    expect(paymentHarness.summaryProps.paymentMethod).toBe('cash');
+    fireEvent.click(screen.getByRole('button',{ name: 'Pay online instead' }));
+    await waitFor(() => expect(paymentHarness.summaryProps).toMatchObject({ isOpen: true, paymentMethod: 'online' }));
+    await act(async () => { await paymentHarness.summaryProps.onConfirm(); });
+    expect(trackingHarness.refresh).not.toHaveBeenCalled();
+    await act(async () => { paymentHarness.gatewayOptions.modal.ondismiss(); });
+    expect(trackingHarness.refresh).toHaveBeenCalledTimes(1);
+  });
+
   describe("while a technician is being found", () => {
     const search = (overrides: Record<string, unknown> = {}) => {
       trackingHarness.technician = null as unknown as Record<string, unknown>;

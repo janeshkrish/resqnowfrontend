@@ -101,6 +101,8 @@ const TechnicianDashboard = () => {
 
   const socketRef = useRef<Socket | null>(null);
   const trackingInterval = useRef<NodeJS.Timeout | null>(null);
+  const trackingWanted = useRef(false);
+  const locationBlockedNotified = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const confirmationAudioContextRef = useRef<AudioContext | null>(null);
   const isOnlineRef = useRef(false);
@@ -378,15 +380,13 @@ const TechnicianDashboard = () => {
     }
   }, [activeJob?.id, activeJob?.status, setAcceptedJobId, clearAcceptedJobId]);
 
+  // Online means findable: dispatch measures from the last position this phone sent, so it must
+  // flow whenever the page is open and online, not only after the Online switch is tapped (#40).
   useEffect(() => {
-    if (activeJob) {
-      startLocationTracking();
-      return;
-    }
-    if (!isOnline) {
-      stopLocationTracking();
-    }
+    if (activeJob || isOnline) startLocationTracking();
+    else stopLocationTracking();
   }, [activeJob, isOnline]);
+  useEffect(() => () => stopLocationTracking(), []);
 
   // Initialize Socket and Status
   useEffect(() => {
@@ -872,7 +872,6 @@ const TechnicianDashboard = () => {
       socket.off("technician:new_review");
       stopAlertSound();
       socket.disconnect();
-      stopLocationTracking();
       clearInterval(pollInterval);
     };
   }, [technician?.id, refreshActiveJob, clearAcceptedJobId]); // Close socket effect
@@ -1501,7 +1500,8 @@ const TechnicianDashboard = () => {
   };
 
   const startLocationTracking = () => {
-    if (trackingInterval.current) return;
+    if (trackingWanted.current) return;
+    trackingWanted.current = true;
 
     const applyLocationUpdate = (latitude: number, longitude: number) => {
       setCurrentLocation({ lat: latitude, lng: longitude });
@@ -1562,7 +1562,13 @@ const TechnicianDashboard = () => {
           const { latitude, longitude } = position.coords;
           applyLocationUpdate(latitude, longitude);
         },
-        (err) => console.warn("Web geolocation error", err),
+        (err) => {
+          console.warn("Web geolocation error", err);
+          if (err?.code === 1 && !locationBlockedNotified.current) {
+            locationBlockedNotified.current = true;
+            toast.error("Location is blocked. Allow it for this site so nearby jobs can reach you.");
+          }
+        },
         { enableHighAccuracy: true }
       );
     };
@@ -1571,10 +1577,13 @@ const TechnicianDashboard = () => {
       if (isNativePlatform) {
         const granted = await ensureNativePermission();
         if (!granted) {
+          trackingWanted.current = false;
           toast.error("Location permission is required to accept jobs.");
           return;
         }
       }
+      // Went offline, or another start finished first, while the permission was being asked.
+      if (!trackingWanted.current || trackingInterval.current) return;
 
       trackingInterval.current = setInterval(() => {
         if (isNativePlatform) {
@@ -1595,6 +1604,7 @@ const TechnicianDashboard = () => {
   };
 
   const stopLocationTracking = () => {
+    trackingWanted.current = false;
     if (trackingInterval.current) {
       clearInterval(trackingInterval.current);
       trackingInterval.current = null;

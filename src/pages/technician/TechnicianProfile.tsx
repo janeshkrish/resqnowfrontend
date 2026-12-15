@@ -378,7 +378,7 @@ const TechnicianProfile = () => {
                         <label className="tp-field">
                             <small>{t("details.range")}</small>
                             <span className="tp-input">
-                                <input type="number" inputMode="numeric" name="service_area_range" value={formData.service_area_range} onChange={handleProfileChange} />
+                                <input type="number" inputMode="numeric" name="service_area_range" min={1} max={200} required value={formData.service_area_range} onChange={handleProfileChange} />
                             </span>
                         </label>
                         <p className="tp-hint">{t("details.rangeNote")}</p>

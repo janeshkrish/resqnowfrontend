@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { noSideScroll, openPortal, shot } from "./fixtures/adminPortal";
+import { noSideScroll, openPortal, portalWorld, shot } from "./fixtures/adminPortal";
 
 // All requests: the list with its tabs and filters, and one request opened in the side panel —
 // what happened, the fare and its split, people, photos, notes, who dispatch could offer it to, and its payment checks.
@@ -93,5 +93,24 @@ test("one request: who dispatch could offer it to, and why not; the payment chec
   await expect(pay).toContainText("₹165 · pending");
   await expect(pay).toContainText("paid-sync");
   await shot(page, "request-payment", info.project.name);
+  expect(errors).toEqual([]);
+});
+
+test("'Assign a technician' gives the job to the one picked, not to everyone; one who declined can't be picked", async ({ page }) => {
+  const world = portalWorld();
+  world.replay = { ...world.replay, phase: "finding", status: "pending", bill: { ...world.replay.bill, paymentStatus: "pending" } };
+  const { w, errors } = await openPortal(page, "/admin/requests/5466", { world });
+  const panel = page.getByTestId("request-panel");
+  await panel.getByRole("button", { name: /^Who could take it/ }).click();
+  await panel.getByTestId("dispatch-check").getByRole("button", { name: "Assign a technician" }).click();
+  const dialog = page.getByTestId("assign-dialog");
+  await expect(dialog.getByRole("radio", { name: "Assign directly" })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByRole("button", { name: /^Send out within/ })).toHaveCount(0);
+  await expect(dialog.getByRole("radio", { name: /Murugan S/ })).toHaveCount(0);
+  await dialog.getByText("Senthil P").click();
+  await dialog.getByRole("button", { name: "Give the job to Senthil P" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(w.calls.find((call) => call.path === "/api/admin/requests/5466/assign")?.body).toMatchObject({ technicianId: 15 });
+  expect(w.calls.some((call) => call.path === "/api/admin/command-center/actions/reassign")).toBe(false);
   expect(errors).toEqual([]);
 });

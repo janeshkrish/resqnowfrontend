@@ -28,6 +28,8 @@ export type TrackingRequestRow = {
 export type TrackingPayActions = {
   amountLabel: string | null;
   technicianFirst: string;
+  /** Cash is chosen and waiting for the technician to confirm it: only a change of mind is left to offer. */
+  cashChosen?: boolean;
   onPayOnline: () => void;
   onPayCash: () => void;
 };
@@ -314,7 +316,14 @@ export function TrackingCard({
 
       {phase !== "cancelled" ? <ProgressSteps steps={steps} /> : null}
 
-      {pay ? (
+      {pay?.cashChosen ? (
+        <div className="lt-pay" data-testid="tracking-pay">
+          <button type="button" className="lt-ghost lt-press" onClick={pay.onPayOnline}>
+            <MaterialSymbol name="lock" />
+            Pay online instead
+          </button>
+        </div>
+      ) : pay ? (
         <div className="lt-pay" data-testid="tracking-pay">
           <button type="button" className="lt-cta lt-press" onClick={pay.onPayOnline}>
             <MaterialSymbol name="lock" />

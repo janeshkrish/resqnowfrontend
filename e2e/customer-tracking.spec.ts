@@ -82,8 +82,14 @@ async function openTracking(page: Page, initial: TrackedRequest = request(), map
     cancelAnswer: "ok" as "ok" | "late",
     /** The status the request has moved to by the time a late cancellation is refused. */
     statusAfterLate: "en-route",
+    /** The server's coupon: how many uses this customer has left, or none on offer at all. */
+    coupon: null as null | { left: number },
+    /** Holds back the answer to a cash choice, so the waiting state can be seen. */
+    cashGate: Promise.resolve(),
+    /** Holds back quotes for one way of paying. */
+    quoteGate: { cash: Promise.resolve(), upi: Promise.resolve() } as Record<string, Promise<void>>,
   };
-  const seen = { cancels: [] as Array<Record<string, unknown>>, fetches: 0, quotes: 0, errors: [] as string[] };
+  const seen = { cancels: [] as Array<Record<string, unknown>>, fetches: 0, quotes: 0, cash: [] as Array<Record<string, unknown>>, orders: [] as Array<Record<string, unknown>>, errors: [] as string[] };
   page.on("pageerror", (error) => seen.errors.push(error.message));
 
   // A signed-in customer: the test token only ever reaches the mocked API below.
@@ -110,8 +116,33 @@ async function openTracking(page: Page, initial: TrackedRequest = request(), map
     }
     if (url.pathname === "/api/payments/quote" && method === "POST") {
       seen.quotes += 1;
-      const online = json().paymentMode !== "cash";
-      return reply(200, { success: true, breakdown: { currency: "INR", payment_mode: online ? "upi" : "cash", base_amount: 100, platform_fee_percent: 0.1, original_platform_fee: 10, discount_amount: 0, platform_fee: 10, razorpay_fee: online ? 2 : 0, final_amount: online ? 112 : 110 }, coupon: { active: false } });
+      const { paymentMode, couponCode } = json();
+      const online = paymentMode !== "cash";
+      await state.quoteGate[online ? "upi" : "cash"];
+      const fee = online ? 2 : 0;
+      const applied = couponCode === "RESQ10" && Boolean(state.coupon?.left);
+      const off = applied ? 1 : 0;
+      return reply(200, {
+        success: true,
+        breakdown: { currency: "INR", payment_mode: online ? "upi" : "cash", base_amount: 100, platform_fee_percent: 0.1, original_platform_fee: 10, discount_amount: off, platform_fee: 10 - off, payment_fee_percent: 0, razorpay_fee: fee, final_amount: 110 + fee - off },
+        coupon: state.coupon
+          ? { active: true, configured_code: "RESQ10", applied_coupon_code: applied ? "RESQ10" : null, is_applied: applied, reason: couponCode && !applied ? "Coupon refused." : null, discount_percent: 0.1, max_uses_per_user: 2, remaining_eligible_uses: state.coupon.left }
+          : { active: false },
+      });
+    }
+    if (url.pathname === "/api/payments/cash" && method === "POST") {
+      seen.cash.push(json());
+      await state.cashGate;
+      const off = json().couponCode === "RESQ10" ? 1 : 0;
+      const intent = { version: 1, intentId: "intent-1", technicianId: "tech-1", amountPaise: 11000 - off * 100, currency: "INR" };
+      state.request = { ...state.request, payment_method: "cash", cash_payment_intent: intent };
+      return reply(200, { success: true, pendingReceipt: true, cash_intent: intent });
+    }
+    if (url.pathname === "/api/payments/create-order" && method === "POST") {
+      seen.orders.push(json());
+      // As the server does: the request is now to be paid online, whether or not Razorpay is finished.
+      state.request = { ...state.request, payment_method: "razorpay" };
+      return reply(200, { id: "order_e2e", key_id: "rzp_test_e2e", amount: 11200, total_amount: 112, currency: "INR" });
     }
     return reply(404, {});
   });
@@ -384,7 +415,7 @@ test.describe("the card changes size on a phone", () => {
     await expect(strip.locator(".lt-mini-side")).toHaveText("to pay");
     await shot(page, "map-view-pay");
     await strip.getByRole("button", { name: "Pay" }).click();
-    await expect(page.getByRole("dialog", { name: "Confirm Your Payment" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Review and pay" })).toBeVisible();
   });
 
   test("fits the payment card on a small phone", async ({ page }) => {
@@ -515,15 +546,197 @@ test.describe("after the work", () => {
 
     const pay = page.getByTestId("tracking-pay");
     await pay.getByRole("button", { name: "Pay ₹112.00 online" }).click();
-    const online = page.getByRole("dialog", { name: "Confirm Your Payment" });
+    const online = page.getByRole("dialog", { name: "Review and pay" });
     await expect(online).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(online).toBeHidden();
 
     await pay.getByRole("button", { name: "Pay cash to Arun" }).click();
-    await expect(page.getByRole("dialog", { name: "Cash Payment Summary" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Pay Arun in cash" })).toBeVisible();
     expect(seen.quotes).toBeGreaterThan(0);
     expect(seen.errors).toEqual([]);
+  });
+
+  test.describe("the bill", () => {
+    const bill = (page: Page) => page.getByTestId("payment-bill");
+    const line = (page: Page, label: string) => page.getByTestId("payment-rows").locator("div", { hasText: label });
+
+    test("shows the online fee on its own line and opens Razorpay for that amount", async ({ page }) => {
+      await page.addInitScript(() => {
+        (window as any).Razorpay = function (options: any) { (window as any).__razorpay = options; this.open = () => { (window as any).__opened = true; }; };
+      });
+      const { seen } = await openTracking(page, request({ status: "payment_pending" }));
+      await page.getByRole("button", { name: "Pay ₹112.00 online" }).click();
+      await expect(page.getByTestId("payment-job")).toContainText("Arun Kumar · Tata Yodha");
+      await expect(page.getByTestId("payment-job")).toContainText("Price locked");
+      await expect(line(page, "Technician charge")).toContainText("₹100.00");
+      await expect(line(page, "Platform fee")).toContainText("₹10.00");
+      await expect(line(page, "Online payment fee")).toContainText("₹2.00");
+      await expect(line(page, "To pay")).toContainText("₹112.00");
+      await expect(page.getByTestId("payment-total")).toContainText("₹112.00");
+      // Every icon is a drawn glyph: a name missing from the app's icon font would be as wide as its letters.
+      for (const width of await bill(page).locator(".rq-symbol").evaluateAll((icons) => icons.map((icon) => icon.getBoundingClientRect().width / parseFloat(getComputedStyle(icon).fontSize)))) {
+        expect(width).toBeLessThan(1.2);
+      }
+      await shot(page, "bill-online");
+      await bill(page).getByRole("button", { name: "Pay securely" }).click();
+      await expect.poll(() => page.evaluate(() => (window as any).__opened)).toBe(true);
+      expect(await page.evaluate(() => (window as any).__razorpay.amount)).toBe(11200);
+      await expect(bill(page)).toBeHidden();
+      expect(seen.orders).toEqual([{ requestId: 5502 }]);
+      expect(seen.errors).toEqual([]);
+    });
+
+    test("takes a cash choice once and says the technician confirms it", async ({ page }) => {
+      const { seen, state } = await openTracking(page, request({ status: "payment_pending" }));
+      await page.getByRole("button", { name: "Pay cash to Arun" }).click();
+      await expect(line(page, "To pay")).toContainText("₹110.00");
+      await expect(bill(page)).not.toContainText("Online payment fee");
+      await expect(bill(page)).toContainText("Hand ₹110.00 to Arun. The payment is complete once Arun confirms getting it.");
+      await shot(page, "bill-cash");
+
+      let answer = () => {};
+      state.cashGate = new Promise<void>((resolve) => { answer = resolve; });
+      await bill(page).getByRole("button", { name: "Pay cash to Arun" }).click();
+      await expect(bill(page).getByRole("button", { name: "Please wait…" })).toBeDisabled();
+      await expect(bill(page).getByRole("button", { name: "Close bill" })).toBeDisabled();
+      await page.keyboard.press("Escape");
+      await expect(bill(page)).toBeVisible();
+      await shot(page, "bill-waiting");
+      answer();
+      await expect(page.getByText("Cash selected. Your technician must confirm receipt.")).toBeVisible();
+      await expect(bill(page)).toBeHidden();
+      // The card says what is left to do, and still does after a reload.
+      for (const reload of [false, true]) {
+        if (reload) await page.reload();
+        await expect(page.getByTestId("tracking-big")).toHaveText("Give Arun ₹110.00");
+        await expect(page.getByTestId("tracking-card")).toContainText("Waiting for Arun to confirm the cash.");
+        await expect(page.getByTestId("tracking-request")).toContainText("₹110");
+        await expect(page.getByRole("button", { name: "Pay online instead" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Pay cash to Arun" })).toHaveCount(0);
+      }
+      await expect(page.getByTestId("app-splash")).toHaveCount(0);
+      expect(await noSideScroll(page)).toBe(true);
+      await shot(page, "after-cash");
+      expect(seen.cash).toEqual([{ requestId: 5502 }]);
+      expect(seen.errors).toEqual([]);
+    });
+
+    test("moves on to the rating when the technician confirms the cash", async ({ page }) => {
+      const { state, socket } = await openTracking(page, request({ status: "payment_pending" }));
+      await page.getByRole("button", { name: "Pay cash to Arun" }).click();
+      await bill(page).getByRole("button", { name: "Pay cash to Arun" }).click();
+      await expect(page.getByTestId("tracking-big")).toHaveText("Give Arun ₹110.00");
+      state.request = { ...state.request, status: "completed", payment_status: "paid", final_price: 110 };
+      socket.send("job:status_update", { requestId: 5502, status: "completed" });
+      await expect(page.getByTestId("tracking-big")).toHaveText("How was Arun?");
+    });
+
+    test("lets the customer change from cash to online, and back out of it", async ({ page }) => {
+      await page.addInitScript(() => {
+        (window as any).Razorpay = function (options: any) { (window as any).__razorpay = options; this.open = () => {}; };
+      });
+      const { seen } = await openTracking(page, request({ status: "payment_pending" }));
+      await page.getByRole("button", { name: "Pay cash to Arun" }).click();
+      await bill(page).getByRole("button", { name: "Pay cash to Arun" }).click();
+      await page.getByRole("button", { name: "Pay online instead" }).click();
+      await expect(line(page, "To pay")).toContainText("₹112.00");
+
+      // Only looking changes nothing: the cash choice stands.
+      await bill(page).getByRole("button", { name: "Close bill" }).click();
+      await expect(page.getByTestId("tracking-big")).toHaveText("Give Arun ₹110.00");
+      await expect(page.getByTestId("tracking-request")).toContainText("₹110");
+      expect(seen.orders).toEqual([]);
+
+      // Leaving Razorpay unpaid: the server has dropped the cash choice, so both ways are offered again.
+      await page.getByRole("button", { name: "Pay online instead" }).click();
+      await bill(page).getByRole("button", { name: "Pay securely" }).click();
+      await expect.poll(() => page.evaluate(() => Boolean((window as any).__razorpay))).toBe(true);
+      await page.evaluate(() => (window as any).__razorpay.modal.ondismiss());
+      await expect(page.getByRole("button", { name: "Pay ₹112.00 online" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Pay cash to Arun" })).toBeVisible();
+      expect(seen.errors).toEqual([]);
+    });
+
+    test("uses the offered coupon in two taps, pays with it, and takes it off again", async ({ page }) => {
+      const world = await openTracking(page, request({ status: "payment_pending" }));
+      world.state.coupon = { left: 2 };
+      await page.getByRole("button", { name: "Pay cash to Arun" }).click();
+      await bill(page).getByRole("button", { name: /Apply a coupon.*RESQ10 · 10% off the platform fee · 2 uses left/ }).click();
+      await shot(page, "bill-coupon-open");
+      await bill(page).getByRole("button", { name: "Use RESQ10" }).click();
+      await expect(bill(page)).toContainText("You save ₹1.00 on this bill");
+      await expect(line(page, "Coupon RESQ10")).toContainText("−₹1.00");
+      await expect(line(page, "To pay")).toContainText("₹109.00");
+      await shot(page, "bill-coupon-applied");
+
+      await bill(page).getByRole("button", { name: "Remove coupon RESQ10" }).click();
+      await expect(line(page, "To pay")).toContainText("₹110.00");
+      await bill(page).getByRole("button", { name: /Apply a coupon/ }).click();
+      await bill(page).getByLabel("Coupon code").fill("resq10");
+      await page.keyboard.press("Enter");
+      await expect(line(page, "To pay")).toContainText("₹109.00");
+      await bill(page).getByRole("button", { name: "Pay cash to Arun" }).click();
+      await expect(bill(page)).toBeHidden();
+      expect(world.seen.cash).toEqual([{ requestId: 5502, couponCode: "RESQ10" }]);
+      await expect(page.getByTestId("tracking-big")).toHaveText("Give Arun ₹109.00");
+    });
+
+    test("says plainly why a code is refused and leaves the bill alone", async ({ page }) => {
+      const world = await openTracking(page, request({ status: "payment_pending" }));
+      world.state.coupon = { left: 0 };
+      await page.getByRole("button", { name: "Pay cash to Arun" }).click();
+      // A coupon with no uses left is not offered.
+      await bill(page).getByRole("button", { name: /Apply a coupon.*Have a code/ }).click();
+      await expect(bill(page).getByRole("button", { name: "Use RESQ10" })).toHaveCount(0);
+      const code = bill(page).getByLabel("Coupon code");
+      await code.fill("hello");
+      await bill(page).getByRole("button", { name: "Apply coupon" }).click();
+      await expect(bill(page).getByRole("alert")).toHaveText("HELLO is not a valid code. Check it and try again.");
+      await code.fill("resq10");
+      await expect(bill(page).getByRole("alert")).toHaveCount(0);
+      await bill(page).getByRole("button", { name: "Apply coupon" }).click();
+      await expect(bill(page).getByRole("alert")).toHaveText("RESQ10 is only for your first 2 services, so it can’t be used on this bill.");
+      await expect(line(page, "To pay")).toContainText("₹110.00");
+      await expect(bill(page).getByRole("button", { name: "Pay cash to Arun" })).toBeEnabled();
+      await shot(page, "bill-coupon-refused");
+    });
+
+    test("never shows one way of paying with the other's total", async ({ page }) => {
+      const { state } = await openTracking(page, request({ status: "payment_pending" }));
+      await expect(page.getByTestId("tracking-big")).toHaveText("₹112.00");
+      let answer = () => {};
+      state.quoteGate.cash = new Promise<void>((resolve) => { answer = resolve; });
+      await page.getByRole("button", { name: "Pay cash to Arun" }).click();
+      await expect(page.getByTestId("payment-total")).toContainText("…");
+      await expect(bill(page).getByRole("button", { name: "Pay cash to Arun" })).toBeDisabled();
+
+      // Closed before the cash amounts arrive: the card goes back to the online price, and the late answer changes nothing.
+      await bill(page).getByRole("button", { name: "Close bill" }).click();
+      await expect(page.getByRole("button", { name: "Pay ₹112.00 online" })).toBeVisible();
+      const late = page.waitForResponse((response) => response.url().endsWith("/api/payments/quote"));
+      answer();
+      await late;
+      await page.getByRole("button", { name: "Pay ₹112.00 online" }).click();
+      await expect(line(page, "To pay")).toContainText("₹112.00");
+    });
+
+    test("fits a small phone with the button always in reach", async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 560 });
+      const world = await openTracking(page, request({ status: "payment_pending" }));
+      world.state.coupon = { left: 2 };
+      await page.getByRole("button", { name: /^Pay ₹112\.00 online$/ }).click();
+      await expect(bill(page).getByRole("button", { name: /Apply a coupon/ })).toBeVisible();
+      for (const name of ["Pay securely", "Close bill"]) {
+        const box = (await bill(page).getByRole("button", { name }).boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(560);
+        expect(box.x + box.width).toBeLessThanOrEqual(360);
+      }
+      expect(await bill(page).evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      expect(await noSideScroll(page)).toBe(true);
+      await shot(page, "small-phone-bill");
+    });
   });
 
   test("asks for a rating once paid, and goes home", async ({ page }) => {

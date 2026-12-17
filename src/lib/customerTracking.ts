@@ -193,6 +193,8 @@ export type TrackingHeadlineInput = {
   distanceLabel: string | null;
   /** The amount due, e.g. "₹110.00". */
   amountLabel: string | null;
+  /** The customer chose cash: the technician still has to confirm getting it. */
+  cashChosen?: boolean;
   dropAddress?: string | null;
   /** Wording for a status this card has no stage for. */
   fallback: { title: string; subtitle: string };
@@ -267,6 +269,9 @@ export function trackingHeadline(input: TrackingHeadlineInput): TrackingHeadline
     case "finished":
       return text("Work finished", "Payment is next", "Your bill will show here in a moment.");
     case "pay":
+      if (input.cashChosen) {
+        return text("Work finished", `Give ${first} ${amountLabel || "the cash"}`, `Waiting for ${first} to confirm the cash.`);
+      }
       return amountLabel
         ? { say: "Work finished", big: amountLabel, bigIsText: false, side: "to pay", sub: `Pay online, or give cash to ${first}.` }
         : text("Work finished", "Payment due", `Pay online, or give cash to ${first}.`);
@@ -314,6 +319,7 @@ export function trackingStripHeadline(
         ? words("Work in progress", full.sub)
         : { big: full.big, bigIsText: false, side: "Work in progress", sub: full.sub };
     case "pay":
+      if (input.cashChosen) return words(full.big, `Waiting for ${first} to confirm`);
       return full.bigIsText ? words("Payment due", "Work finished") : { big: full.big, bigIsText: false, side: "to pay", sub: "Work finished" };
     default:
       return words(full.big, full.say);

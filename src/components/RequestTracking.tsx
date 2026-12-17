@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 
@@ -9,7 +9,8 @@ import PageLoading from "@/components/loading/PageLoading";
 import { useNearbySearchTechnicians } from "@/hooks/useNearbySearchTechnicians";
 import { useRealtimeServiceRequest } from "@/hooks/useRealtimeServiceRequest";
 import { apiFetch } from "@/lib/api";
-import { PaymentSummaryDialog } from "@/components/payments/PaymentSummaryDialog";
+import { readCashReceiptIntent, type CashReceiptIntent } from "@/lib/cashReceipt";
+import { PaymentSummaryDialog, type PaymentCouponOffer } from "@/components/payments/PaymentSummaryDialog";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import LiveTrackingMap from "@/components/user/LiveTrackingMap";
 import {
@@ -60,6 +61,7 @@ import {
   isServicePaymentFinalized,
   hasAcceptedCustomerPricing,
   SERVICE_REQUEST_PLATFORM_FEE_PERCENT,
+  SERVICE_REQUEST_RAZORPAY_FEE,
   normalizeServiceRequestPaymentMode,
 } from "@/utils/serviceRequestPayment";
 
@@ -228,6 +230,18 @@ type CouponMessageState = {
   text: string;
 };
 
+/** Why a code was refused, in plain words. */
+const couponRefusal = (code: string, coupon?: PaymentQuoteResponse["coupon"]) => {
+  if (coupon?.active === false) return "Coupons are not available right now. Your bill has not changed.";
+  if (coupon?.configured_code && coupon.configured_code.toUpperCase() !== code) {
+    return `${code} is not a valid code. Check it and try again.`;
+  }
+  if (coupon?.remaining_eligible_uses === 0 && coupon.max_uses_per_user) {
+    return `${code} is only for your first ${coupon.max_uses_per_user} services, so it can’t be used on this bill.`;
+  }
+  return coupon?.reason || "This code could not be applied.";
+};
+
 const RequestTracking = () => {
   const params = useParams<{ requestId?: string; serviceId?: string }>();
   const requestId = params.requestId || params.serviceId || "";
@@ -252,6 +266,7 @@ const RequestTracking = () => {
   const [couponCodeInput, setCouponCodeInput] = useState("");
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
   const [couponMessage, setCouponMessage] = useState<CouponMessageState | null>(null);
+  const [isUpdatingCoupon, setIsUpdatingCoupon] = useState(false);
   const [finalAmount, setFinalAmount] = useState<number | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
   const reduceMotion = useReducedMotion();
@@ -335,6 +350,21 @@ const RequestTracking = () => {
   }, [isMobile]);
 
   const selectedBackendPaymentMode = selectedPaymentMethod === "cash" ? "cash" : "upi";
+  // Cash the customer has chosen and the technician has not confirmed yet. The request carries it, so it
+  // survives a reload; until the request is read again, the answer to the choice itself stands in.
+  const [justChosenCash, setJustChosenCash] = useState<CashReceiptIntent | null>(null);
+  useEffect(() => setJustChosenCash(null), [request]);
+  const cashIntent = readCashReceiptIntent(request) ?? justChosenCash;
+  const cashChosen = Boolean(cashIntent);
+  /** The way of paying the card itself is about, when no bill is open. */
+  const cardPaymentMethod = cashChosen ? "cash" : "online";
+  useEffect(() => {
+    if (!showPaymentSummary) setSelectedPaymentMethod(cardPaymentMethod);
+    // Only a change of the choice moves the card; opening a bill picks its own method.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardPaymentMethod]);
+  // Only the newest answer counts: switching between online and cash can leave an older one on its way.
+  const latestQuoteRef = useRef(0);
 
   const fetchPaymentQuote = async (
     couponCode: string | null = null,
@@ -345,6 +375,8 @@ const RequestTracking = () => {
     }: { showFeedback?: boolean; preserveExistingApplied?: boolean; paymentMode?: "cash" | "upi" } = {}
   ) => {
     if (!request?.id) return null;
+    const quoteNumber = ++latestQuoteRef.current;
+    const isLatest = () => quoteNumber === latestQuoteRef.current;
     setIsFetchingQuote(true);
 
     try {
@@ -374,6 +406,7 @@ const RequestTracking = () => {
         throw new Error(body?.error || "Failed to fetch payment quote");
       }
 
+      if (!isLatest()) return body;
       setPaymentQuote(body);
 
       const backendAppliedCode = String(body?.coupon?.applied_coupon_code || "")
@@ -395,7 +428,7 @@ const RequestTracking = () => {
         } else if (normalizedCoupon && !backendAppliedCode) {
           setCouponMessage({
             tone: "error",
-            text: body?.coupon?.reason || "Coupon could not be applied.",
+            text: couponRefusal(normalizedCoupon, body?.coupon),
           });
         } else if (!normalizedCoupon) {
           setCouponMessage({
@@ -407,13 +440,13 @@ const RequestTracking = () => {
 
       return body;
     } catch (error) {
-      const message = (error as Error)?.message || "Failed to fetch payment quote.";
-      if (showFeedback) {
-        setCouponMessage({ tone: "error", text: message });
+      console.error("Payment quote error:", error);
+      if (showFeedback && isLatest()) {
+        setCouponMessage({ tone: "error", text: "We could not update the bill. Check your connection and try again." });
       }
       return null;
     } finally {
-      setIsFetchingQuote(false);
+      if (isLatest()) setIsFetchingQuote(false);
     }
   };
 
@@ -451,16 +484,29 @@ const RequestTracking = () => {
     setShowPaymentSummary(true);
   };
 
-  const handleApplyCoupon = async () => {
-    const code = couponCodeInput.trim().toUpperCase();
+  // Closing a bill puts the card back on its own price: online, or cash once that has been chosen.
+  const closePaymentSummary = () => {
+    setShowPaymentSummary(false);
+    setSelectedPaymentMethod(cardPaymentMethod);
+    setCouponMessage(null);
+  };
+
+  const handleApplyCoupon = async (enteredCode: string) => {
+    const code = enteredCode.trim().toUpperCase();
     if (!code) return;
+    setCouponCodeInput(code);
+    setCouponMessage(null);
+    setIsUpdatingCoupon(true);
     await fetchPaymentQuote(code, { showFeedback: true, preserveExistingApplied: false });
+    setIsUpdatingCoupon(false);
   };
 
   const handleRemoveCoupon = async () => {
     setCouponCodeInput("");
     setAppliedCouponCode(null);
+    setIsUpdatingCoupon(true);
     await fetchPaymentQuote(null, { showFeedback: true, preserveExistingApplied: false });
+    setIsUpdatingCoupon(false);
   };
 
   const handleConfirmPayment = async () => {
@@ -487,6 +533,7 @@ const RequestTracking = () => {
   const proceedWithOnlinePayment = async () => {
     if (!request) return;
     setIsProcessingPayment(true);
+    let choiceReplaced = false;
 
     const pollPaymentStatus = async (targetRequestId: string) => {
       const maxAttempts = 40;
@@ -524,11 +571,8 @@ const RequestTracking = () => {
 
       if (!orderRes.ok) {
         const errBody = await orderRes.json().catch(() => ({}));
-        if (errBody?.coupon?.reason || errBody?.error) {
-          setCouponMessage({
-            tone: "error",
-            text: errBody?.coupon?.reason || errBody?.error || "Coupon validation failed.",
-          });
+        if (errBody?.coupon?.reason) {
+          setCouponMessage({ tone: "error", text: couponRefusal(normalizedCouponCode, errBody.coupon) });
         }
         if (normalizedCouponCode) {
           await fetchPaymentQuote(normalizedCouponCode, {
@@ -539,6 +583,9 @@ const RequestTracking = () => {
         throw new Error(errBody?.error || "Failed to create payment order");
       }
       const orderData = await orderRes.json();
+      // The server has now moved the request to online payment, even if Razorpay is closed without paying.
+      choiceReplaced = cashChosen;
+      setJustChosenCash(null);
       const keyId = orderData.key_id || import.meta.env.VITE_RAZORPAY_KEY_ID;
       if (!keyId) {
         throw new Error("Razorpay key is not configured");
@@ -608,6 +655,7 @@ const RequestTracking = () => {
         modal: {
           ondismiss: () => {
             setIsProcessingPayment(false);
+            if (choiceReplaced) refresh();
           }
         }
       };
@@ -619,6 +667,7 @@ const RequestTracking = () => {
       console.error("Online payment error:", error);
       toast.error(error.message || "Payment initialization failed.");
       setIsProcessingPayment(false);
+      if (choiceReplaced) refresh();
     }
   };
 
@@ -639,19 +688,20 @@ const RequestTracking = () => {
       const body = await res.json().catch(() => ({}));
 
       if (res.ok) {
-        if (body.pendingReceipt) toast.info("Cash selected. Your technician must confirm receipt.");
-        else if (body.alreadyPaid) toast.success("Cash payment already confirmed");
-        else { toast.error("Cash receipt is still pending. Refresh the request."); return; }
-        setShowPayment(false);
+        if (body.pendingReceipt) {
+          // Still unpaid, so the card stays on payment and says what is left to do.
+          toast.info("Cash selected. Your technician must confirm receipt.");
+          setJustChosenCash(body.cash_intent ?? null);
+        } else if (body.alreadyPaid) {
+          toast.success("Cash payment already confirmed");
+          setShowPayment(false);
+        } else { toast.error("Cash receipt is still pending. Refresh the request."); return; }
         setShowPaymentSummary(false);
         refresh();
       } else {
         console.error("Cash payment backend failure:", body);
-        if (body?.coupon?.reason || body?.error) {
-          setCouponMessage({
-            tone: "error",
-            text: body?.coupon?.reason || body?.error || "Coupon validation failed.",
-          });
+        if (body?.coupon?.reason) {
+          setCouponMessage({ tone: "error", text: couponRefusal(normalizedCouponCode, body.coupon) });
         }
         if (normalizedCouponCode) {
           await fetchPaymentQuote(normalizedCouponCode, {
@@ -790,9 +840,24 @@ const RequestTracking = () => {
     () => resolveServiceRequestPaymentDetails(request, showPayment ? selectedBackendPaymentMode : null),
     [request, showPayment, selectedBackendPaymentMode]
   );
+  // Until the server's quote arrives, work out the unpaid bill for the method being shown: the totals
+  // stored on the request may be for the other one, and only online payment carries the fixed fee.
   const selectedMethodPaymentDetails = useMemo(
-    () => resolveServiceRequestPaymentDetails(request, selectedBackendPaymentMode),
-    [request, selectedBackendPaymentMode]
+    () => resolveServiceRequestPaymentDetails(
+      request && showPayment
+        ? {
+            ...request,
+            paymentMode: selectedBackendPaymentMode,
+            razorpayFee: selectedBackendPaymentMode === "upi" ? SERVICE_REQUEST_RAZORPAY_FEE : 0,
+            finalAmount: null,
+            final_amount: null,
+            totalAmount: null,
+            total_amount: null,
+          }
+        : request,
+      selectedBackendPaymentMode
+    ),
+    [request, showPayment, selectedBackendPaymentMode]
   );
   const quotePaymentDetails = useMemo(() => {
     if (!quoteBreakdown) return null;
@@ -800,6 +865,7 @@ const RequestTracking = () => {
     const paymentMode =
       normalizeServiceRequestPaymentMode(quoteBreakdown.payment_mode, selectedBackendPaymentMode) ??
       selectedBackendPaymentMode;
+    if (showPayment && paymentMode !== selectedBackendPaymentMode) return null;
 
     return resolveServiceRequestPaymentDetails(
       {
@@ -814,7 +880,7 @@ const RequestTracking = () => {
       },
       paymentMode
     );
-  }, [quoteBreakdown, selectedBackendPaymentMode, selectedMethodPaymentDetails.baseAmount, selectedMethodPaymentDetails.taxAmount]);
+  }, [quoteBreakdown, showPayment, selectedBackendPaymentMode, selectedMethodPaymentDetails.baseAmount, selectedMethodPaymentDetails.taxAmount]);
   const amountCardDetails = quotePaymentDetails ?? requestPaymentDetails;
   const summaryPaymentDetails = quotePaymentDetails ?? selectedMethodPaymentDetails;
 
@@ -854,12 +920,15 @@ const RequestTracking = () => {
   const couponActive =
     quoteCoupon?.active ?? Boolean(pricingConfig?.welcome_coupon_active ?? true);
   const remainingCouponUses = Number(quoteCoupon?.remaining_eligible_uses);
-  const couponHint = couponActive && couponConfiguredCode
-    ? `Try ${couponConfiguredCode} for ${Math.round(couponDiscountPercent * 100)}% off on first ${couponMaxUses} services.`
-    : null;
-  const couponUsageHint =
-    Number.isFinite(remainingCouponUses) && remainingCouponUses >= 0
-      ? `${remainingCouponUses} eligible use${remainingCouponUses === 1 ? "" : "s"} remaining.`
+  // Offered only while it can still be used, so a tap never ends in a refusal.
+  const couponOffer: PaymentCouponOffer | null =
+    couponActive && couponConfiguredCode && couponDiscountPercent > 0 && !(remainingCouponUses <= 0)
+      ? {
+          code: couponConfiguredCode,
+          discountPercent: couponDiscountPercent,
+          maxUses: couponMaxUses,
+          usesLeft: Number.isFinite(remainingCouponUses) ? remainingCouponUses : null,
+        }
       : null;
   const technicianMotionProps = {
     technicianSpeed: technician?.speed,
@@ -978,7 +1047,7 @@ const RequestTracking = () => {
   const dropAddress = request?.dropLocation?.address || request?.drop_address || null;
   const technicianFirst = firstName(technician?.name);
   const money = (amount: number, whole = false) => formatTrackingMoney(amount, currency, { whole });
-  const amountDue = Number(amountDueLabel);
+  const amountDue = cashIntent ? cashIntent.amountPaise / 100 : Number(amountDueLabel);
   const amountLabel = Number.isFinite(amountDue) && amountDue > 0 ? money(amountDue) : null;
   const sentAt = Number.isFinite(Date.parse(String(request?.created_at ?? "")))
     ? formatClockTime(Date.parse(String(request?.created_at)))
@@ -995,6 +1064,7 @@ const RequestTracking = () => {
     liveEta,
     distanceLabel,
     amountLabel,
+    cashChosen,
     dropAddress,
     fallback: statusMeta,
   };
@@ -1012,6 +1082,7 @@ const RequestTracking = () => {
           liveEta,
           distanceLabel,
           amountLabel,
+          cashChosen,
           startedAt: request.started_at,
           dropAddress,
         }
@@ -1091,8 +1162,8 @@ const RequestTracking = () => {
           total: money(billTotal),
           note: [
             requestExtras?.price_locked ? "Price locked." : null,
-            phase === "pay" && request?.payment_method === 'cash' && request?.cash_payment_intent
-              ? "Waiting for the technician to confirm cash receipt."
+            phase === "pay" && cashChosen
+              ? `Waiting for ${technicianFirst} to confirm the cash.`
               : phase === "pay" ? "Pay online or in cash." : "You pay after the work is done.",
           ]
             .filter(Boolean)
@@ -1114,6 +1185,7 @@ const RequestTracking = () => {
         ? {
             amountLabel,
             technicianFirst,
+            cashChosen,
             onPayOnline: handleOnlinePaymentClick,
             onPayCash: handleCashPaymentClick,
           }
@@ -1244,15 +1316,25 @@ const RequestTracking = () => {
 
       <PaymentSummaryDialog
         isOpen={showPaymentSummary}
-        onClose={() => setShowPaymentSummary(false)}
+        onClose={closePaymentSummary}
         onConfirm={handleConfirmPayment}
         baseAmount={requestAmount}
         isProcessing={isProcessingPayment}
+        isLoadingBill={isFetchingQuote && !quotePaymentDetails}
         paymentMethod={selectedPaymentMethod}
         platformFeePercent={SERVICE_REQUEST_PLATFORM_FEE_PERCENT}
         paymentFeePercent={0}
         currency={currency}
         breakdown={summaryBreakdown}
+        technicianFirst={technician?.name ? technicianFirst : "your technician"}
+        job={{
+          title: requestRow.title,
+          line: [technician?.name, requestExtras?.vehicle_model || requestExtras?.vehicle_name || formatDisplayLabel(request?.vehicle_type)]
+            .filter(Boolean)
+            .join(" · "),
+          art: requestRow.art,
+          priceLocked: Boolean(requestExtras?.price_locked),
+        }}
         showCouponSection={true}
         couponCodeInput={couponCodeInput}
         onCouponCodeInputChange={(value) => {
@@ -1261,9 +1343,9 @@ const RequestTracking = () => {
         }}
         onApplyCoupon={handleApplyCoupon}
         onRemoveCoupon={handleRemoveCoupon}
-        isApplyingCoupon={isFetchingQuote}
+        isApplyingCoupon={isUpdatingCoupon}
         couponAppliedCode={appliedCouponCode}
-        couponHint={[couponHint, couponUsageHint].filter(Boolean).join(" ") || null}
+        couponOffer={couponOffer}
         couponMessage={couponMessage}
       />
     </>
@@ -1372,7 +1454,7 @@ const RequestTracking = () => {
                   steps={steps}
                   dot={liveChip ? (liveChip.tone === "ok" ? "ok" : "warn") : null}
                   call={technician?.phone ? { phone: technician.phone, first: technicianFirst } : null}
-                  pay={phase === "pay" ? { onPayOnline: handleOnlinePaymentClick } : null}
+                  pay={phase === "pay" && !cashChosen ? { onPayOnline: handleOnlinePaymentClick } : null}
                   onExpand={sheet.showCard}
                   drag={{ onPointerDown: sheet.startDrag }}
                 />

@@ -25,8 +25,10 @@ export function AssignDialog({ request, onClose, initialMode = "offer" }: { requ
   const [error, setError] = useState("");
   const audit = useQuery({ queryKey: ["portal", "dispatch", request.id], queryFn: () => getDispatchAudit(request.id) });
   const people = (audit.data?.technicians || []).filter((row) => row.technician_id !== request.technicianId);
-  const able = people.filter((row) => row.eligible);
-  const unable = people.filter((row) => !row.eligible);
+  // One who turned the job down is neither offered it again nor given it directly.
+  const declined = (row: (typeof people)[number]) => row.dispatch_offer_status === "rejected" || row.dispatch_offer_status === "declined";
+  const able = people.filter((row) => row.eligible && !declined(row));
+  const unable = people.filter((row) => !row.eligible || declined(row));
 
   const submit = async () => {
     setBusy(true);
@@ -70,7 +72,7 @@ export function AssignDialog({ request, onClose, initialMode = "offer" }: { requ
       </div>
       {mode === "offer" ? (
         <>
-          <p className="ad-hint"><Icon name="info" />Like a new search: the nearest technicians who can take it get an offer, best first. The first to accept gets the job.</p>
+          <p className="ad-hint"><Icon name="info" />Like a new search: the nearest technicians who can take it get an offer, best first. The first to accept gets the job. Those who turned it down are not asked again.</p>
           <div className="ap-field">
             <label htmlFor="assign-radius">Look within</label>
             <select id="assign-radius" value={radius} onChange={(event) => setRadius(Number(event.target.value))}>
@@ -78,7 +80,7 @@ export function AssignDialog({ request, onClose, initialMode = "offer" }: { requ
             </select>
           </div>
         </>
-      ) : <p className="ad-hint"><Icon name="info" />The job goes straight to the technician you pick. Refused if the current technician has already agreed a price with the customer.</p>}
+      ) : <p className="ad-hint"><Icon name="info" />The job goes only to the technician you pick; nobody else is asked, and anyone still deciding loses the offer. Those who turned it down can't be picked.</p>}
       <p className="ap-cap">{service(request.service)} · {able.length} can take it now{audit.data ? ` · ${unable.length} can't` : ""}</p>
       {audit.isLoading ? <Loading height={140} /> : able.length === 0 ? <Empty icon="person_search" title="Nobody can take it right now" sub="Try sending it out within a wider distance." /> : (
         <div className="ra-list" role={mode === "assign" ? "radiogroup" : "list"} aria-label="Technicians who can take it">
@@ -97,7 +99,7 @@ export function AssignDialog({ request, onClose, initialMode = "offer" }: { requ
           })}
         </div>
       )}
-      {unable.length ? <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>Can't take it: {Object.entries(unable.flatMap((row) => row.reject_reasons.slice(0, 1)).reduce<Record<string, number>>((all, code) => ({ ...all, [code]: (all[code] || 0) + 1 }), {})).map(([code, n]) => `${n} ${dispatchReason(code).toLowerCase()}`).join(" · ")}</p> : null}
+      {unable.length ? <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>Can't take it: {Object.entries(unable.flatMap((row) => (declined(row) && !row.reject_reasons.includes("declined_this_job") ? ["declined_this_job"] : row.reject_reasons.slice(0, 1))).reduce<Record<string, number>>((all, code) => ({ ...all, [code]: (all[code] || 0) + 1 }), {})).map(([code, n]) => `${n} ${dispatchReason(code).toLowerCase()}`).join(" · ")}</p> : null}
       <div className="ap-field">
         <label htmlFor="assign-reason">Reason, for the log</label>
         <input id="assign-reason" value={reason} placeholder="For example: not moving for 5 min and not answering calls" onChange={(event) => setReason(event.target.value)} />

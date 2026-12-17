@@ -41,8 +41,11 @@ test("reassign: send offers again within a wider distance, with a reason for the
   const dialog = page.getByTestId("assign-dialog");
   await expect(dialog).toContainText("Reassign #5499");
   await expect(dialog).toContainText("Priya M is waiting at 21, Race Course Road. Ravi N is taken off the job.");
-  await expect(dialog).toContainText("2 can take it now · 3 can't");
-  await expect(dialog).toContainText("Murugan S");
+  // Murugan S turned it down: not offered it again, and not in the list.
+  await expect(dialog).toContainText("1 can take it now · 4 can't");
+  await expect(dialog).toContainText("Senthil P");
+  await expect(dialog).not.toContainText("Murugan S");
+  await expect(dialog).toContainText("1 turned this job down");
   await expect(dialog).toContainText("1 off duty");
   await dialog.getByLabel("Look within").selectOption("15");
   await dialog.getByLabel("Reason, for the log").fill("Not moving and not answering calls");
@@ -61,6 +64,7 @@ test("reassign: give the job straight to one technician", async ({ page }) => {
   const dialog = page.getByTestId("assign-dialog");
   await dialog.getByRole("radio", { name: "Assign directly" }).click();
   await expect(dialog.getByRole("button", { name: /^Give the job to/ })).toBeDisabled();
+  await expect(dialog.getByRole("radio", { name: /Murugan S/ })).toHaveCount(0); // turned it down
   await dialog.getByText("Senthil P").click();
   await dialog.getByRole("button", { name: "Give the job to Senthil P" }).click();
   await expect(dialog).toHaveCount(0);

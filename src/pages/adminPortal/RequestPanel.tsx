@@ -52,7 +52,7 @@ export default function RequestPanel({ requestId, onClose, initialTab = "story" 
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [dialog, setDialog] = useState<"fare" | "close" | "assign" | "escalate" | null>(null);
+  const [dialog, setDialog] = useState<"fare" | "close" | "assign" | "assign-one" | "escalate" | null>(null);
   const replay = useQuery({ queryKey: ["portal", "request", requestId, "replay"], queryFn: () => getRequestReplay(requestId) });
   const details = useQuery({ queryKey: ["portal", "request", requestId, "details"], queryFn: () => getRequestDetails(requestId) });
   const audit = useQuery({ queryKey: ["portal", "dispatch", requestId], queryFn: () => getDispatchAudit(requestId), enabled: tab === "dispatch" });
@@ -108,7 +108,7 @@ export default function RequestPanel({ requestId, onClose, initialTab = "story" 
           { key: "payment", label: "Payment" },
         ]} /></div>}>
         {tab === "story" ? <Story r={r} d={d} onNote={() => void queryClient.invalidateQueries({ queryKey: ["portal", "request", requestId] })} /> : null}
-        {tab === "dispatch" ? <Dispatch audit={audit.data} loading={audit.isLoading} error={audit.error} live={live} onAssign={() => setDialog("assign")} onWiden={async (km) => {
+        {tab === "dispatch" ? <Dispatch audit={audit.data} loading={audit.isLoading} error={audit.error} live={live} onAssign={() => setDialog("assign-one")} onWiden={async (km) => {
           try {
             await escalateCommandCenterJob({ requestId, radiusKm: km });
             toast.success(`Searching within ${km} km`);
@@ -122,7 +122,7 @@ export default function RequestPanel({ requestId, onClose, initialTab = "story" 
       {dialog === "fare" ? <FareDialog requestId={requestId} fare={r.bill.total ?? r.fare} onClose={() => setDialog(null)} /> : null}
       {dialog === "close" ? <CloseDialog requestId={requestId} onClose={() => setDialog(null)} /> : null}
       {dialog === "escalate" ? <EscalateDialog requestId={requestId} onClose={() => setDialog(null)} /> : null}
-      {dialog === "assign" ? <AssignDialog onClose={() => setDialog(null)} request={{ id: requestId, service: r.serviceType, customer: r.customer.name, address: r.address, technicianId: r.technician?.id ?? null, technicianName: r.technician?.name ?? null }} /> : null}
+      {dialog === "assign" || dialog === "assign-one" ? <AssignDialog initialMode={dialog === "assign-one" ? "assign" : "offer"} onClose={() => setDialog(null)} request={{ id: requestId, service: r.serviceType, customer: r.customer.name, address: r.address, technicianId: r.technician?.id ?? null, technicianName: r.technician?.name ?? null }} /> : null}
     </>
   );
 }
@@ -208,7 +208,7 @@ function Story({ r, d, onNote }: { r: ReplayDetail; d: RequestDetails | undefine
   );
 }
 
-const OFFER: Record<string, [string, Tone]> = { accepted: ["Accepted", "ok"], declined: ["Declined", ""], expired: ["Missed", "warn"], pending: ["Waiting", "go"], cancelled: ["Withdrawn", ""] };
+const OFFER: Record<string, [string, Tone]> = { accepted: ["Accepted", "ok"], declined: ["Declined", ""], rejected: ["Declined", ""], expired: ["Missed", "warn"], pending: ["Waiting", "go"], cancelled: ["Withdrawn", ""] };
 
 function Dispatch({ audit, loading, error, live, onAssign, onWiden }: { audit: DispatchAudit | undefined; loading: boolean; error: unknown; live: boolean; onAssign: () => void; onWiden: (km: number) => void }) {
   const [all, setAll] = useState(false);
@@ -224,7 +224,7 @@ function Dispatch({ audit, loading, error, live, onAssign, onWiden }: { audit: D
       <div className="ap-strip" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", border: "1px solid #EAECF0", borderRadius: 14, overflow: "hidden" }}>
         <div><span>Checked</span><b>{audit.summary.total_technicians}</b><small>every technician</small></div>
         <div><span>Can take it</span><b className="is-ok">{audit.summary.eligible_count}</b><small>{service(audit.request.service_type)}, near, on duty</small></div>
-        <div><span>Offered</span><b>{offered.length}</b><small>{offered.filter((row) => row.dispatch_offer_status === "declined").length} declined, {offered.filter((row) => row.dispatch_offer_status === "expired").length} missed</small></div>
+        <div><span>Offered</span><b>{offered.length}</b><small>{offered.filter((row) => row.dispatch_offer_status === "declined" || row.dispatch_offer_status === "rejected").length} declined, {offered.filter((row) => row.dispatch_offer_status === "expired").length} missed</small></div>
         <div><span>Search</span><b>{Number.isFinite(radius) && radius > 0 ? `${radius} km` : "Their range"}</b><small>{Number.isFinite(radius) && radius > 0 ? "set for this request" : "each technician's own"}</small></div>
       </div>
       <div className="ex-chips">

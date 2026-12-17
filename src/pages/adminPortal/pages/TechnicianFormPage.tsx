@@ -262,7 +262,7 @@ export default function TechnicianFormPage({ mode }: { mode: "add" | "edit" }) {
               <h2 className="pj">{step === 7 ? `Add ${name} to ResQNow` : step === 6 && editing ? `Save the changes for ${form.name || "this technician"}` : INTRO[step]}</h2>
               <p>{editing && step === 6 ? "Check the details, then save. The technician's app shows the new details at once." : SUBS[step]}</p>
             </div>
-            <span className="ad-same"><Icon name="sync_alt" />Same as the app sign-up</span>
+            <span className="ad-same" title="The technician app's sign-up asks for the same details, so a technician added here looks the same as one who signed up in the app."><Icon name="info" />Same details the app sign-up asks for</span>
           </div>
           {step === 0 ? <Personal form={form} set={set} err={err} editing={editing} /> : null}
           {step === 1 ? <Services form={form} set={set} err={err} count={step2Count} /> : null}

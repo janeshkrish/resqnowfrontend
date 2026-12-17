@@ -209,6 +209,25 @@ describe("RequestTracking live metrics", () => {
     expect(trackingHarness.refresh).toHaveBeenCalled();
   });
 
+  it("does not ask for payment on a request the server already counts as settled", async () => {
+    // A live update can bring status "completed" before the payment status: no payment panel, no quote call.
+    trackingHarness.request = { ...trackingHarness.request, status: "completed", payment_status: "pending", amount: 1200, pricing_status: "confirmed", pricing_finalized: true };
+    paymentHarness.apiFetch.mockImplementation(async () => new Response(JSON.stringify({ error: "Request already paid" }), { status: 409 }));
+    await renderTracking();
+    expect(screen.queryByRole("button", { name: /pay.*online/i })).toBeNull();
+    expect(paymentHarness.apiFetch).not.toHaveBeenCalledWith("/api/payments/quote", expect.anything());
+  });
+
+  it("closes the payment panel and refreshes when the server says the request was paid meanwhile", async () => {
+    trackingHarness.request = { ...trackingHarness.request, status: "payment_pending", payment_status: "pending", amount: 1200, pricing_status: "confirmed", pricing_finalized: true };
+    paymentHarness.apiFetch.mockImplementation(async (path: string) => new Response(JSON.stringify(
+      path === "/api/payments/quote" ? { error: "Request already paid" } : {}), { status: path === "/api/payments/quote" ? 409 : 200 }));
+    await renderTracking();
+    await waitFor(() => expect(paymentHarness.apiFetch).toHaveBeenCalledWith("/api/payments/quote", expect.anything()));
+    await waitFor(() => expect(trackingHarness.refresh).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("button", { name: /pay.*online/i })).toBeNull());
+  });
+
   describe("while a technician is being found", () => {
     const search = (overrides: Record<string, unknown> = {}) => {
       trackingHarness.technician = null as unknown as Record<string, unknown>;

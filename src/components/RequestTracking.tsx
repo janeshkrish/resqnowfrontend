@@ -298,7 +298,9 @@ const RequestTracking = () => {
   useEffect(() => {
     const status = normalizeRequestStatus(request?.status);
     const paymentStatus = normalizeRequestPaymentStatus(request?.payment_status);
-    if ((status === "completed" || status === "payment_pending") && paymentStatus === "pending") {
+    // Payment is asked for only while the job awaits it. "completed" means settled (the server refuses
+    // to take payment for it), and a live update can bring that status before the payment status.
+    if (status === "payment_pending" && paymentStatus === "pending") {
       setShowPayment(true);
       return;
     }
@@ -362,6 +364,12 @@ const RequestTracking = () => {
       });
       const body = (await res.json().catch(() => ({}))) as PaymentQuoteResponse & { error?: string };
 
+      if (res.status === 409 && /already paid/i.test(String(body?.error || ""))) {
+        // Settled meanwhile (cash confirmed, or the payment went through): show where things stand.
+        setShowPayment(false);
+        refresh();
+        return null;
+      }
       if (!res.ok) {
         throw new Error(body?.error || "Failed to fetch payment quote");
       }

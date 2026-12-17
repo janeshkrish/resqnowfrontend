@@ -1428,7 +1428,8 @@ const TechnicianDashboard = () => {
 
       await loadRazorpay();
 
-      const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
+      // The key the server made the order with; the app's own key only as a fallback for an older server.
+      const keyId = orderData.key_id || import.meta.env.VITE_RAZORPAY_KEY_ID;
       if (!keyId) {
         toast.error("Payment Configuration Error", { description: "Razorpay Key ID is missing." });
         console.error("VITE_RAZORPAY_KEY_ID is missing");

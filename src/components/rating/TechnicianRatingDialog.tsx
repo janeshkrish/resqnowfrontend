@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { apiFetch } from "@/lib/api";
+import { recordId } from "@/lib/recordId";
 import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 
@@ -52,12 +53,12 @@ const TechnicianRatingDialog = ({
 
     try {
       setIsSubmitting(true);
-      const normalizedTechnicianId = Number(technicianId);
-      const normalizedRequestId = Number(requestId);
-      if (!Number.isFinite(normalizedTechnicianId) || normalizedTechnicianId <= 0) {
+      const normalizedTechnicianId = recordId(technicianId);
+      const normalizedRequestId = recordId(requestId);
+      if (normalizedTechnicianId === null) {
         throw new Error("Invalid technician selected for rating.");
       }
-      if (!Number.isFinite(normalizedRequestId) || normalizedRequestId <= 0) {
+      if (normalizedRequestId === null) {
         throw new Error("Invalid service request for rating.");
       }
 

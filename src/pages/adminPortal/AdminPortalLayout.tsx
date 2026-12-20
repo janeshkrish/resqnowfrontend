@@ -1,3 +1,4 @@
+import { shortenIds, shortId } from "@/lib/recordId";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -224,7 +225,7 @@ function BellMenu({ onClose, pendingApplications }: { onClose: () => void; pendi
           return (
             <button key={row.id} type="button" className={`ex-note${fresh ? " is-new" : ""}`} style={{ width: "100%", border: 0, borderTop: "1px solid #F2F4F7", background: fresh ? "#FAFBFF" : "#FFFFFF", textAlign: "left", font: "inherit", cursor: "pointer" }} onClick={() => void open(row)}>
               <span className={`ex-ic ${look.tone}`}><Icon name={look.icon} /></span>
-              <div><b>{row.title || look.title}</b><span>{row.message}</span><small>{ago(row.created_at)}</small></div>
+              <div><b>{row.title || look.title}</b><span>{shortenIds(row.message)}</span><small>{ago(row.created_at)}</small></div>
               {fresh ? <i /> : null}
             </button>
           );
@@ -303,20 +304,20 @@ function toHits(data: SearchResults | undefined): Hit[] {
   if (!data) return [];
   return [
     ...data.requests.map((row) => ({
-      key: `r${row.id}`, group: "Requests", title: `#${row.id} · ${service(row.service)}${row.customer ? ` · ${row.customer}` : ""}`,
+      key: `r${row.id}`, group: "Requests", title: `#${shortId(row.id)} · ${service(row.service)}${row.customer ? ` · ${row.customer}` : ""}`,
       sub: [day(row.createdAt), row.technician ? `with ${row.technician}` : null, row.fare != null ? rupees(row.fare) : null, row.area].filter(Boolean).join(" · "),
       go: row.phase === "done" || row.phase === "cancelled" ? "Details" : "Monitor", to: `/admin/requests/${row.id}`, picture: vehiclePicture(row.vehicleType),
     })),
     ...data.customers.map((row) => ({
-      key: `c${row.id}`, group: "Customers", title: row.name || `Customer #${row.id}`,
+      key: `c${row.id}`, group: "Customers", title: row.name || `Customer #${shortId(row.id)}`,
       sub: [row.phoneMasked, row.email, `${row.requests} request${row.requests === 1 ? "" : "s"}`].filter(Boolean).join(" · "), go: "Profile", to: `/admin/customers/${row.id}`, icon: "person",
     })),
     ...data.technicians.map((row) => ({
-      key: `t${row.id}`, group: "Technicians", title: row.name, sub: [row.owner, row.phoneMasked, row.currentJobId ? `on job #${row.currentJobId}` : row.onDuty ? "on duty" : row.status].filter(Boolean).join(" · "),
+      key: `t${row.id}`, group: "Technicians", title: row.name, sub: [row.owner, row.phoneMasked, row.currentJobId ? `on job #${shortId(row.currentJobId)}` : row.onDuty ? "on duty" : row.status].filter(Boolean).join(" · "),
       go: "Record", to: `/admin/technicians/${row.id}`, icon: "engineering",
     })),
     ...data.payments.map((row) => ({
-      key: `${row.kind}${row.id}`, group: "Payments", title: `${rupees(row.amount)} · ${row.kind === "payout" ? `payout to ${row.technician || "technician"}` : `#${row.requestId}`}`,
+      key: `${row.kind}${row.id}`, group: "Payments", title: `${rupees(row.amount)} · ${row.kind === "payout" ? `payout to ${row.technician || "technician"}` : `#${shortId(row.requestId)}`}`,
       sub: [row.reference, row.status, day(row.at)].filter(Boolean).join(" · "), go: row.kind === "payout" ? "Payouts" : "Payment",
       to: row.kind === "payout" ? `/admin/payouts?tab=paid` : `/admin/payments?request=${row.requestId}`, icon: row.kind === "payout" ? "account_balance" : "receipt_long",
     })),

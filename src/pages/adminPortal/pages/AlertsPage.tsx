@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/recordId";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -134,10 +135,10 @@ function AlertCard({ job, request, onMove }: { job: CommandCenterJob; request: M
     }
   };
   return (
-    <article className={`al-card${high ? "" : " is-med"}`} aria-label={`Alert on request ${job.requestId}`} data-testid={`alert-${job.requestId}`}>
+    <article className={`al-card${high ? "" : " is-med"}`} aria-label={`Alert on request ${shortId(job.requestId)}`} data-testid={`alert-${job.requestId}`}>
       <div className="al-top">
         <Pill tone={high ? "bad" : "warn"}>{high ? "High" : "Medium"}</Pill>
-        <b>#{job.requestId} · {service(job.serviceType)}</b>
+        <b>#{shortId(job.requestId)} · {service(job.serviceType)}</b>
         <span className="al-ago">Flagged {clock(job.firstDetectedAt)} · {ago(job.firstDetectedAt)}</span>
       </div>
       <div className="al-say"><Icon name={ICON[main?.code || ""] || "warning"} />{headline}</div>
@@ -175,7 +176,7 @@ function Handled({ data, error, onRetry, more }: { data: Awaited<ReturnType<type
       {data.map((row) => (
         <Row key={row.id} cols={cols} tight>
           <Cell className="ap-num ap-faint">{clock(row.resolvedAt)}</Cell>
-          <Cell className="ap-strong">#{row.requestId}</Cell>
+          <Cell className="ap-strong">#{shortId(row.requestId)}</Cell>
           <Cell>{SAY[row.code] ? say(row.code, row.technician || "The technician", row.text) : row.text}</Cell>
           <Cell>{row.actions.length ? row.actions.map((action) => actionWords(action.type).label).join(" · ") : "Cleared by itself"}</Cell>
           <Cell className={row.actions.length ? undefined : "ap-faint"}>{row.actions.length ? [...new Set(row.actions.map((action) => action.by))].join(", ") : "Auto"}</Cell>

@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/recordId";
 import { useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { loadRazorpay } from '@/lib/razorpayLoader';
@@ -38,7 +39,7 @@ export const useServicePayment = () => {
         amount: orderBody.amount,
         currency: orderBody.currency,
         name: "ResQNow",
-        description: `Service request #${options.requestId}`,
+        description: `Service request #${shortId(options.requestId)}`,
         order_id: orderBody.id || orderBody.order_id,
         handler: async (response: any) => {
           try {

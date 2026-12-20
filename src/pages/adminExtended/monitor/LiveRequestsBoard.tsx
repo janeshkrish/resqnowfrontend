@@ -9,7 +9,7 @@ import {
   TABS, attentionOf, chipOf, dayAndTime, inTab, initials, liveLine, money, service, servicePicture, stepClasses, type TabKey,
 } from "./monitorFormat";
 import RequestMonitorPanel from "./RequestMonitorPanel";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 const LIVE_KEY = ["admin", "monitor", "live"] as const;
 
@@ -34,7 +34,7 @@ function Row({ request, now, pinned, selected, onPin, onOpen }: { request: Monit
   return (
     <div className={`am-row${attention ? " is-risk" : ""}${selected ? " is-sel" : ""}`} role="row" data-testid={`live-row-${request.id}`}>
       <div className="am-id">
-        <b>#{request.id}</b>
+        <b>#{shortId(request.id)}</b>
         <span>{dayAndTime(request.createdAt, now)}</span>
       </div>
       <div className="am-who">
@@ -82,7 +82,7 @@ function Row({ request, now, pinned, selected, onPin, onOpen }: { request: Monit
         <span>{request.paymentMethod ? `${request.paymentMethod}${request.paymentStatus === "paid" ? ", paid" : ""}` : "—"}</span>
       </div>
       <div className="am-acts">
-        <button type="button" className={`am-btn is-icon${pinned ? " is-pinned" : ""}`} aria-label={pinned ? `Unpin #${request.id}` : `Pin #${request.id} to the watch list`} aria-pressed={pinned} onClick={onPin}>
+        <button type="button" className={`am-btn is-icon${pinned ? " is-pinned" : ""}`} aria-label={pinned ? `Unpin #${shortId(request.id)}` : `Pin #${shortId(request.id)} to the watch list`} aria-pressed={pinned} onClick={onPin}>
           <MaterialSymbol name="push_pin" />
         </button>
         <button type="button" className={`am-btn ${attention ? "is-hot" : "is-dark"}`} onClick={onOpen}>
@@ -107,14 +107,14 @@ export default function LiveRequestsBoard({ initialOpenId = null }: { initialOpe
 
   const requests = useMemo(() => live.data?.requests ?? [], [live.data]);
   const term = search.trim().toLowerCase();
-  const shown = requests.filter((r) => inTab(r, tab, now) && (!term || [`#${r.id}`, String(r.id), r.customer.name, r.technician?.name, service(r.serviceType)].some((v) => String(v || "").toLowerCase().includes(term))));
+  const shown = requests.filter((r) => inTab(r, tab, now) && (!term || [`#${shortId(r.id)}`, String(r.id), r.customer.name, r.technician?.name, service(r.serviceType)].some((v) => String(v || "").toLowerCase().includes(term))));
   const counts = Object.fromEntries(TABS.map((t) => [t.key, requests.filter((r) => inTab(r, t.key, now)).length])) as Record<TabKey, number>;
   const k = live.data?.kpis;
 
   const pin = (id: RecordId) => {
     const result = watch.toggle(id);
     if (result.full) toast.error(`The watch list holds ${WATCH_LIMIT}. Unpin one first.`);
-    else toast.success(result.pinned ? `#${id} pinned to the watch list` : `#${id} removed from the watch list`);
+    else toast.success(result.pinned ? `#${shortId(id)} pinned to the watch list` : `#${shortId(id)} removed from the watch list`);
   };
 
   return (

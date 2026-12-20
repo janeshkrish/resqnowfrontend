@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/recordId";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -187,13 +188,13 @@ function PeopleTable({ data, onPage, onOpen }: { data: CustomerList; onPage: (pa
       head={["Customer", "Area", "Joined", { label: "Requests", right: true }, { label: "Spent", right: true }, "Last request", "Needs a look", ""]}
       foot={<><span>{(data.page - 1) * data.limit + 1}–{Math.min(data.total, data.page * data.limit)} of {count(data.total)} · most recent first</span><Pager page={data.page} totalPages={data.totalPages} onPage={onPage} /></>}>
       {data.rows.map((row) => (
-        <Row key={row.id} cols={COLS} label={row.name || `Customer ${row.id}`} onClick={() => onOpen(row)}>
+        <Row key={row.id} cols={COLS} label={row.name || `Customer ${shortId(row.id)}`} onClick={() => onOpen(row)}>
           <Cell><span className="ap-who"><span className="ap-av" aria-hidden="true">{initials(row.name || row.email)}</span><div><b>{row.name || "No name"}</b><span>{row.phoneMasked || row.email || "—"}</span></div></span></Cell>
           <Cell><Area area={row.area} why={row.requests ? "No location on their requests" : "No request yet"} /></Cell>
           <Cell className="ap-faint">{row.joinedAt ? (day(row.joinedAt) === "Today" ? "Today" : dateLong(row.joinedAt)) : "—"}</Cell>
           <Cell right className="ap-num">{count(row.requests)}</Cell>
           <Cell right className="ap-num ap-strong">{rupees(row.spent)}</Cell>
-          <Cell>{row.liveRequestId ? <Pill tone="go">Live now · #{row.liveRequestId}</Pill> : <span className={row.lastRequestMissed ? "ca-hot" : "ap-faint"}>{row.lastRequestAt ? day(row.lastRequestAt) : "Never"}</span>}</Cell>
+          <Cell>{row.liveRequestId ? <Pill tone="go">Live now · #{shortId(row.liveRequestId)}</Pill> : <span className={row.lastRequestMissed ? "ca-hot" : "ap-faint"}>{row.lastRequestAt ? day(row.lastRequestAt) : "Never"}</span>}</Cell>
           <Cell>{row.lastRequestMissed ? <Pill tone="bad">No technician found</Pill>
             : row.cancelled >= 3 ? <Pill tone="warn">Cancelled {row.cancelled} times</Pill>
               : row.plan ? <Pill tone="dark" icon="workspace_premium">{planName(row.plan)}</Pill>
@@ -213,11 +214,11 @@ function MissedTable({ data, onPage, onGive, onFind, onCustomer }: { data: Custo
       {data.missed.map((row) => {
         const outcome = OUTCOME[row.outcome];
         return (
-          <Row key={row.id} cols={MISSED_COLS} label={`Request ${row.id}`} onClick={() => onCustomer(row)}>
+          <Row key={row.id} cols={MISSED_COLS} label={`Request ${shortId(row.id)}`} onClick={() => onCustomer(row)}>
             <Cell><span className="ap-who"><span className="ap-av" aria-hidden="true">{initials(row.customer.name)}</span><div><b>{row.customer.name || "No name"}</b><span>{row.customer.phoneMasked || "—"}</span></div></span></Cell>
             <Cell><Area area={row.area} why="No location on this request" /></Cell>
             <Cell>{asked(row)}</Cell>
-            <Cell><span className="ca-area"><b>{day(row.at)}, {clock(row.at)}</b><span>Request #{row.id}</span></span></Cell>
+            <Cell><span className="ca-area"><b>{day(row.at)}, {clock(row.at)}</b><span>Request #{shortId(row.id)}</span></span></Cell>
             <Cell>{outcome.tone === "plain" ? <span className="ap-faint">{outcome.label(row.technician)}</span> : <Pill tone={outcome.tone}>{outcome.label(row.technician)}</Pill>}</Cell>
             <Cell right>
               <span className="ca-acts" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>

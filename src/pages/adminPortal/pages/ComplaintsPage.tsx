@@ -4,10 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { useAdminAuth } from "@/contexts/AdminAuthContext";
-import { addComplaintNote, assignComplaintTo, createComplaintEntry, getComplaint, getRequestDetails, listComplaints, resolveComplaintWith, type Complaint } from "../api/portalApi";
+import { addComplaintNote, assignComplaintTo, createComplaintEntry, getComplaint, getRequestDetails, listComplaints, resolveComplaintWith, searchEverything, type Complaint } from "../api/portalApi";
 import { ago, clock, day, dayAndTime, rupees, service } from "../format";
 import { Btn, Dialog, Empty, ErrorState, Icon, Loading, Note, Pill, Timeline, usePortalHeader, type Tone } from "../ui";
-import { recordId, type RecordId } from "@/lib/recordId";
+import { recordId, shortenIds, shortId, type RecordId } from "@/lib/recordId";
 
 // Problems from customers and technicians, and who is looking after each one.
 
@@ -15,8 +15,18 @@ type Filter = "open" | "mine" | "resolved";
 const SEVERITY: Record<string, [string, Tone]> = { critical: ["Critical", "bad"], high: ["High", "bad"], medium: ["Medium", "warn"], low: ["Low", ""] };
 const severity = (value: string) => SEVERITY[value?.toLowerCase()] || [value || "—", ""];
 const requestIn = (complaint: Complaint) => {
-  const match = /#(\d{2,9})\b/.exec(`${complaint.title} ${complaint.description || ""}`);
-  return match ? Number(match[1]) : null;
+  const match = /#([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{2,9})\b/i.exec(`${complaint.title} ${complaint.description || ""}`);
+  return match ? recordId(match[1]) : null;
+};
+/** The whole ID behind the request number an admin typed: the short code on screen, or an older number. */
+const findRequestId = async (typed: string): Promise<RecordId> => {
+  const text = typed.trim().replace(/^(request\s*)?#?\s*/i, "");
+  const isCode = /^[0-9a-f]{6}$/i.test(text);
+  const found = isCode ? (await searchEverything(text)).requests.filter((row) => shortId(row.id) === text.toUpperCase()) : [];
+  if (found.length > 1) throw new Error("More than one request has that number. Leave it empty and write the customer's name in the details.");
+  const id = isCode ? found[0]?.id : recordId(text);
+  if (id == null) throw new Error("No request has that number. Check it, or leave it empty.");
+  return id;
 };
 const who = (value: string | null | undefined) => (value ? value.split("@")[0] : "Nobody yet");
 
@@ -54,7 +64,7 @@ export default function ComplaintsPage() {
           return (
             <button key={row.id} type="button" className={`sp-li${row.id === selectedId ? " is-on" : ""}`} aria-label={row.title} onClick={() => navigate(`/admin/complaints/${row.id}`)}>
               <div className="sp-li-top"><Pill tone={tone}>{label}</Pill><b>{row.title}</b></div>
-              <span>{row.description ? row.description.slice(0, 90) : `C-${row.id}`}</span>
+              <span>{row.description ? shortenIds(row.description).slice(0, 90) : `C-${shortId(row.id)}`}</span>
               <div className="sp-li-bot"><span className={old ? "is-warn" : undefined}>{ago(row.created_at)}</span><span>{who(row.assigned_admin_id)}</span></div>
             </button>
           );
@@ -77,7 +87,7 @@ function Detail({ id, me }: { id: RecordId; me: string }) {
   const [error, setError] = useState("");
   const complaint = query.data?.complaint;
   const requestId = complaint ? requestIn(complaint) : null;
-  const request = useQuery({ queryKey: ["portal", "request", requestId, "details"], queryFn: () => getRequestDetails(requestId as number), enabled: requestId != null, retry: false });
+  const request = useQuery({ queryKey: ["portal", "request", requestId, "details"], queryFn: () => getRequestDetails(requestId as RecordId), enabled: requestId != null, retry: false });
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["portal", "complaint", id] });
     await queryClient.invalidateQueries({ queryKey: ["portal", "complaints"] });
@@ -109,7 +119,7 @@ function Detail({ id, me }: { id: RecordId; me: string }) {
       <div className="sp-dh">
         <div>
           <h2 className="pj">{complaint.title} <Pill tone={tone}>{label}</Pill>{resolved ? <Pill tone="ok">Resolved</Pill> : null}</h2>
-          <span>C-{complaint.id} · logged by {who(complaint.created_by)} · {dayAndTime(complaint.created_at)}</span>
+          <span>C-{shortId(complaint.id)} · logged by {who(complaint.created_by)} · {dayAndTime(complaint.created_at)}</span>
         </div>
         {!resolved ? (
           handing ? (
@@ -130,7 +140,7 @@ function Detail({ id, me }: { id: RecordId; me: string }) {
       <div className="sp-cols">
         <div className="sp-col">
           <p className="ap-cap">What was reported</p>
-          <div className="sp-quote">{complaint.description || "No details were written down."}</div>
+          <div className="sp-quote">{shortenIds(complaint.description) || "No details were written down."}</div>
           <p className="ap-cap">What has happened</p>
           <Timeline items={updates.map((update) => ({
             time: `${day(update.created_at)} ${clock(update.created_at)}`, tone: update.update_type === "resolve" ? "ok" : update.update_type === "create" ? "" : "note",
@@ -147,10 +157,10 @@ function Detail({ id, me }: { id: RecordId; me: string }) {
         <div className="sp-col">
           <p className="ap-cap">The request</p>
           {requestId == null ? <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None linked. Write the request number, like #5486, in the details to link it.</p>
-            : request.isError ? <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>#{requestId} was not found.</p>
+            : request.isError ? <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>#{shortId(requestId)} was not found.</p>
             : !r ? <Loading height={80} /> : (
               <>
-                <div className="sp-req"><div><b>#{requestId} · {service(r.request.serviceType)}</b><span>{[r.vehicle.model, r.location.pickupAddress].filter(Boolean).join(" · ")}</span><span>{rupees(r.fare.total)} · {r.request.status}</span></div></div>
+                <div className="sp-req"><div><b>#{shortId(requestId)} · {service(r.request.serviceType)}</b><span>{[r.vehicle.model, r.location.pickupAddress].filter(Boolean).join(" · ")}</span><span>{rupees(r.fare.total)} · {r.request.status}</span></div></div>
                 <p className="ap-cap">People</p>
                 <div className="sp-person"><span className="ap-who"><span className="ap-av is-sm" aria-hidden="true">{(r.customer.name || "C").slice(0, 2).toUpperCase()}</span><div><b>{r.customer.name || "Customer"}</b><span>customer</span></div></span>{r.customer.phone ? <a className="ap-btn is-icon is-sm" aria-label={`Call ${r.customer.name}`} href={`tel:${r.customer.phone}`}><Icon name="call" /></a> : null}</div>
                 <p className="ap-cap">Put it right</p>
@@ -185,7 +195,7 @@ function NewComplaint({ onClose, onAdded }: { onClose: () => void; onAdded: (id:
     setBusy(true);
     setError("");
     try {
-      const details = [requestNo.trim() ? `Request #${requestNo.replace(/\D/g, "")}.` : "", description.trim()].filter(Boolean).join(" ");
+      const details = [requestNo.trim() ? `Request #${await findRequestId(requestNo)}.` : "", description.trim()].filter(Boolean).join(" ");
       const created = await createComplaintEntry({ title: title.trim(), description: details || undefined, severity: level });
       toast.success("Complaint logged");
       await queryClient.invalidateQueries({ queryKey: ["portal"] });
@@ -201,7 +211,7 @@ function NewComplaint({ onClose, onAdded }: { onClose: () => void; onAdded: (id:
       footNote="Saved with your name" foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="dark" icon="add" disabled={!title.trim() || busy} onClick={() => void save()}>{busy ? "Saving…" : "Log complaint"}</Btn></>}>
       <div className="ap-field"><label htmlFor="cp-title">What is the problem?</label><input id="cp-title" value={title} placeholder="For example: technician asked for ₹200 extra in cash" onChange={(event) => setTitle(event.target.value)} /></div>
       <div className="ad-row2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <div className="ap-field"><label htmlFor="cp-request">Request number</label><input id="cp-request" inputMode="numeric" value={requestNo} placeholder="Optional, like 5486" onChange={(event) => setRequestNo(event.target.value)} /></div>
+        <div className="ap-field"><label htmlFor="cp-request">Request number</label><input id="cp-request" autoCapitalize="characters" value={requestNo} placeholder="Optional, like 0896F0" onChange={(event) => setRequestNo(event.target.value)} /></div>
         <div className="ap-field"><label htmlFor="cp-level">How serious</label><select id="cp-level" value={level} onChange={(event) => setLevel(event.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></div>
       </div>
       <div className="ap-field"><label htmlFor="cp-details">Details</label><textarea id="cp-details" value={description} placeholder="Who told you, and what they said" onChange={(event) => setDescription(event.target.value)} /></div>

@@ -37,7 +37,7 @@ const CancelledJobCard = ({
           <b>{t("cancelled.title")}</b>
           <span>{t("cancelled.text", { name: customerLabel, service: serviceLabel })}</span>
           {reasonLabel ? <span>{t("cancelled.reason", { reason: reasonLabel })}</span> : null}
-          <span>{[`#${job.id}`, locationLabel, cancelledAtLabel].filter(Boolean).join(" · ")}</span>
+          <span>{[locationLabel, cancelledAtLabel].filter(Boolean).join(" · ")}</span>
         </div>
       </div>
       <button type="button" className="tp-big is-plain tp-press" onClick={() => onViewDetails?.(job)}>

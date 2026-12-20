@@ -8,7 +8,7 @@ import { EditCustomerDialog } from "../CustomerDialogs";
 import { clock, dateLong, day, initials, paymentMethod, planName, rupees, service, vehicleLabel, vehiclePicture } from "../format";
 import RequestPanel, { statusOf } from "../RequestPanel";
 import { Btn, Card, Cell, Empty, ErrorState, Icon, Kpis, Loading, Pill, Row, Table, Two, UnderTabs, usePortalHeader } from "../ui";
-import { recordId, type RecordId } from "@/lib/recordId";
+import { recordId, shortId, type RecordId } from "@/lib/recordId";
 
 type Tab = "overview" | "requests" | "payments" | "vehicles" | "notes";
 const SIGN_IN: Record<CustomerDetail["signsInWith"], string> = { phone: "signs in with a phone code", email: "signs in with email and password", google: "signs in with Google" };
@@ -26,7 +26,7 @@ export default function CustomerPage() {
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const c = query.data;
   if (!c) return <Loading height={360} label="Loading the customer" />;
-  const name = c.name || c.email || `Customer ${c.id}`;
+  const name = c.name || c.email || `Customer ${shortId(c.id)}`;
   return (
     <div className="adm-stack" data-testid="customer-page">
       <div className="pp-who">
@@ -47,7 +47,7 @@ export default function CustomerPage() {
         </div>
       </div>
       {c.live ? (
-        <div className="pp-livebar"><Icon name="radar" /><span>On a live request now: <b>#{c.live.id} {service(c.live.service)}</b>{c.live.technician ? ` · ${c.live.technician}` : " · finding a technician"}</span>
+        <div className="pp-livebar"><Icon name="radar" /><span>On a live request now: <b>#{shortId(c.live.id)} {service(c.live.service)}</b>{c.live.technician ? ` · ${c.live.technician}` : " · finding a technician"}</span>
           <Btn size="sm" variant="dark" icon="monitoring" onClick={() => navigate(`/admin/live?open=${c.live?.id}`)}>Monitor</Btn></div>
       ) : null}
       <UnderTabs<Tab> label="Customer" value={tab} onChange={setTab} items={[
@@ -93,8 +93,8 @@ function Requests({ c, onOpen, limit }: { c: CustomerDetail; onOpen: (id: Record
       {rows.map((row) => {
         const state = statusOf(row.phase, row.status);
         return (
-          <Row key={row.id} cols={cols} label={`Request ${row.id}`} onClick={() => onOpen(row.id)}>
-            <Cell><Two top={`#${row.id}`} bottom={row.createdAt ? `${day(row.createdAt)} ${clock(row.createdAt)}` : "—"} /></Cell>
+          <Row key={row.id} cols={cols} label={`Request ${shortId(row.id)}`} onClick={() => onOpen(row.id)}>
+            <Cell><Two top={`#${shortId(row.id)}`} bottom={row.createdAt ? `${day(row.createdAt)} ${clock(row.createdAt)}` : "—"} /></Cell>
             <Cell><Two top={service(row.service)} bottom={row.vehicleModel || vehicleLabel(row.vehicleType)} /></Cell>
             <Cell>{row.technician ? `${row.technician.name}${row.rating != null ? ` · ${row.rating} ★` : ""}` : <span className="ap-faint">None</span>}</Cell>
             <Cell right className="ap-num ap-strong">{rupees(row.fare)}</Cell>
@@ -115,7 +115,7 @@ function Payments({ c, limit }: { c: CustomerDetail; limit?: number }) {
       {rows.map((row) => (
         <Row key={row.id} cols={cols} tight>
           <Cell><Two top={day(row.at)} bottom={clock(row.at)} /></Cell>
-          <Cell>{row.requestId ? `#${row.requestId}` : "—"}</Cell>
+          <Cell>{row.requestId ? `#${shortId(row.requestId)}` : "—"}</Cell>
           <Cell><Two top={paymentMethod(row.method)} bottom={row.reference || ""} /></Cell>
           <Cell right className="ap-num ap-strong">{rupees(row.amount)}</Cell>
           <Cell>{row.refunded > 0 ? <Pill tone="warn">Refunded {rupees(row.refunded)}</Pill> : <Pill tone={["completed", "paid", "captured", "success"].includes(row.status.toLowerCase()) ? "ok" : ""}>{row.status}</Pill>}</Cell>

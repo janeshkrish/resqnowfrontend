@@ -183,7 +183,6 @@ export type TrackingHeadlineInput = {
   phase: TrackingPhase;
   isTowing: boolean;
   technicianName?: string | null;
-  requestId: string;
   createdAt?: string | null;
   startedAt?: string | null;
   elapsedSeconds: number;
@@ -282,11 +281,11 @@ export function trackingHeadline(input: TrackingHeadlineInput): TrackingHeadline
         "Your rating helps other drivers pick a technician.",
       );
     case "closed":
-      return text(`Request #${input.requestId}`, "Request closed", "Thank you for choosing ResQNow.");
+      return text("Your request", "Request closed", "Thank you for choosing ResQNow.");
     case "cancelled":
-      return text(`Request #${input.requestId}`, "Request cancelled", "You can send a new request any time.");
+      return text("Your request", "Request cancelled", "You can send a new request any time.");
     default:
-      return text(`Request #${input.requestId}`, input.fallback.title, input.fallback.subtitle);
+      return text("Your request", input.fallback.title, input.fallback.subtitle);
   }
 }
 

@@ -7,7 +7,7 @@ import { addRequestNote } from "@/pages/adminExtended/api/adminMonitorApi";
 import { getDispatchAudit } from "./api/portalApi";
 import { dispatchReason, initials, service } from "./format";
 import { Btn, Dialog, Empty, Icon, Loading, Note, Radio } from "./ui";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 // Moving a job: either send it out again to the nearest who can take it (as a new search), or give it straight to one technician.
 
@@ -37,12 +37,12 @@ export function AssignDialog({ request, onClose, initialMode = "offer" }: { requ
       if (mode === "offer") {
         const result = (await reassignCommandCenterJob({ requestId: request.id, radiusKm: radius, maxCandidates: 5 })) as { success?: boolean; message?: string; candidatesFound?: number };
         if (result && result.success === false) throw new Error(result.message || "No technician within that distance can take it.");
-        toast.success(`#${request.id} sent out again${result?.candidatesFound ? ` to ${result.candidatesFound} technician${result.candidatesFound === 1 ? "" : "s"}` : ""}`);
+        toast.success(`#${shortId(request.id)} sent out again${result?.candidatesFound ? ` to ${result.candidatesFound} technician${result.candidatesFound === 1 ? "" : "s"}` : ""}`);
       } else {
         if (!picked) throw new Error("Pick a technician first.");
         await assignAdminRequest({ requestId: request.id, technicianId: picked });
-        const name = people.find((row) => row.technician_id === picked)?.name || `technician #${picked}`;
-        toast.success(`#${request.id} given to ${name}`);
+        const name = people.find((row) => row.technician_id === picked)?.name || `technician #${shortId(picked)}`;
+        toast.success(`#${shortId(request.id)} given to ${name}`);
       }
       if (reason.trim()) await addRequestNote(request.id, `${mode === "offer" ? "Sent out again" : "Assigned directly"}: ${reason.trim()}`).catch(() => undefined);
       await queryClient.invalidateQueries({ queryKey: ["portal"] });
@@ -57,7 +57,7 @@ export function AssignDialog({ request, onClose, initialMode = "offer" }: { requ
 
   const who = request.technicianName ? `${request.technicianName} is taken off the job.` : "";
   return (
-    <Dialog label={`Reassign request ${request.id}`} title={`Reassign #${request.id} · ${service(request.service)}`} width={640} testId="assign-dialog" onClose={onClose}
+    <Dialog label={`Reassign request ${request.id}`} title={`Reassign #${shortId(request.id)} · ${service(request.service)}`} width={640} testId="assign-dialog" onClose={onClose}
       sub={`${request.customer || "The customer"}${request.address ? ` is waiting at ${request.address}` : ""}. ${who}`}
       footNote="Saved in the request's log"
       foot={<>
@@ -89,7 +89,7 @@ export function AssignDialog({ request, onClose, initialMode = "offer" }: { requ
             const body = (
               <>
                 <span className="ap-av" aria-hidden="true">{initials(row.name)}</span>
-                <div><b>{row.name || `Technician #${row.technician_id}`}</b><span>{service(row.service_type)} · works within {row.service_area_range ?? "—"} km{row.dispatch_offer_status ? ` · offer ${row.dispatch_offer_status}` : ""}</span></div>
+                <div><b>{row.name || `Technician #${shortId(row.technician_id)}`}</b><span>{service(row.service_type)} · works within {row.service_area_range ?? "—"} km{row.dispatch_offer_status ? ` · offer ${row.dispatch_offer_status}` : ""}</span></div>
                 <div className="ra-eta"><b>{row.distance_km == null ? "—" : `${row.distance_km} km`}</b><span>away</span></div>
               </>
             );

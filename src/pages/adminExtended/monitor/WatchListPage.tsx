@@ -9,7 +9,7 @@ import { getRequestMonitor } from "../api/adminMonitorApi";
 import { useAdminEvents, useNow, useRequestLive, useWatchList, WATCH_LIMIT } from "./adminLive";
 import { ago, attentionOf, chipOf, clock, liveLine, minutesLabel, service } from "./monitorFormat";
 import RequestMonitorPanel from "./RequestMonitorPanel";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 const SOUND_KEY = "resqnow_admin_watch_sound";
 
@@ -40,13 +40,13 @@ function WatchCard({ requestId, now, onOpen, onRemove }: { requestId: RecordId; 
     return (
       <div className="am-card">
         <div className="am-card-body">
-          <div><b>#{requestId}</b><span className="am-live-txt">{(detail.error as Error).message}</span></div>
+          <div><b>#{shortId(requestId)}</b><span className="am-live-txt">{(detail.error as Error).message}</span></div>
           <button type="button" className="am-btn" onClick={onRemove}>Unpin</button>
         </div>
       </div>
     );
   }
-  if (!data) return <div className="am-card"><p className="am-empty">Loading #{requestId}…</p></div>;
+  if (!data) return <div className="am-card"><p className="am-empty">Loading #{shortId(requestId)}…</p></div>;
   const point = live.point ?? (data.live?.lat != null && data.live.lng != null ? { lat: data.live.lat, lng: data.live.lng, at: Date.parse(data.live.lastSeenAt || "") || now } : null);
   const merged = { ...data, live: data.live ? { ...data.live, etaSeconds: live.eta?.etaSeconds ?? data.live.etaSeconds, lastSeenAt: point ? new Date(point.at).toISOString() : data.live.lastSeenAt, gpsStale: point ? now - point.at > 120_000 : data.live.gpsStale } : null };
   const attention = attentionOf(merged, now);
@@ -77,7 +77,7 @@ function WatchCard({ requestId, now, onOpen, onRemove }: { requestId: RecordId; 
       </div>
       <div className="am-card-body">
         <div>
-          <b>#{requestId} · {service(data.serviceType)}</b>
+          <b>#{shortId(requestId)} · {service(data.serviceType)}</b>
           <span className="am-live-txt">{data.technician ? `${data.technician.name} → ${data.customer.name}` : `Finding a technician for ${data.customer.name}`}</span>
           <span className={chip.cls}>
             <MaterialSymbol name={chip.icon} />
@@ -90,7 +90,7 @@ function WatchCard({ requestId, now, onOpen, onRemove }: { requestId: RecordId; 
         </div>
         <div className="am-card-acts">
           <button type="button" className="am-btn" onClick={onOpen}>Open</button>
-          <button type="button" className="am-btn is-icon" aria-label={`Unpin #${requestId}`} onClick={onRemove}>
+          <button type="button" className="am-btn is-icon" aria-label={`Unpin #${shortId(requestId)}`} onClick={onRemove}>
             <MaterialSymbol name="close" />
           </button>
         </div>

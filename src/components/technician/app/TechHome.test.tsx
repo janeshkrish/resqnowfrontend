@@ -152,7 +152,9 @@ describe("a job the customer cancelled", () => {
     expect(note).toHaveTextContent("Job cancelled");
     expect(note).toHaveTextContent("Asha cancelled the Flat tyre job. You do not need to go.");
     expect(note).toHaveTextContent("Why: Found help nearby");
-    expect(note).toHaveTextContent("#5502 · Race Course Road");
+    expect(note).toHaveTextContent("Race Course Road");
+    // The customer's name says which job it was; the request ID stays off the screen.
+    expect(note).not.toHaveTextContent("5502");
     // Before the duty card, so it is the first thing read.
     expect(note.compareDocumentPosition(screen.getByTestId("technician-duty")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(within(note).getByRole("button", { name: "See my jobs" }));

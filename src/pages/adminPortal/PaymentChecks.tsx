@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { getPaymentDiagnostics, type PaymentDiagnostics } from "./api/portalApi";
 import { clock, day, paymentMethod, rupees } from "./format";
 import { Btn, ErrorState, Icon, KV, Loading, Pill } from "./ui";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 // The same checks the old Payment Logs page ran for one request. They find problems; fixing them is a job for the tech team.
 
@@ -22,7 +22,7 @@ export function paymentChecks(data: PaymentDiagnostics): Check[] {
   const methodOnPayment = payment?.payment_method ? String(payment.payment_method).toLowerCase() : null;
   const cash = methodOnPayment === "cash";
   return [
-    { key: "request", title: "Request found", sub: `#${request.id} · ${request.service_type || "service"} · ${request.status}`, state: "ok" },
+    { key: "request", title: "Request found", sub: `#${shortId(request.id)} · ${request.service_type || "service"} · ${request.status}`, state: "ok" },
     {
       key: "paid", code: "paid-sync", title: "Paid status matches",
       sub: data.checks.paid_status_consistent ? `Request ${request.status}, payment ${request.payment_status || "not set"}` : `The request is ${request.status}, but its payment status is still ${request.payment_status || "not set"}`,
@@ -66,8 +66,8 @@ export function PaymentChecks({ requestId }: { requestId: RecordId }) {
   const payment = data.payments[0] || null;
   const copy = async () => {
     const text = [
-      `Request #${data.request.id} (${data.request.status}, payment ${data.request.payment_status || "not set"})`,
-      payment ? `Payment ${payment.id}: order ${payment.razorpay_order_id || "—"}, payment ${payment.razorpay_payment_id || "—"}, ${payment.status}` : "No payment record",
+      `Request #${shortId(data.request.id)} (${data.request.status}, payment ${data.request.payment_status || "not set"})`,
+      payment ? `Payment ${shortId(payment.id)}: order ${payment.razorpay_order_id || "—"}, payment ${payment.razorpay_payment_id || "—"}, ${payment.status}` : "No payment record",
       failed.length ? `Failed: ${failed.map((check) => `${check.title}${check.code ? ` (${check.code})` : ""}`).join("; ")}` : "All checks passed",
     ].join("\n");
     try {
@@ -114,9 +114,9 @@ export function PaymentChecks({ requestId }: { requestId: RecordId }) {
           ]} />
         ) : <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None</p>}
         <p className="ap-cap">Invoices</p>
-        {data.invoices.length ? <KV rows={data.invoices.map((invoice) => [`#${invoice.id}`, `${rupees(num(invoice.total_amount))} · ${truthy(invoice.has_invoice_pdf) ? "PDF" : "no PDF"}`])} /> : <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None</p>}
+        {data.invoices.length ? <KV rows={data.invoices.map((invoice) => [`#${shortId(invoice.id)}`, `${rupees(num(invoice.total_amount))} · ${truthy(invoice.has_invoice_pdf) ? "PDF" : "no PDF"}`])} /> : <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None</p>}
         <p className="ap-cap">Technician dues</p>
-        {data.technicianDues.length ? <KV rows={data.technicianDues.map((due) => [`#${due.id}`, `${rupees(num(due.amount))} · ${due.status}`])} /> : <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None{payment && String(payment.payment_method).toLowerCase() !== "cash" ? " · paid online" : ""}</p>}
+        {data.technicianDues.length ? <KV rows={data.technicianDues.map((due) => [`#${shortId(due.id)}`, `${rupees(num(due.amount))} · ${due.status}`])} /> : <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None{payment && String(payment.payment_method).toLowerCase() !== "cash" ? " · paid online" : ""}</p>}
       </div>
     </div>
   );

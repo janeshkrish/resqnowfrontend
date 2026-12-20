@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/recordId";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -16,11 +17,11 @@ const COLS = "130px 130px minmax(0,1fr) 150px minmax(0,1.5fr)";
 function target(row: AuditRow): ReactNode {
   const id = row.targetId == null ? "" : String(row.targetId);
   if (!id) return <span className="ap-faint">—</span>;
-  if (row.targetType === "service_request" || row.targetType === "request") return <Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/requests/${id}`}>#{id}</Link>;
-  if (row.targetType === "technician") return <Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/technicians/${id}`}>Technician #{id}</Link>;
-  if (row.targetType === "complaint") return <Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/complaints/${id}`}>Complaint C-{id}</Link>;
+  if (row.targetType === "service_request" || row.targetType === "request") return <Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/requests/${id}`}>#{shortId(id)}</Link>;
+  if (row.targetType === "technician") return <Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/technicians/${id}`}>Technician #{shortId(id)}</Link>;
+  if (row.targetType === "complaint") return <Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/complaints/${id}`}>Complaint C-{shortId(id)}</Link>;
   if (row.targetType === "broadcast") return id === "all" || id === "all_technicians" ? "All technicians" : `${id.split(",").length} technicians`;
-  return <span className="ap-strong">{id}</span>;
+  return <span className="ap-strong">{shortId(id)}</span>;
 }
 
 /** The useful part of what was saved with an action, in words. */
@@ -30,7 +31,7 @@ export function auditDetails(row: AuditRow) {
   const text = (key: string) => (meta[key] == null || meta[key] === "" ? null : String(meta[key]));
   if (text("title")) parts.push(`“${text("title")}”`);
   if (meta.base_amount != null) parts.push(`fare ${rupees(Number(meta.base_amount))}`);
-  if (meta.technicianId != null) parts.push(`technician #${meta.technicianId}`);
+  if (meta.technicianId != null) parts.push(`technician #${shortId(meta.technicianId)}`);
   if (meta.assignedAdminId != null) parts.push(`to ${String(meta.assignedAdminId).split("@")[0]}`);
   if (meta.radiusKm != null) parts.push(`${meta.radiusKm} km`);
   if (meta.status != null && typeof meta.status === "string") parts.push(meta.status);

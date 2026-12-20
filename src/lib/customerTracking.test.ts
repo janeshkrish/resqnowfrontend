@@ -39,7 +39,6 @@ const input = (overrides: Partial<TrackingHeadlineInput> = {}): TrackingHeadline
   phase: "way",
   isTowing: false,
   technicianName: "Arun Kumar",
-  requestId: "5502",
   createdAt: new Date(at(21, 31)).toISOString(),
   startedAt: new Date(at(21, 47)).toISOString(),
   elapsedSeconds: 252,
@@ -197,7 +196,7 @@ describe("trackingHeadline", () => {
       sub: "Waiting for Arun to confirm the cash.",
     });
     expect(trackingHeadline(input({ phase: "rate" }))).toMatchObject({ say: "Payment received · ₹110.00", big: "How was Arun?" });
-    expect(trackingHeadline(input({ phase: "cancelled" }))).toMatchObject({ say: "Request #5502", big: "Request cancelled" });
+    expect(trackingHeadline(input({ phase: "cancelled" }))).toMatchObject({ say: "Your request", big: "Request cancelled" });
     expect(trackingHeadline(input({ phase: "other" }))).toMatchObject({ big: "Request status updated", sub: "Your request is being processed." });
   });
 

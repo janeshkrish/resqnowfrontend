@@ -10,7 +10,7 @@ import {
 } from "../api/portalApi";
 import { ago, clock, count, day, initials, paymentMethod, rupees } from "../format";
 import { Btn, Card, Cell, Dialog, Empty, ErrorState, Icon, IconBtn, Kpis, Loading, Note, Pill, PillTabs, Row, Table, Two, usePortalHeader } from "../ui";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 // Pay technicians by UPI, then record the UTR so their app shows it paid.
 
@@ -100,7 +100,7 @@ export default function PayoutsPage() {
                 return (
                   <Row key={row.id} cols="118px minmax(0,1fr) minmax(0,1fr) 84px 212px" label={`Payout for ${row.technicianName}`}>
                     <Cell><Two top={day(row.createdAt)} bottom={`${clock(row.createdAt)} · ${ago(row.createdAt)}`} tone={old ? "warn" : undefined} /></Cell>
-                    <Cell><span className="ap-who"><span className="ap-av is-sm" aria-hidden="true">{initials(row.technicianName)}</span><div><b>{row.technicianName || `#${row.technicianId}`}</b><span>{row.status === "processing" ? "being paid" : row.note || ""}</span></div></span></Cell>
+                    <Cell><span className="ap-who"><span className="ap-av is-sm" aria-hidden="true">{initials(row.technicianName)}</span><div><b>{row.technicianName || `#${shortId(row.technicianId)}`}</b><span>{row.status === "processing" ? "being paid" : row.note || ""}</span></div></span></Cell>
                     <Cell><Upi value={row.upiId} /></Cell>
                     <Cell className="ap-num ap-strong">{rupees(row.amount)}</Cell>
                     <Cell><span className="ap-acts">
@@ -117,7 +117,7 @@ export default function PayoutsPage() {
             <Table label="Technician wallets" testId="wallets" cols="minmax(0,1fr) minmax(0,1.1fr) 96px 96px 96px 150px" minWidth={760} head={["Technician", "UPI ID", { label: "Can withdraw", right: true }, { label: "Earned", right: true }, { label: "Paid out", right: true }, ""]}>
               {walletRows.map((row) => (
                 <Row key={row.technicianId} cols="minmax(0,1fr) minmax(0,1.1fr) 96px 96px 96px 150px" label={`Wallet of ${row.technicianName}`}>
-                  <Cell><Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/technicians/${row.technicianId}?tab=payouts`}>{row.technicianName || `#${row.technicianId}`}</Link></Cell>
+                  <Cell><Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/technicians/${row.technicianId}?tab=payouts`}>{row.technicianName || `#${shortId(row.technicianId)}`}</Link></Cell>
                   <Cell><Upi value={row.upiId} /></Cell>
                   <Cell right className="ap-num ap-strong">{rupees(row.withdrawableBalance)}</Cell>
                   <Cell right className="ap-num">{rupees(row.totalEarned)}</Cell>
@@ -128,12 +128,12 @@ export default function PayoutsPage() {
             </Table>
           )) : null}
           {tab === "payments" ? (unsettled.isError ? <ErrorState error={unsettled.error} /> : !unsettled.data ? <Loading height={240} /> : unsettled.data.data.length === 0 ? <Empty icon="task_alt" title="Every payment is settled" /> : (
-            <Table label="Settlement by payment" testId="by-payment" cols="80px 70px minmax(0,1fr) 96px 100px 150px" minWidth={680} head={["Paid", "Request", "Technician", { label: "Customer paid", right: true }, { label: "Their share", right: true }, ""]}
+            <Table label="Settlement by payment" testId="by-payment" cols="80px 76px minmax(0,1fr) 96px 100px 150px" minWidth={680} head={["Paid", "Request", "Technician", { label: "Customer paid", right: true }, { label: "Their share", right: true }, ""]}
               foot={<span>Payments whose technician share is not settled yet</span>}>
               {unsettled.data.data.map((row) => (
-                <Row key={row.transactionId} cols="80px 70px minmax(0,1fr) 96px 100px 150px" tight label={`Payment ${row.transactionId}`}>
+                <Row key={row.transactionId} cols="80px 76px minmax(0,1fr) 96px 100px 150px" tight label={`Payment ${shortId(row.transactionId)}`}>
                   <Cell className="ap-num ap-faint">{day(row.date)}</Cell>
-                  <Cell className="ap-strong ap-num">{row.requestId ? `#${row.requestId}` : "—"}</Cell>
+                  <Cell className="ap-strong ap-num">{row.requestId ? `#${shortId(row.requestId)}` : "—"}</Cell>
                   <Cell>{row.technician || "—"}</Cell>
                   <Cell right className="ap-num">{rupees(row.amount)}</Cell>
                   <Cell right className="ap-num ap-strong">{rupees(row.technicianAmount)}</Cell>
@@ -147,7 +147,7 @@ export default function PayoutsPage() {
               foot={<><span>ResQNow's share of cash jobs · taken from the next payout, or paid by UPI</span><Btn size="sm" icon="notifications" onClick={() => void remindDues()}>Remind all</Btn></>}>
               {dueRows.map((row) => (
                 <Row key={row.technicianId} cols="minmax(0,1fr) 120px 80px 110px 96px" tight>
-                  <Cell><Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/technicians/${row.technicianId}?tab=payouts`}>{row.name || `#${row.technicianId}`}</Link></Cell>
+                  <Cell><Link className="ap-strong" style={{ textDecoration: "none" }} to={`/admin/technicians/${row.technicianId}?tab=payouts`}>{row.name || `#${shortId(row.technicianId)}`}</Link></Cell>
                   <Cell className="ap-faint">{row.phoneMasked || "—"}</Cell>
                   <Cell right className="ap-num">{count(row.jobs)}</Cell>
                   <Cell className="ap-faint">{row.oldest ? ago(row.oldest) : "—"}</Cell>
@@ -162,7 +162,7 @@ export default function PayoutsPage() {
               {(tab === "requests" ? history.data.data.slice(0, 3) : history.data.data).map((row) => (
                 <Row key={row.id} cols="110px minmax(0,1fr) minmax(0,1.1fr) 96px 150px" tight>
                   <Cell><Two top={day(row.processedAt || row.createdAt)} bottom={`${clock(row.processedAt || row.createdAt)} · ${paymentMethod(row.payoutMethod?.includes("upi") ? "upi" : row.payoutMethod)}`} /></Cell>
-                  <Cell>{row.technicianName || `#${row.technicianId}`}</Cell>
+                  <Cell>{row.technicianName || `#${shortId(row.technicianId)}`}</Cell>
                   <Cell className="ap-num">{row.externalReference || "—"}</Cell>
                   <Cell right className="ap-num ap-strong">{rupees(row.amount)}</Cell>
                   <Cell><span className="ap-row" style={{ gap: 6 }}>{row.processedBy ? row.processedBy.split("@")[0] : ""}<Pill tone={PAID.includes(row.status.toLowerCase()) ? "ok" : "warn"}>{PAID.includes(row.status.toLowerCase()) ? "Paid" : row.status}</Pill></span></Cell>
@@ -184,7 +184,7 @@ export default function PayoutsPage() {
             <Card title="Cash dues to collect" aside={<Btn size="sm" icon="notifications" disabled={!dueRows.length} onClick={() => void remindDues()}>Remind all</Btn>} style={{ gap: 6 }} testId="dues-card">
               <p className="ap-faint" style={{ fontSize: 12, fontWeight: 600 }}>ResQNow's share of cash jobs. Taken from the next payout, or paid by UPI.</p>
               {dueRows.length === 0 ? <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None</p> : dueRows.slice(0, 6).map((row) => (
-                <div key={row.technicianId} className="mn-due"><span className="ap-av is-sm" aria-hidden="true">{initials(row.name)}</span><div><b>{row.name || `#${row.technicianId}`}</b><span>{row.jobs} cash job{row.jobs === 1 ? "" : "s"}{row.oldest ? ` · oldest ${ago(row.oldest).replace(" ago", "")}` : ""}</span></div><em className={row.amount >= 1000 ? "is-warn" : undefined}>{rupees(row.amount)}</em></div>
+                <div key={row.technicianId} className="mn-due"><span className="ap-av is-sm" aria-hidden="true">{initials(row.name)}</span><div><b>{row.name || `#${shortId(row.technicianId)}`}</b><span>{row.jobs} cash job{row.jobs === 1 ? "" : "s"}{row.oldest ? ` · oldest ${ago(row.oldest).replace(" ago", "")}` : ""}</span></div><em className={row.amount >= 1000 ? "is-warn" : undefined}>{rupees(row.amount)}</em></div>
               ))}
             </Card>
           ) : null}
@@ -224,7 +224,7 @@ function PayDialog({ target, onClose }: { target: PayTarget; onClose: () => void
       setBusy(false);
     }
   };
-  const what = target.kind === "payment" ? `their share of #${target.requestId}` : target.kind === "wallet" ? "the whole wallet" : "what they asked to withdraw";
+  const what = target.kind === "payment" ? `their share of #${shortId(target.requestId)}` : target.kind === "wallet" ? "the whole wallet" : "what they asked to withdraw";
   return (
     <Dialog label="Mark payout paid" title={`Mark ${rupees(amount)} paid to ${name || "the technician"}`} width={600} onClose={onClose} testId="pay-dialog"
       sub={target.kind === "withdrawal" ? `Asked ${ago(target.row.createdAt)}. Their wallet goes down by ${rupees(amount)} and the Partner app shows the payout with the UTR.` : `Pays ${what}. The Partner app shows the payout with the UTR.`}

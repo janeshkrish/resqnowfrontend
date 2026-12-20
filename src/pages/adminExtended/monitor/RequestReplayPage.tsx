@@ -1,4 +1,4 @@
-import { recordId, type RecordId } from "@/lib/recordId";
+import { recordId, shortId, type RecordId } from "@/lib/recordId";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -49,7 +49,7 @@ export default function RequestReplayPage() {
       <header className="am-replay-head">
         <Link to="/admin/requests" className="am-btn"><MaterialSymbol name="arrow_back" />All requests</Link>
         <div>
-          <h1>#{requestId}{data ? ` · ${service(data.serviceType)} · replay` : ""}</h1>
+          <h1>#{shortId(requestId)}{data ? ` · ${service(data.serviceType)} · replay` : ""}</h1>
           <p>{data ? [data.customer.name, data.technician?.name, data.address].filter(Boolean).join(" · ") : replay.isLoading ? "Loading…" : ""}</p>
         </div>
       </header>

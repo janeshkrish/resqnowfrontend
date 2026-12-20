@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { apiUrl } from "@/lib/api";
-import { recordId, type RecordId } from "@/lib/recordId";
+import { recordId, shortId, type RecordId } from "@/lib/recordId";
 import { addAdminTechnicianNote, getAdminTechnicianLoginActivity, sendAdminTechnicianLoginReminder } from "@/pages/adminExtended/api/adminExtendedApi";
 import { getTechnicianRecord } from "@/pages/adminExtended/api/adminMonitorApi";
 import { useAdminEvents } from "@/pages/adminExtended/monitor/adminLive";
@@ -82,7 +82,7 @@ export default function TechnicianPage() {
         <div className="pp-id">
           <span className="pp-name">{t.name}{owner ? ` · ${owner}` : ""}{t.status === "approved" ? <Icon name="verified" /> : null}{hidden ? <Pill tone="warn" icon="visibility_off">Hidden</Pill> : null}</span>
           <span className="pp-meta">
-            <span className={t.onDuty ? "pp-duty" : "ap-faint"}>{t.onDuty ? <i aria-hidden="true" /> : null}{t.onDuty ? (t.currentRequestId ? `On duty · on job #${t.currentRequestId}` : "On duty · free") : "Off duty"}</span>
+            <span className={t.onDuty ? "pp-duty" : "ap-faint"}>{t.onDuty ? <i aria-hidden="true" /> : null}{t.onDuty ? (t.currentRequestId ? `On duty · on job #${shortId(t.currentRequestId)}` : "On duty · free") : "Off duty"}</span>
             {t.serviceType ? <span><Icon name="build" />{service(t.serviceType)}</span> : null}
             {t.place ? <span><Icon name="location_on" />{t.place}</span> : null}
             {t.joinedAt ? <span><Icon name="calendar_month" />Joined {dateLong(t.joinedAt)}</span> : null}

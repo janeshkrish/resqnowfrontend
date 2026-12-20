@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/recordId";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,7 +27,7 @@ function nowCell(row: TechnicianRow) {
     const tone = now.alert ? (now.alert.code === "gps_inactive" ? "is-bad" : "is-warn") : "";
     return (
       <span className={`pp-now ${tone}`}><span className={`ap-dot ${now.alert ? (tone === "is-bad" ? "is-bad" : "is-warn") : "is-go"}`} aria-hidden="true" />
-        <div><b>{now.alert ? now.alert.text : "On a job"}</b><span>#{now.jobId} · {service(now.jobService)}</span></div></span>
+        <div><b>{now.alert ? now.alert.text : "On a job"}</b><span>#{shortId(now.jobId)} · {service(now.jobService)}</span></div></span>
     );
   }
   if (now.state === "free") return <span className="pp-now"><span className="ap-dot is-ok" aria-hidden="true" /><div><b>On duty, free</b><span>{row.area || "waiting for a job"}</span></div></span>;
@@ -81,7 +82,7 @@ export default function TechniciansPage() {
       const head = ["Id", "Name", "Owner", "Phone", "State", "District", "Area", "Radius (km)", "Services", "Vehicles", "Now", "Hidden", "Jobs (30 days)", "On time", "Rating", "Reviews", "Accepts", "On duty today (min)", "Dues", "Joined"];
       const lines = [head.join(",")].concat(rows.map((row) => [
         row.id, row.name, row.owner, row.phoneMasked, row.place?.state, row.place?.district, row.place?.area ?? row.area, row.radiusKm, row.services.map(service).join("; "), row.vehicles.join("; "),
-        row.now.state === "on_job" ? `On job #${row.now.jobId}` : row.now.state === "free" ? "On duty, free" : "Offline", row.hidden ? "yes" : "no",
+        row.now.state === "on_job" ? `On job #${shortId(row.now.jobId)}` : row.now.state === "free" ? "On duty, free" : "Offline", row.hidden ? "yes" : "no",
         row.jobs30, row.onTimeRate == null ? "" : Math.round(row.onTimeRate * 100) + "%", row.rating, row.reviews, row.acceptRate == null ? "" : Math.round(row.acceptRate * 100) + "%",
         row.onDutyTodayMinutes, row.dues, row.joinedAt,
       ].map(csvCell).join(",")));

@@ -10,7 +10,7 @@ import { CityMap, type CityPin } from "../CityMap";
 import { ago, count, rupees, service } from "../format";
 import { PORTAL_EVENTS } from "../AdminPortalLayout";
 import { Btn, Columns, ErrorState, HBars, Icon, Kpis, KV, Loading, usePortalHeader } from "../ui";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const india = (ms: number) => new Date(ms + 330 * 60_000);
@@ -22,12 +22,12 @@ function pinFor(request: MonitorRequest, now: number, open: (id: RecordId) => vo
   if (lat == null || lng == null) return null;
   const attention = attentionOf(request, now);
   const towing = /tow/i.test(request.serviceType || "");
-  const base = { id: `r${request.id}`, lat, lng, label: `#${request.id} ${service(request.serviceType)}`, onClick: () => open(request.id) };
-  if (attention) return { ...base, tone: "warn", icon: attention.code.includes("gps") ? "location_off" : "warning", tag: `#${request.id} · ${attention.label}`, tagWarn: true };
-  if (request.phase === "finding" || request.phase === "offered") return { ...base, tone: "hot", icon: "radar", tag: `#${request.id} · finding` };
+  const base = { id: `r${request.id}`, lat, lng, label: `#${shortId(request.id)} ${service(request.serviceType)}`, onClick: () => open(request.id) };
+  if (attention) return { ...base, tone: "warn", icon: attention.code.includes("gps") ? "location_off" : "warning", tag: `#${shortId(request.id)} · ${attention.label}`, tagWarn: true };
+  if (request.phase === "finding" || request.phase === "offered") return { ...base, tone: "hot", icon: "radar", tag: `#${shortId(request.id)} · finding` };
   if (request.phase === "on_the_way" || request.phase === "accepted" || request.phase === "towing") {
     const minutes = request.live?.etaSeconds != null ? `${Math.max(1, Math.round(request.live.etaSeconds / 60))} min` : null;
-    return { ...base, tone: "", icon: towing ? "auto_towing" : "two_wheeler", tag: minutes ? `#${request.id} · ${minutes}` : null };
+    return { ...base, tone: "", icon: towing ? "auto_towing" : "two_wheeler", tag: minutes ? `#${shortId(request.id)} · ${minutes}` : null };
   }
   if (request.phase === "arrived") return { ...base, tone: "ok", icon: "check" };
   if (request.phase === "payment_due") return { ...base, tone: "soft", icon: "payments" };
@@ -151,7 +151,7 @@ function NeedsYou({ now, attention, today, loading }: { now: number; attention: 
     const line = liveLine(request, now);
     items.push({
       key: `r${request.id}`, tone: "is-warn", icon: flag?.code.includes("gps") ? "location_off" : "warning",
-      title: `#${request.id} · ${request.technician?.name || "Technician"}: ${flag ? ALERT_SHORT[flag.code] || flag.label : ""}`.replace(/: $/, ""),
+      title: `#${shortId(request.id)} · ${request.technician?.name || "Technician"}: ${flag ? ALERT_SHORT[flag.code] || flag.label : ""}`.replace(/: $/, ""),
       sub: `${service(request.serviceType)} for ${request.customer.name || "a customer"} · ${line.main}`,
       action: "Open", go: () => navigate(`/admin/live?open=${request.id}`),
     });

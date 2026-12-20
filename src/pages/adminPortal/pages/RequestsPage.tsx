@@ -1,4 +1,4 @@
-import { recordId } from "@/lib/recordId";
+import { recordId, shortId } from "@/lib/recordId";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ const SERVICES = [
 ];
 const PAYMENTS = [{ value: "", label: "Any payment" }, { value: "online", label: "Online" }, { value: "cash", label: "Cash" }, { value: "unpaid", label: "Not paid" }];
 const PRIORITIES = [{ value: "", label: "Any priority" }, { value: "high", label: "High priority" }, { value: "normal", label: "Normal" }];
-const COLS = "96px minmax(0,1.15fr) minmax(0,1.1fr) minmax(0,1fr) 104px 60px 108px 120px 112px 20px";
+const COLS = "112px minmax(0,1.15fr) minmax(0,1.1fr) minmax(0,1fr) 104px 60px 108px 120px 112px 20px";
 
 export function paymentPill(row: Pick<RequestRow, "payment" | "phase">): { label: string; tone: Tone } | null {
   const method = row.payment.method ? paymentMethod(row.payment.method) : null;
@@ -120,18 +120,18 @@ export default function RequestsPage() {
       {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : !data ? <Loading height={420} label="Loading requests" /> : data.rows.length === 0 ? (
         <Empty icon="search_off" title="No requests match" sub={`Nothing ${tab === "all" ? "" : `under ${tabs.find((item) => item.key === tab)?.label} `}in ${range}. Try other filters.`} />
       ) : (
-        <Table label="All requests" testId="requests-table" cols={COLS} minWidth={1060}
+        <Table label="All requests" testId="requests-table" cols={COLS} minWidth={1076}
           head={["Request", "Customer", "Service and area", "Technician", "Arrived", "Work", "Fare", "Payment", "Status", ""]}
           foot={<><span>{(data.page - 1) * data.limit + 1}–{Math.min(data.total, data.page * data.limit)} of {data.total} in {range}</span><Pager page={data.page} totalPages={data.totalPages} onPage={setPage} /></>}>
           {data.rows.map((row) => {
             const state = statusOf(row.phase, row.status);
             const pay = paymentPill(row);
             return (
-              <Row key={row.id} cols={COLS} selected={openId != null && String(openId) === String(row.id)} label={`Request ${row.id}`} onClick={() => navigate(`/admin/requests/${row.id}`)}>
-                <Cell><span className="ap-two"><b>#{row.id}{row.priority === "high" ? <span className="ap-pill is-hot" style={{ height: 18, padding: "0 6px", fontSize: 10.5, marginLeft: 6 }}>High</span> : null}</b><span>{dayAndTime(row.createdAt)}</span></span></Cell>
+              <Row key={row.id} cols={COLS} selected={openId != null && String(openId) === String(row.id)} label={`Request ${shortId(row.id)}`} onClick={() => navigate(`/admin/requests/${row.id}`)}>
+                <Cell><span className="ap-two"><b>#{shortId(row.id)}{row.priority === "high" ? <span className="ap-pill is-hot" style={{ height: 18, padding: "0 6px", fontSize: 10.5, marginLeft: 6 }}>High</span> : null}</b><span>{dayAndTime(row.createdAt)}</span></span></Cell>
                 <Cell><span className="rq-cust"><span className="ap-thumb"><img src={vehiclePicture(row.vehicleType)} alt="" /></span><div><b>{row.customer?.name || "—"}</b><span>{row.vehicleModel || row.vehicleType || "—"}</span></div></span></Cell>
                 <Cell><Two top={service(row.service)} bottom={row.area || "—"} /></Cell>
-                <Cell>{row.technician ? <span className="ap-who"><span className="ap-av is-sm" aria-hidden="true">{initials(row.technician.name)}</span><div><b>{row.technician.name || `#${row.technician.id}`}</b><span>{row.technician.rating != null ? `★ ${row.technician.rating}` : "No rating"}</span></div></span> : <span className="ap-faint">None yet</span>}</Cell>
+                <Cell>{row.technician ? <span className="ap-who"><span className="ap-av is-sm" aria-hidden="true">{initials(row.technician.name)}</span><div><b>{row.technician.name || `#${shortId(row.technician.id)}`}</b><span>{row.technician.rating != null ? `★ ${row.technician.rating}` : "No rating"}</span></div></span> : <span className="ap-faint">None yet</span>}</Cell>
                 <Cell>{arrival(row)}</Cell>
                 <Cell className="ap-num">{duration(row.workMinutes)}</Cell>
                 <Cell><Two top={rupees(row.fare)} bottom={row.margin != null ? `ResQNow ${rupees(row.margin)}` : row.phase === "cancelled" ? "nothing charged" : "—"} /></Cell>

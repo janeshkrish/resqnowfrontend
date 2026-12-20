@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/recordId";
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
@@ -313,7 +314,9 @@ const RequestTracking = () => {
   useEffect(() => {
     const status = normalizeRequestStatus(request?.status);
     const paymentStatus = normalizeRequestPaymentStatus(request?.payment_status);
-    if ((status === "completed" || status === "payment_pending") && paymentStatus === "pending") {
+    // Payment is asked for only while the job awaits it. "completed" means settled (the server refuses
+    // to take payment for it), and a live update can bring that status before the payment status.
+    if (status === "payment_pending" && paymentStatus === "pending") {
       setShowPayment(true);
       return;
     }
@@ -394,6 +397,12 @@ const RequestTracking = () => {
       });
       const body = (await res.json().catch(() => ({}))) as PaymentQuoteResponse & { error?: string };
 
+      if (res.status === 409 && /already paid/i.test(String(body?.error || ""))) {
+        // Settled meanwhile (cash confirmed, or the payment went through): show where things stand.
+        setShowPayment(false);
+        refresh();
+        return null;
+      }
       if (!res.ok) {
         throw new Error(body?.error || "Failed to fetch payment quote");
       }
@@ -593,7 +602,7 @@ const RequestTracking = () => {
         amount: orderData.amount,
         currency: orderData.currency,
         name: "ResQNow",
-        description: `Payment for Service #${request.id}`,
+        description: `Payment for Service #${shortId(request.id)}`,
         order_id: orderData.id,
         handler: async (response: any) => {
           try {
@@ -1049,7 +1058,6 @@ const RequestTracking = () => {
     phase,
     isTowing: isTowingRequest,
     technicianName: technician?.name,
-    requestId: String(request?.id ?? requestId),
     createdAt: request?.created_at,
     startedAt: request?.started_at,
     elapsedSeconds,
@@ -1214,7 +1222,7 @@ const RequestTracking = () => {
     cancelClosedNote: isCancelClosed(status)
       ? "Cancelling closed when your technician set off. If something is wrong, contact support."
       : null,
-    requestLine: [`Request #${request?.id ?? requestId}`, sentAt ? `sent at ${sentAt}` : null].filter(Boolean).join(" · "),
+    requestLine: [`Request #${shortId(request?.id ?? requestId)}`, sentAt ? `sent at ${sentAt}` : null].filter(Boolean).join(" · "),
   };
   if (phase === "search") {
     cardProps.finding = {

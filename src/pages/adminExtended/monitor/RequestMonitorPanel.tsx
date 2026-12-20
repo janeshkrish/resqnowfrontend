@@ -16,7 +16,7 @@ import {
 import { addRequestNote, getRequestMonitor, type MonitorDetail, type TimelineItem } from "../api/adminMonitorApi";
 import { useAdminEvents, useNow, useRequestLive } from "./adminLive";
 import { ago, attentionOf, chipOf, clock, initials, minutesLabel, money, PHASE_LABEL, runningFor, service } from "./monitorFormat";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 const ACTIVE = new Set(["accepted", "on_the_way", "arrived", "working", "towing"]);
 
@@ -116,10 +116,10 @@ export default function RequestMonitorPanel({ requestId, onClose }: { requestId:
   return (
     <div className="am-overlay">
       <button type="button" className="am-scrim" aria-label="Close the monitor" onClick={onClose} />
-      <aside className="am-panel" role="dialog" aria-modal="true" aria-label={`Monitor request ${requestId}`} data-testid="request-monitor">
+      <aside className="am-panel" role="dialog" aria-modal="true" aria-label={`Monitor request ${shortId(requestId)}`} data-testid="request-monitor">
         <div className="am-ph">
           <div>
-            <h2>#{requestId}{data ? ` · ${service(data.serviceType)}` : ""}</h2>
+            <h2>#{shortId(requestId)}{data ? ` · ${service(data.serviceType)}` : ""}</h2>
             <span>{data ? [data.customer.name, data.vehicleModel, data.address, `requested ${clock(data.createdAt)}`].filter(Boolean).join(" · ") : "Loading…"}</span>
           </div>
           {chip ? (
@@ -304,7 +304,7 @@ export default function RequestMonitorPanel({ requestId, onClose }: { requestId:
 
             {confirm === "reassign" ? (
               <div className="am-confirm" role="alertdialog" aria-label="Reassign this job">
-                <p><b>Reassign #{requestId}?</b> {tech ? `${tech.name} is taken off the job and ` : ""}the nearest free technicians get the offer.</p>
+                <p><b>Reassign #{shortId(requestId)}?</b> {tech ? `${tech.name} is taken off the job and ` : ""}the nearest free technicians get the offer.</p>
                 <div>
                   <button type="button" className="am-btn" onClick={() => setConfirm(null)}>Keep {tech ? tech.name.split(" ")[0] : "it"}</button>
                   <button type="button" className="am-btn is-hot" disabled={busy === "reassign"} onClick={() => void run("reassign", () => reassignCommandCenterJob({ requestId }), "Reassigned").then(() => setConfirm(null))}>Reassign</button>
@@ -314,7 +314,7 @@ export default function RequestMonitorPanel({ requestId, onClose }: { requestId:
 
             {confirm === "close" ? (
               <div className="am-confirm" role="alertdialog" aria-label="Close this request">
-                <p><b>Close #{requestId}?</b> The customer and technician are told it is cancelled.</p>
+                <p><b>Close #{shortId(requestId)}?</b> The customer and technician are told it is cancelled.</p>
                 <input value={closeReason} onChange={(event) => setCloseReason(event.target.value)} placeholder="Reason (required)" aria-label="Reason for closing" />
                 <div>
                   <button type="button" className="am-btn" onClick={() => setConfirm(null)}>Keep it open</button>

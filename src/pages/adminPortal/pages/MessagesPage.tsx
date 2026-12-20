@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { recordId, type RecordId } from "@/lib/recordId";
+import { recordId, shortId, type RecordId } from "@/lib/recordId";
 
 import { listAudit, listTechnicians, sendAnnouncement, sendToTechnicians, sendUrgent, type TechnicianRow, type TechnicianTab } from "../api/portalApi";
 import { actionWords, clock, day, initials, service } from "../format";
 import { Btn, Card, Cell, Check, Empty, ErrorState, Icon, Loading, Note, Radio, Row, SearchBox, Select, Table, Two, usePortalHeader } from "../ui";
 
-// Pasted technician IDs: UUIDs, or older numeric IDs, separated by spaces, commas or new lines.
-const pastedTechnicianIds = (text: string): RecordId[] => [
-  ...new Set(text.split(/[\s,;]+/).map((token) => recordId(token.replace(/^#/, ""))).filter((id): id is RecordId => id != null)),
+// Pasted technician IDs: the short codes shown in the list, UUIDs, or older numeric IDs, separated by spaces, commas or new lines.
+const pastedTechnicianIds = (text: string, everyone: TechnicianRow[]): RecordId[] => [
+  ...new Set(text.split(/[\s,;]+/).map((raw) => {
+    const token = raw.replace(/^#/, "");
+    return everyone.find((row) => shortId(row.id) === token.toUpperCase())?.id ?? recordId(token);
+  }).filter((id): id is RecordId => id != null)),
 ];
 
 // Tell technicians something. Urgent ones also make a sound. Every message is saved in the audit log.
@@ -53,13 +56,13 @@ export default function MessagesPage() {
   useEffect(() => { if (kind === "urgent") setWho("all"); }, [kind]);
   useEffect(() => { setConfirm(false); }, [who, kind, title, message, picked, state, serviceKey]);
 
-  const pastedIds = useMemo(() => pastedTechnicianIds(pasted), [pasted]);
+  const pastedIds = useMemo(() => pastedTechnicianIds(pasted, everyone.data || []), [pasted, everyone.data]);
   const pickIds = [...new Set([...picked, ...pastedIds])];
   const targets = who === "all" ? null : who === "filter" ? (filtered.data || []).map((row) => row.id) : pickIds;
   const reach = who === "all" ? everyone.data?.length ?? null : targets?.length ?? 0;
   const ready = title.trim() && message.trim() && message.length <= MAX && (who === "all" || (targets && targets.length > 0));
-  const nameOf = (id: RecordId) => everyone.data?.find((row) => row.id === id)?.name || `#${id}`;
-  const list = (everyone.data || []).filter((row) => !find.trim() || [row.name, row.owner, String(row.id), row.phoneMasked].some((value) => String(value || "").toLowerCase().includes(find.trim().toLowerCase())));
+  const nameOf = (id: RecordId) => everyone.data?.find((row) => row.id === id)?.name || `#${shortId(id)}`;
+  const list = (everyone.data || []).filter((row) => !find.trim() || [row.name, row.owner, String(row.id), row.phoneMasked].some((value) => String(value || "").toLowerCase().includes(find.trim().replace(/^#/, "").toLowerCase())));
 
   const send = async () => {
     setSending(true);
@@ -103,7 +106,7 @@ export default function MessagesPage() {
           ) : null}
           {who === "pick" ? (
             <>
-              {pickIds.length ? <div className="ex-tags" aria-label="Chosen">{pickIds.map((id) => <span key={id}>{nameOf(id)} #{id}<button type="button" aria-label={`Remove ${nameOf(id)}`} onClick={() => { setPicked(picked.filter((item) => item !== id)); setPasted(pastedIds.filter((item) => item !== id).join(", ")); }}><Icon name="close" /></button></span>)}</div> : null}
+              {pickIds.length ? <div className="ex-tags" aria-label="Chosen">{pickIds.map((id) => <span key={id}>{nameOf(id)} #{shortId(id)}<button type="button" aria-label={`Remove ${nameOf(id)}`} onClick={() => { setPicked(picked.filter((item) => item !== id)); setPasted(pastedIds.filter((item) => item !== id).map(shortId).join(", ")); }}><Icon name="close" /></button></span>)}</div> : null}
               <div className="ex-pick" data-testid="picker">
                 <div className="ex-pick-row is-head">
                   <Check on={list.length > 0 && list.every((row) => picked.includes(row.id))} label="Select all shown" onChange={(on) => setPicked(on ? [...new Set([...picked, ...list.map((row) => row.id)])] : picked.filter((id) => !list.some((row) => row.id === id)))} />
@@ -113,12 +116,12 @@ export default function MessagesPage() {
                 {everyone.isLoading ? <Loading height={120} /> : list.slice(0, 50).map((row) => (
                   <div key={row.id} className="ex-pick-row">
                     <Check on={picked.includes(row.id)} label={`Pick ${row.name}`} onChange={(on) => setPicked(on ? [...picked, row.id] : picked.filter((id) => id !== row.id))} />
-                    <span className="ap-who"><span className="ap-av is-sm" aria-hidden="true">{initials(row.name)}</span><div><b>{row.name}</b><span>#{row.id} · {row.services.map(service).join(", ").toLowerCase()}</span></div></span>
+                    <span className="ap-who"><span className="ap-av is-sm" aria-hidden="true">{initials(row.name)}</span><div><b>{row.name}</b><span>#{shortId(row.id)} · {row.services.map(service).join(", ").toLowerCase()}</span></div></span>
                     <small>{row.now.state === "on_job" ? "On a job" : row.now.state === "free" ? "On duty" : "Offline"}</small>
                   </div>
                 ))}
               </div>
-              <div className="ap-field"><label htmlFor="msg-ids">Or paste technician IDs</label><input id="msg-ids" value={pasted} placeholder="7, 12, 18, 34" onChange={(event) => setPasted(event.target.value)} /><small>As the old Notifications page took them.</small></div>
+              <div className="ap-field"><label htmlFor="msg-ids">Or paste technician IDs</label><input id="msg-ids" value={pasted} placeholder="0896F0, 3C41AB" onChange={(event) => setPasted(event.target.value)} /><small>The codes shown under each name.</small></div>
             </>
           ) : null}
           <div className="ms-two">

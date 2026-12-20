@@ -4,7 +4,7 @@ import { toast } from "sonner";
 
 import { createCustomer, deleteCustomer, updateCustomer } from "./api/portalApi";
 import { Btn, Dialog, Note } from "./ui";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 // Adding, editing and deleting customer accounts, as the old portal allowed: name, email and password.
 
@@ -96,7 +96,7 @@ export function EditCustomerDialog({ customer, onClose, onDeleted }: {
       <div className="ap-field"><label htmlFor="e-sign">Email and phone</label><input id="e-sign" readOnly value={[customer.email, customer.phoneMasked].filter(Boolean).join(" · ") || "—"} style={{ background: "#F9FAFB", color: "#667085" }} /><small>Not changed here; they sign in with these.</small></div>
       <div className="ex-danger">
         <div className="ex-row">
-          <div><b>Delete this customer</b><span>Removes the account with their saved vehicles, reviews and invoices, for good.{live ? ` Not possible during a live request: they are on #${customer.liveRequestId} now.` : ""}</span></div>
+          <div><b>Delete this customer</b><span>Removes the account with their saved vehicles, reviews and invoices, for good.{live ? ` Not possible during a live request: they are on #${shortId(customer.liveRequestId)} now.` : ""}</span></div>
           {confirming ? <Btn variant="hot" icon="delete" disabled={busy != null || live} onClick={() => void remove()}>{busy === "delete" ? "Deleting…" : "Yes, delete for good"}</Btn>
             : <Btn variant="danger" icon="delete" disabled={live} onClick={() => setConfirming(true)}>Delete</Btn>}
         </div>

@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
-import { recordId, type RecordId } from "@/lib/recordId";
+import { recordId, shortId, type RecordId } from "@/lib/recordId";
 import { getTechnicianJobs, getTechnicianRecord, getTechnicianReviews, type TechnicianRecord } from "../api/adminMonitorApi";
 import { useAdminEvents } from "./adminLive";
 import { clock, dayAndTime, initials, money, PHASE_LABEL, service } from "./monitorFormat";
@@ -120,7 +120,7 @@ export function Jobs({ technicianId, onOpen }: { technicianId: RecordId; onOpen:
           return (
             <div key={j.id} className="at-tr is-jobs" role="row">
               <span className="is-faint">{dayAndTime(j.createdAt)}</span>
-              <span className="is-strong is-num">{active ? <button type="button" className="at-link" onClick={() => onOpen(j.id)}>#{j.id}</button> : <Link to={`/admin/requests/${j.id}/replay`}>#{j.id}</Link>}</span>
+              <span className="is-strong is-num">{active ? <button type="button" className="at-link" onClick={() => onOpen(j.id)}>#{shortId(j.id)}</button> : <Link to={`/admin/requests/${j.id}/replay`}>#{shortId(j.id)}</Link>}</span>
               <span>{j.customer}</span>
               <span>{service(j.serviceType)}</span>
               <span className="is-num">{j.distanceKm != null ? `${j.distanceKm} km` : "—"}</span>
@@ -175,7 +175,7 @@ export function Reliability({ record, onOpen }: { record: TechnicianRecord; onOp
             .map((c) => (
               <div key={`${c.who}-${c.requestId}`} className="at-tr is-cancel" role="row">
                 <span className="is-faint">{dayAndTime(c.at)}</span>
-                <span className="is-strong is-num"><Link to={`/admin/requests/${c.requestId}/replay`}>#{c.requestId}</Link></span>
+                <span className="is-strong is-num"><Link to={`/admin/requests/${c.requestId}/replay`}>#{shortId(c.requestId)}</Link></span>
                 <span><span className={`at-pill${c.who === "Admin" ? " is-bad" : ""}`}>{c.who}</span></span>
                 <span>{c.reason || "No reason given"}</span>
               </div>
@@ -201,7 +201,7 @@ export function Reliability({ record, onOpen }: { record: TechnicianRecord; onOp
           {r.late.length === 0 ? <p className="am-empty">No late arrivals recorded.</p> : null}
           {r.late.map((l) => (
             <div key={l.requestId} className="at-tr is-late" role="row">
-              <span><button type="button" className="at-link" onClick={() => onOpen(l.requestId)}>#{l.requestId}</button> <span className="is-faint">{dayAndTime(l.arrivedAt).split(" ")[0]}</span></span>
+              <span><button type="button" className="at-link" onClick={() => onOpen(l.requestId)}>#{shortId(l.requestId)}</button> <span className="is-faint">{dayAndTime(l.arrivedAt).split(" ")[0]}</span></span>
               <span className="is-num">{clock(l.promisedAt)} → {clock(l.arrivedAt)}</span>
               <span className="is-warn is-num">{l.lateMinutes} min</span>
               <span>{service(l.serviceType)}</span>
@@ -236,7 +236,7 @@ export function Reviews({ record, technicianId }: { record: TechnicianRecord; te
             <div className="at-review-top">
               <span className="at-stars">{stars(r.rating)}</span>
               <b>{r.customer}</b>
-              <span>{[dayAndTime(r.createdAt), service(r.serviceType), r.requestId ? `#${r.requestId}` : null].filter(Boolean).join(" · ")}</span>
+              <span>{[dayAndTime(r.createdAt), service(r.serviceType), r.requestId ? `#${shortId(r.requestId)}` : null].filter(Boolean).join(" · ")}</span>
             </div>
             <p className={r.comment ? "" : "is-empty"}>{r.comment || "No comment left"}</p>
           </div>
@@ -281,7 +281,7 @@ export default function TechnicianRecordPage() {
             <div className="at-id">
               <span className="at-name"><h1>{t.name}</h1>{t.status === "approved" || t.status === "verified" ? <MaterialSymbol name="verified" /> : null}</span>
               <span className="at-meta">
-                <span className={t.onDuty ? "at-duty" : "at-duty is-off"}><i aria-hidden="true" />{t.onDuty ? (t.currentRequestId ? `On duty · on job #${t.currentRequestId}` : "On duty · free") : "Off duty"}</span>
+                <span className={t.onDuty ? "at-duty" : "at-duty is-off"}><i aria-hidden="true" />{t.onDuty ? (t.currentRequestId ? `On duty · on job #${shortId(t.currentRequestId)}` : "On duty · free") : "Off duty"}</span>
                 {t.serviceType ? <span><MaterialSymbol name="build" />{service(t.serviceType)}</span> : null}
                 {t.place ? <span><MaterialSymbol name="location_on" />{t.place}</span> : null}
                 {t.joinedAt ? <span><MaterialSymbol name="calendar_month" />Joined {new Date(t.joinedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</span> : null}

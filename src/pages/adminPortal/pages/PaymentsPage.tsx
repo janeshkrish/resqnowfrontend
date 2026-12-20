@@ -8,7 +8,7 @@ import { downloadFinanceCsv, getFlaggedPayments, getPaymentDiagnostics, getPayme
 import { clock, day, paymentMethod, percent, rupees, service } from "../format";
 import { PaymentChecks } from "../PaymentChecks";
 import { Btn, Cell, Empty, ErrorState, Icon, Kpis, Loading, Note, Panel, Pill, PillTabs, Row, SearchBox, Strip, Table, Timeline, UnderTabs, usePortalHeader, type Tone } from "../ui";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 // Every rupee in, matched to its request and its technician, with the old Payment Logs checks and refunds.
 
@@ -84,7 +84,7 @@ export default function PaymentsPage() {
         ]} />
       ) : today.isError ? <ErrorState error={today.error} /> : <Loading height={96} />}
       {look.length ? (
-        <div className="mn-banner"><Icon name="warning" /><span><b>{look.length} payment{look.length === 1 ? " needs" : "s need"} a look:</b> {look.slice(0, 3).map((row) => `#${row.service_request_id} ${!row.checks.request_paid_consistent ? "paid but not marked paid" : !row.checks.payment_method_consistent ? "method does not match" : (FLAG[flags.get(String(row.payment_id)) || ""] || "flagged").toLowerCase()}`).join(" · ")}</span>
+        <div className="mn-banner"><Icon name="warning" /><span><b>{look.length} payment{look.length === 1 ? " needs" : "s need"} a look:</b> {look.slice(0, 3).map((row) => `#${shortId(row.service_request_id)} ${!row.checks.request_paid_consistent ? "paid but not marked paid" : !row.checks.payment_method_consistent ? "method does not match" : (FLAG[flags.get(String(row.payment_id)) || ""] || "flagged").toLowerCase()}`).join(" · ")}</span>
           <Btn size="sm" onClick={() => setTab("look")}>Review</Btn></div>
       ) : null}
       <div className="ap-bar">
@@ -108,7 +108,7 @@ export default function PaymentsPage() {
             return (
               <Row key={row.payment_id} cols={cols} tight tone={needsLook(row) ? "risk" : undefined} label={`Payment for request ${row.service_request_id}`} onClick={() => setParams({ request: String(row.service_request_id) })}>
                 <Cell className="ap-num ap-faint">{day(row.payment_created_at) === "Today" ? clock(row.payment_created_at) : day(row.payment_created_at)}</Cell>
-                <Cell className="ap-strong ap-num">#{row.service_request_id}</Cell>
+                <Cell className="ap-strong ap-num">#{shortId(row.service_request_id)}</Cell>
                 <Cell>{row.customer_name || "—"}</Cell>
                 <Cell>{row.technician_name || <span className="ap-faint">None</span>}</Cell>
                 <Cell>{paymentMethod(row.payment_method)}</Cell>
@@ -137,8 +137,8 @@ function PaymentPanel({ requestId, initialTab, onClose }: { requestId: RecordId;
   const amount = num(payment?.amount);
   const online = payment && String(payment.payment_method || "").toLowerCase() === "razorpay";
   return (
-    <Panel label={`Payment for request ${requestId}`} testId="payment-panel" width={820} onClose={onClose}
-      title={<>#{requestId}{payment ? ` · ${rupees(amount)} ${paymentMethod(payment.payment_method)}` : ""}</>}
+    <Panel label={`Payment for request ${shortId(requestId)}`} testId="payment-panel" width={820} onClose={onClose}
+      title={<>#{shortId(requestId)}{payment ? ` · ${rupees(amount)} ${paymentMethod(payment.payment_method)}` : ""}</>}
       sub={diagnostics.data ? [service(diagnostics.data.request.service_type), diagnostics.data.request.status, payment?.created_at ? `${day(payment.created_at)} ${clock(payment.created_at)}` : null].filter(Boolean).join(" · ") : "Loading"}
       actions={<Link className="ap-btn is-sm" to={`/admin/requests/${requestId}`}><Icon name="open_in_new" />Open request</Link>}
       strip={<>

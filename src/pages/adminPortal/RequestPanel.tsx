@@ -12,7 +12,7 @@ import { AssignDialog } from "./AssignDialog";
 import { clock, dayAndTime, dispatchReason, duration, initials, paymentMethod, rupees, service } from "./format";
 import { PaymentChecks } from "./PaymentChecks";
 import { Btn, Dialog, ErrorState, Icon, KV, Loading, Note, Panel, Pill, Radio, Strip, Timeline, UnderTabs, type TimelineItem, type Tone } from "./ui";
-import type { RecordId } from "@/lib/recordId";
+import { shortId, type RecordId } from "@/lib/recordId";
 
 // One request, start to end: what happened, who dispatch could offer it to, and its payment checks.
 
@@ -65,9 +65,9 @@ export default function RequestPanel({ requestId, onClose, initialTab = "story" 
   const r = replay.data;
   const d = details.data;
   if (replay.isError) {
-    return <Panel label={`Request ${requestId}`} title={`#${requestId}`} onClose={onClose} testId="request-panel"><div className="ap-pcol"><ErrorState error={replay.error} onRetry={() => void replay.refetch()} /></div></Panel>;
+    return <Panel label={`Request ${requestId}`} title={`#${shortId(requestId)}`} onClose={onClose} testId="request-panel"><div className="ap-pcol"><ErrorState error={replay.error} onRetry={() => void replay.refetch()} /></div></Panel>;
   }
-  if (!r) return <Panel label={`Request ${requestId}`} title={`#${requestId}`} onClose={onClose} testId="request-panel"><div className="ap-pcol"><Loading height={360} label="Loading the request" /></div></Panel>;
+  if (!r) return <Panel label={`Request ${requestId}`} title={`#${shortId(requestId)}`} onClose={onClose} testId="request-panel"><div className="ap-pcol"><Loading height={360} label="Loading the request" /></div></Panel>;
 
   const live = !LIVE_DONE.has(r.phase);
   const state = statusOf(r.phase, r.status);
@@ -79,7 +79,7 @@ export default function RequestPanel({ requestId, onClose, initialTab = "story" 
   const markHigh = async () => {
     try {
       await markAdminRequestHighPriority({ requestId, note: "Marked from the request panel" });
-      toast.success(`#${requestId} marked high priority`);
+      toast.success(`#${shortId(requestId)} marked high priority`);
       await queryClient.invalidateQueries({ queryKey: ["portal"] });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not mark it.");
@@ -88,8 +88,8 @@ export default function RequestPanel({ requestId, onClose, initialTab = "story" 
 
   return (
     <>
-      <Panel label={`Request ${requestId}`} testId="request-panel" width={820} onClose={onClose}
-        title={<>#{requestId} · {service(r.serviceType)}</>} badge={<Pill tone={state.tone}>{state.label}</Pill>} sub={sub}
+      <Panel label={`Request ${shortId(requestId)}`} testId="request-panel" width={820} onClose={onClose}
+        title={<>#{shortId(requestId)} · {service(r.serviceType)}</>} badge={<Pill tone={state.tone}>{state.label}</Pill>} sub={sub}
         actions={<>
           {high ? <Pill tone="hot" icon="flag">High priority</Pill> : <Btn size="sm" icon="flag" onClick={() => void markHigh()}>Mark high priority</Btn>}
           {!live ? <Btn size="sm" icon="replay" onClick={() => navigate(`/admin/requests/${requestId}/replay`)}>Replay route</Btn> : null}
@@ -237,7 +237,7 @@ function Dispatch({ audit, loading, error, live, onAssign, onWiden }: { audit: D
           const offer = row.dispatch_offer_status ? OFFER[row.dispatch_offer_status] || [row.dispatch_offer_status, ""] : null;
           return (
             <div key={row.technician_id} role="row" className="ap-tr is-tight" style={{ gridTemplateColumns: grid }}>
-              <span role="cell" className="ap-who"><span className="ap-av is-sm" aria-hidden="true">{initials(row.name)}</span><div><b>{row.name || `#${row.technician_id}`}</b><span>{service(row.service_type)}</span></div></span>
+              <span role="cell" className="ap-who"><span className="ap-av is-sm" aria-hidden="true">{initials(row.name)}</span><div><b>{row.name || `#${shortId(row.technician_id)}`}</b><span>{service(row.service_type)}</span></div></span>
               <span role="cell" className="ap-num">{row.distance_km == null ? "—" : `${row.distance_km} km`}</span>
               <span role="cell" className="ex-why">{row.eligible ? <span className="is-ok">Yes</span> : row.reject_reasons.map((code) => <span key={code}>{dispatchReason(code)}{code === "out_of_range" && row.service_area_range ? ` · works within ${row.service_area_range} km` : ""}</span>)}</span>
               <span role="cell">{offer ? <Pill tone={offer[1]}>{offer[0]}</Pill> : <span className="ap-faint">Not sent</span>}</span>
@@ -286,8 +286,8 @@ function FareDialog({ requestId, fare, onClose }: { requestId: RecordId; fare: n
   const value = Number(amount);
   const ok = amount.trim() !== "" && Number.isFinite(value) && value > 0 && reason.trim().length > 0;
   return (
-    <Dialog label={`Change the fare for ${requestId}`} title={`Change the fare for #${requestId}`} sub="The customer sees the new fare in the app. Refused once a price has been agreed or paid." onClose={onClose} width={480} testId="fare-dialog"
-      footNote="Saved with your name" foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="dark" icon="check" disabled={!ok || action.busy} onClick={() => void action.run(() => overrideAdminRequestPricing({ requestId, baseAmount: value, finalPrice: value, reason: reason.trim() }), `Fare for #${requestId} is now ${rupees(value)}`)}>Save the fare</Btn></>}>
+    <Dialog label={`Change the fare for ${requestId}`} title={`Change the fare for #${shortId(requestId)}`} sub="The customer sees the new fare in the app. Refused once a price has been agreed or paid." onClose={onClose} width={480} testId="fare-dialog"
+      footNote="Saved with your name" foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="dark" icon="check" disabled={!ok || action.busy} onClick={() => void action.run(() => overrideAdminRequestPricing({ requestId, baseAmount: value, finalPrice: value, reason: reason.trim() }), `Fare for #${shortId(requestId)} is now ${rupees(value)}`)}>Save the fare</Btn></>}>
       <div className="ap-field"><label htmlFor="fare-amount">New fare (₹)</label><input id="fare-amount" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ""))} /><small>Now {rupees(fare)}</small></div>
       <div className="ap-field"><label htmlFor="fare-reason">Why</label><input id="fare-reason" value={reason} placeholder="For example: a part was needed; the customer agreed" onChange={(event) => setReason(event.target.value)} /></div>
       {action.error ? <Note tone="bad" icon="error">{action.error}</Note> : null}
@@ -300,8 +300,8 @@ function CloseDialog({ requestId, onClose }: { requestId: RecordId; onClose: () 
   const [status, setStatus] = useState<"cancelled" | "completed">("cancelled");
   const [reason, setReason] = useState("");
   return (
-    <Dialog label={`Close request ${requestId}`} title={`Close #${requestId}?`} sub="The customer and the technician see the request end. Payments are updated to match." onClose={onClose} width={480} testId="close-dialog"
-      footNote="Saved with your name" foot={<><Btn onClick={onClose}>Keep it open</Btn><Btn variant="hot" icon="cancel" disabled={!reason.trim() || action.busy} onClick={() => void action.run(() => closeAdminRequest({ requestId, status, reason: reason.trim() }), `#${requestId} closed as ${status}`)}>Close the request</Btn></>}>
+    <Dialog label={`Close request ${requestId}`} title={`Close #${shortId(requestId)}?`} sub="The customer and the technician see the request end. Payments are updated to match." onClose={onClose} width={480} testId="close-dialog"
+      footNote="Saved with your name" foot={<><Btn onClick={onClose}>Keep it open</Btn><Btn variant="hot" icon="cancel" disabled={!reason.trim() || action.busy} onClick={() => void action.run(() => closeAdminRequest({ requestId, status, reason: reason.trim() }), `#${shortId(requestId)} closed as ${status}`)}>Close the request</Btn></>}>
       <Radio on={status === "cancelled"} name="close-as" onChange={() => setStatus("cancelled")}><b>Cancelled</b> · nothing more will happen</Radio>
       <Radio on={status === "completed"} name="close-as" onChange={() => setStatus("completed")}><b>Completed</b> · the work was done</Radio>
       <div className="ap-field"><label htmlFor="close-reason">Why</label><input id="close-reason" value={reason} placeholder="For example: a duplicate request" onChange={(event) => setReason(event.target.value)} /></div>
@@ -314,8 +314,8 @@ function EscalateDialog({ requestId, onClose }: { requestId: RecordId; onClose: 
   const action = useAction(requestId, onClose);
   const [reason, setReason] = useState("");
   return (
-    <Dialog label={`Escalate request ${requestId}`} title={`Escalate #${requestId}`} sub="Flags the request for the whole team and records why. It does not change who has the job." onClose={onClose} width={480} testId="escalate-dialog"
-      footNote="Saved with your name" foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="dark" icon="priority_high" disabled={!reason.trim() || action.busy} onClick={() => void action.run(() => escalateAdminRequest({ requestId, reason: reason.trim() }), `#${requestId} escalated`)}>Escalate</Btn></>}>
+    <Dialog label={`Escalate request ${requestId}`} title={`Escalate #${shortId(requestId)}`} sub="Flags the request for the whole team and records why. It does not change who has the job." onClose={onClose} width={480} testId="escalate-dialog"
+      footNote="Saved with your name" foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="dark" icon="priority_high" disabled={!reason.trim() || action.busy} onClick={() => void action.run(() => escalateAdminRequest({ requestId, reason: reason.trim() }), `#${shortId(requestId)} escalated`)}>Escalate</Btn></>}>
       <div className="ap-field"><label htmlFor="escalate-reason">Why</label><input id="escalate-reason" value={reason} placeholder="For example: the customer called twice" onChange={(event) => setReason(event.target.value)} /></div>
       {action.error ? <Note tone="bad" icon="error">{action.error}</Note> : null}
     </Dialog>

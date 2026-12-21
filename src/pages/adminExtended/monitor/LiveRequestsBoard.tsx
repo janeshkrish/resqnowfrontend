@@ -6,7 +6,7 @@ import { toast } from "@/components/ui/sonner";
 import { getLiveRequests, type MonitorRequest } from "../api/adminMonitorApi";
 import { useAdminEvents, useNow, useWatchList, WATCH_LIMIT } from "./adminLive";
 import {
-  TABS, attentionOf, chipOf, dayAndTime, inTab, initials, liveLine, money, service, servicePicture, stepClasses, type TabKey,
+  TABS, attentionOf, chipOf, dayAndTime, doerName, fleetLine, inTab, initials, liveLine, money, service, servicePicture, stepClasses, type TabKey,
 } from "./monitorFormat";
 import RequestMonitorPanel from "./RequestMonitorPanel";
 import { shortId, type RecordId } from "@/lib/recordId";
@@ -31,6 +31,7 @@ function Row({ request, now, pinned, selected, onPin, onOpen }: { request: Monit
   const line = liveLine(request, now);
   const picture = servicePicture(request.serviceType);
   const finding = request.phase === "finding" || request.phase === "offered";
+  const fleet = finding ? null : request.fleet;
   return (
     <div className={`am-row${attention ? " is-risk" : ""}${selected ? " is-sel" : ""}`} role="row" data-testid={`live-row-${request.id}`}>
       <div className="am-id">
@@ -45,12 +46,14 @@ function Row({ request, now, pinned, selected, onPin, onOpen }: { request: Monit
         </div>
       </div>
       <div className="am-tech">
-        <span className={`am-av${finding ? " is-find" : ""}`}>{finding ? <MaterialSymbol name="radar" /> : initials(request.technician?.name)}</span>
+        <span className={`am-av${finding ? " is-find" : ""}`}>{finding ? <MaterialSymbol name="radar" /> : fleet ? <MaterialSymbol name="local_shipping" /> : initials(request.technician?.name)}</span>
         <div>
-          <b>{finding ? "Finding a technician" : request.technician?.name || "—"}</b>
-          <span>
+          <b className={fleet && !fleet.driverSent ? "is-warn" : undefined}>{finding ? "Finding a technician" : fleet && !fleet.driverSent ? "No driver yet" : doerName(request) || "—"}</b>
+          <span title={fleet ? fleetLine(fleet) : undefined}>
             {finding ? (
               `${request.search.sent} offered${request.search.declined ? ` · ${request.search.declined} declined` : ""}`
+            ) : fleet ? (
+              <em data-testid={`live-fleet-${request.id}`}>{fleetLine(fleet)}</em>
             ) : (
               <>
                 <MaterialSymbol name="star" />
@@ -107,7 +110,7 @@ export default function LiveRequestsBoard({ initialOpenId = null }: { initialOpe
 
   const requests = useMemo(() => live.data?.requests ?? [], [live.data]);
   const term = search.trim().toLowerCase();
-  const shown = requests.filter((r) => inTab(r, tab, now) && (!term || [`#${shortId(r.id)}`, String(r.id), r.customer.name, r.technician?.name, service(r.serviceType)].some((v) => String(v || "").toLowerCase().includes(term))));
+  const shown = requests.filter((r) => inTab(r, tab, now) && (!term || [`#${shortId(r.id)}`, String(r.id), r.customer.name, r.technician?.name, r.fleet?.driverName, r.fleet?.vehicleNumber, service(r.serviceType)].some((v) => String(v || "").toLowerCase().includes(term))));
   const counts = Object.fromEntries(TABS.map((t) => [t.key, requests.filter((r) => inTab(r, t.key, now)).length])) as Record<TabKey, number>;
   const k = live.data?.kpis;
 
@@ -149,7 +152,7 @@ export default function LiveRequestsBoard({ initialOpenId = null }: { initialOpe
         <div className="am-head" role="row">
           <span>Request</span>
           <span>Customer and vehicle</span>
-          <span>Technician</span>
+          <span>Technician or driver</span>
           <span>Live status</span>
           <span>Fare</span>
           <span />

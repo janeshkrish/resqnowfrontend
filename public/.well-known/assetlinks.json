@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.resqnow1.app",
+      "sha256_cert_fingerprints": ["38:74:C3:17:A4:8D:CD:01:4C:06:65:78:6A:13:92:46:89:0B:B0:F9:51:56:10:97:EB:7D:2D:73:2B:CF:68:26"]
+    }
+  }
+]

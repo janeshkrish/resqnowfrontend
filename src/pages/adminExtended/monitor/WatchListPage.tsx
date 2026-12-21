@@ -7,7 +7,7 @@ import LiveTrackingMap from "@/components/user/LiveTrackingMap";
 import { serviceOf } from "@/lib/services";
 import { getRequestMonitor } from "../api/adminMonitorApi";
 import { useAdminEvents, useNow, useRequestLive, useWatchList, WATCH_LIMIT } from "./adminLive";
-import { ago, attentionOf, chipOf, clock, liveLine, minutesLabel, service } from "./monitorFormat";
+import { ago, attentionOf, chipOf, clock, doerName, driverPoint, liveLine, minutesLabel, service } from "./monitorFormat";
 import RequestMonitorPanel from "./RequestMonitorPanel";
 import { shortId, type RecordId } from "@/lib/recordId";
 
@@ -47,8 +47,8 @@ function WatchCard({ requestId, now, onOpen, onRemove }: { requestId: RecordId; 
     );
   }
   if (!data) return <div className="am-card"><p className="am-empty">Loading #{shortId(requestId)}…</p></div>;
-  const point = live.point ?? (data.live?.lat != null && data.live.lng != null ? { lat: data.live.lat, lng: data.live.lng, at: Date.parse(data.live.lastSeenAt || "") || now } : null);
-  const merged = { ...data, live: data.live ? { ...data.live, etaSeconds: live.eta?.etaSeconds ?? data.live.etaSeconds, lastSeenAt: point ? new Date(point.at).toISOString() : data.live.lastSeenAt, gpsStale: point ? now - point.at > 120_000 : data.live.gpsStale } : null };
+  const point = driverPoint(data.fleet, live.point) ?? (data.live?.lat != null && data.live.lng != null ? { lat: data.live.lat, lng: data.live.lng, at: Date.parse(data.live.lastSeenAt || "") || now } : null);
+  const merged = { ...data, live: data.live ? { ...data.live, etaSeconds: (data.fleet && !point ? null : live.eta?.etaSeconds) ?? data.live.etaSeconds, lastSeenAt: point ? new Date(point.at).toISOString() : data.live.lastSeenAt, gpsStale: point ? now - point.at > 120_000 : data.live.gpsStale } : null };
   const attention = attentionOf(merged, now);
   const chip = chipOf(merged, now);
   const line = liveLine(merged, now);
@@ -78,7 +78,7 @@ function WatchCard({ requestId, now, onOpen, onRemove }: { requestId: RecordId; 
       <div className="am-card-body">
         <div>
           <b>#{shortId(requestId)} · {service(data.serviceType)}</b>
-          <span className="am-live-txt">{data.technician ? `${data.technician.name} → ${data.customer.name}` : `Finding a technician for ${data.customer.name}`}</span>
+          <span className="am-live-txt">{data.technician ? `${doerName(data) || "No driver sent yet"} → ${data.customer.name}` : `Finding a technician for ${data.customer.name}`}</span>
           <span className={chip.cls}>
             <MaterialSymbol name={chip.icon} />
             {chip.label}

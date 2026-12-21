@@ -15,7 +15,7 @@ import {
 } from "../api/adminExtendedApi";
 import { addRequestNote, getRequestMonitor, type MonitorDetail, type TimelineItem } from "../api/adminMonitorApi";
 import { useAdminEvents, useNow, useRequestLive } from "./adminLive";
-import { ago, attentionOf, chipOf, clock, initials, minutesLabel, money, PHASE_LABEL, runningFor, service } from "./monitorFormat";
+import { ago, attentionOf, chipOf, clock, driverPoint, initials, minutesLabel, money, PHASE_LABEL, runningFor, service } from "./monitorFormat";
 import { shortId, type RecordId } from "@/lib/recordId";
 
 const ACTIVE = new Set(["accepted", "on_the_way", "arrived", "working", "towing"]);
@@ -90,9 +90,11 @@ export default function RequestMonitorPanel({ requestId, onClose }: { requestId:
 
   const phase = data?.phase;
   const active = phase ? ACTIVE.has(phase) : false;
-  const point = live.point ?? (data?.live?.lat != null && data.live.lng != null ? { lat: data.live.lat, lng: data.live.lng, at: Date.parse(data.live.lastSeenAt || "") || now } : null);
-  const etaSeconds = live.eta && now - live.eta.receivedAt < 3 * 60_000 ? live.eta.etaSeconds : data?.live?.etaSeconds ?? null;
-  const distanceKm = live.eta && now - live.eta.receivedAt < 3 * 60_000 ? Math.round(live.eta.distanceMeters / 100) / 10 : data?.live?.distanceKm ?? null;
+  const point = driverPoint(data?.fleet, live.point) ?? (data?.live?.lat != null && data.live.lng != null ? { lat: data.live.lat, lng: data.live.lng, at: Date.parse(data.live.lastSeenAt || "") || now } : null);
+  // On a fleet job the live minutes count only once this driver's own phone is heard.
+  const liveEta = data?.fleet && !point ? null : live.eta;
+  const etaSeconds = liveEta && now - liveEta.receivedAt < 3 * 60_000 ? liveEta.etaSeconds : data?.live?.etaSeconds ?? null;
+  const distanceKm = liveEta && now - liveEta.receivedAt < 3 * 60_000 ? Math.round(liveEta.distanceMeters / 100) / 10 : data?.live?.distanceKm ?? null;
   const towing = serviceOf(data?.serviceType)?.id === "towing";
   const destination = phase === "towing" && data?.drop?.lat != null && data.drop.lng != null ? { lat: data.drop.lat, lng: data.drop.lng } : data?.location?.lat != null && data.location.lng != null ? { lat: data.location.lat, lng: data.location.lng } : null;
   const attention = data ? attentionOf({ ...data, live: data.live && point ? { ...data.live, lastSeenAt: new Date(point.at).toISOString(), gpsStale: now - point.at > 120_000 } : data.live }, now) : null;
@@ -101,13 +103,16 @@ export default function RequestMonitorPanel({ requestId, onClose }: { requestId:
   const late = arrivesAt != null && data?.promisedAt ? Math.round((arrivesAt - Date.parse(data.promisedAt)) / 60_000) : null;
   const acceptedIn = data?.acceptedAt && data.createdAt ? Math.round((Date.parse(data.acceptedAt) - Date.parse(data.createdAt)) / 1000) : null;
   const tech = data?.technician;
+  const fleet = tech ? data?.fleet : null;
+  // Who to ring about this job: the driver once one is sent, else the owner or technician.
+  const callee = fleet?.driverSent && fleet.driverPhone ? { name: fleet.driverName || "driver", phone: fleet.driverPhone } : tech ? { name: tech.name, phone: tech.phone } : null;
 
   const strip = data
     ? [
         active
           ? { label: "Arrives", value: arrivesAt != null ? clock(arrivesAt) : data.arrivedAt ? `Arrived ${clock(data.arrivedAt)}` : "—", cls: late != null && late > 0 ? "is-warn" : arrivesAt != null ? "is-ok" : "", sub: data.promisedAt ? `promised ${clock(data.promisedAt)}${late != null && late > 0 ? ` · ${late} min late` : ""}` : "no promise recorded" }
           : { label: "Status", value: PHASE_LABEL[data.phase], cls: "", sub: `since ${clock(data.updatedAt)}` },
-        { label: "Distance left", value: distanceKm != null ? `${distanceKm} km` : "—", cls: "", sub: live.eta?.trafficAware || data.live?.trafficAware ? "live traffic" : data.live?.distanceSource === "straight" ? "straight line" : "" },
+        { label: "Distance left", value: distanceKm != null ? `${distanceKm} km` : "—", cls: "", sub: liveEta?.trafficAware || data.live?.trafficAware ? "live traffic" : data.live?.distanceSource === "straight" ? "straight line" : "" },
         { label: "Accepted in", value: acceptedIn != null ? (acceptedIn < 120 ? `${acceptedIn} s` : `${Math.round(acceptedIn / 60)} min`) : "—", cls: "", sub: data.search.sent ? `${data.search.sent} offer${data.search.sent === 1 ? "" : "s"} sent` : "" },
         { label: "Last GPS", value: point ? ago(point.at, now) ?? "—" : "—", cls: point && now - point.at > 120_000 ? "is-warn" : "", sub: point ? `${live.subscribed ? "live feed" : "stored"}${live.point?.speedKmh != null ? ` · ${live.point.speedKmh} km/h` : ""}` : "no position yet" },
       ]
@@ -185,13 +190,13 @@ export default function RequestMonitorPanel({ requestId, onClose }: { requestId:
                       <MaterialSymbol name="warning" />
                       <div>
                         <b>{attention.label}</b>
-                        <span>{data.alerts[0]?.text || (attention.code === "late" ? `Promised ${clock(data.promisedAt)}; not arrived yet.` : `Last position ${point ? ago(point.at, now) : "unknown"}.`)}</span>
+                        <span>{attention.code === "no_driver" ? `${fleet?.company || "The fleet owner"} accepted this job but has not sent a driver.` : data.alerts[0]?.text || (attention.code === "late" ? `Promised ${clock(data.promisedAt)}; not arrived yet.` : `Last position ${point ? ago(point.at, now) : "unknown"}.`)}</span>
                       </div>
                     </div>
                     <div className="am-alert-acts">
-                      <a className="am-btn is-dark" href={tech.phone ? `tel:${tech.phone.replace(/\s+/g, "")}` : undefined} onClick={() => void callCommandCenterTechnician({ requestId }).catch(() => undefined)}>
+                      <a className="am-btn is-dark" href={callee?.phone ? `tel:${callee.phone.replace(/\s+/g, "")}` : undefined} onClick={() => void callCommandCenterTechnician({ requestId }).catch(() => undefined)}>
                         <MaterialSymbol name="call" />
-                        Call {tech.name.split(" ")[0]}
+                        Call {fleet ? (fleet.driverSent ? "driver" : "owner") : tech.name.split(" ")[0]}
                       </a>
                       <button type="button" className="am-btn" disabled={busy === "remind"} onClick={() => void run("remind", () => remindCommandCenterTechnician({ requestId }), "Reminder sent")}>
                         <MaterialSymbol name="notifications_active" />
@@ -223,6 +228,22 @@ export default function RequestMonitorPanel({ requestId, onClose }: { requestId:
 
               <div className="am-col">
                 <p className="am-h">People</p>
+                {fleet ? (
+                  <div className="am-person is-driver" data-testid="monitor-driver">
+                    <div className="am-person-top">
+                      <span className="am-av"><MaterialSymbol name="local_shipping" /></span>
+                      <div>
+                        <b className={fleet.driverSent ? undefined : "is-warn"}>{fleet.driverSent ? fleet.driverName : "No driver sent yet"}</b>
+                        <span>{fleet.driverSent ? ["Driver", fleet.vehicleNumber, fleet.driverPhoneMasked].filter(Boolean).join(" · ") : "The owner has to send one"}</span>
+                      </div>
+                    </div>
+                    {fleet.driverSent && fleet.driverPhone ? (
+                      <a className="am-btn is-icon" href={`tel:${fleet.driverPhone.replace(/\s+/g, "")}`} aria-label={`Call ${fleet.driverName}, the driver`} onClick={() => void callCommandCenterTechnician({ requestId }).catch(() => undefined)}>
+                        <MaterialSymbol name="call" />
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
                 {tech ? (
                   <div className="am-person">
                     <div className="am-person-top">
@@ -231,7 +252,7 @@ export default function RequestMonitorPanel({ requestId, onClose }: { requestId:
                         <b>
                           <Link to={`/admin/technicians/${tech.id}`}>{tech.name}</Link>
                         </b>
-                        <span>{[tech.rating != null ? `★ ${Number(tech.rating).toFixed(1)}` : null, tech.jobsCompleted != null ? `${tech.jobsCompleted} jobs` : null, tech.phoneMasked].filter(Boolean).join(" · ")}</span>
+                        <span>{[fleet ? "Fleet owner" : null, tech.rating != null ? `★ ${Number(tech.rating).toFixed(1)}` : null, tech.jobsCompleted != null ? `${tech.jobsCompleted} jobs` : null, tech.phoneMasked].filter(Boolean).join(" · ")}</span>
                       </div>
                     </div>
                     {tech.phone ? (

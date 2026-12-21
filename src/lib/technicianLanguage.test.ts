@@ -50,6 +50,12 @@ describe("the technician app's words", () => {
     expect(techText("hi", "rating.onTimeLine", { a: 4, b: 5 })).toBe("5 में से 4 काम समय पर");
   });
 
+  it("closing a finished job is never worded as stopping work, and no jobs done is not no jobs", () => {
+    expect(techText("hi", "driver.step.close")).toBe("काम पूरा करें");
+    expect(techText("hi", "road.closeJob")).toBe("काम पूरा करें");
+    expect(techText("ta", "home.todayNone")).toBe("இன்று இன்னும் எந்த வேலையும் முடியவில்லை");
+  });
+
   it("leaves a value it was not given as it is written, so a mistake shows", () => {
     expect(techText("en", "home.points")).toBe("{n} points");
   });

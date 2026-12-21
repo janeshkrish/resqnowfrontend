@@ -304,6 +304,76 @@ test("When something goes wrong: the reason in plain words and the next steps", 
   expect(errors).toEqual([]);
 });
 
+test("Fleet jobs: the board, the monitor and the watch list name the driver sent, or say nobody is", async ({ page }) => {
+  const { w, socket, errors } = await openAdmin(page, "/admin/extended/requests");
+  const owner = { id: 7, name: "Sri Murugan Towing", rating: 4.8, serviceType: "towing" };
+  const sentAt = iso(-5 * MIN);
+  const sent = { company: "Sri Murugan Towing", driverSent: true, driverName: "Kumar S", vehicleNumber: "TN37TR1002", sentAt };
+  const nobody = { company: "Kovai Recovery", driverSent: false, driverName: null, vehicleNumber: null, sentAt: null };
+  const noPlace = { lat: null, lng: null, heading: null, speedKmh: null, lastSeenAt: null, gpsStale: false, etaSeconds: null, etaCalculatedAt: null, trafficAware: false, distanceKm: null, distanceSource: null };
+  const driven = { serviceType: "car-towing", technician: owner, fleet: sent };
+  const waiting = {
+    status: "accepted", phase: "accepted", technician: { ...owner, id: 9, name: "Kovai Recovery" }, fleet: nobody, live: noPlace,
+    alerts: [{ code: "gps_inactive", text: "GPS stopped updating.", level: "high", since: iso(-3 * MIN), etaMinutes: null }],
+  };
+  w.live = { ...w.live, requests: w.live.requests.map((r) => (r.id === 5502 ? { ...r, ...driven } : r.id === 5499 ? { ...r, ...waiting } : r)) };
+  w.detail5502 = { ...w.detail5502, ...driven, technician: { ...w.detail5502.technician, ...owner, phone: "9876500000" }, fleet: { ...sent, driverPhone: "9876500013", driverPhoneMasked: "+91 98••• ••013" }, live: { ...noPlace } } as typeof w.detail5502;
+  w.detail5499 = { ...w.detail5499, ...waiting, technician: { ...w.detail5499.technician, ...waiting.technician, phone: "9876511111" } } as typeof w.detail5499;
+  await page.reload();
+
+  const driverRow = page.getByTestId("live-row-5502");
+  await expect(driverRow).toContainText("Kumar S");
+  await expect(page.getByTestId("live-fleet-5502")).toHaveText("TN37TR1002 · for Sri Murugan Towing");
+  const waitingRow = page.getByTestId("live-row-5499");
+  await expect(waitingRow.locator(".am-tech b")).toHaveText("No driver yet");
+  // Said in full, not cut off, and the call buttons keep their size.
+  expect(await waitingRow.locator(".am-tech b").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(waitingRow.locator(".am-chip")).toHaveText(/No driver sent/);
+  await expect(page.getByTestId("live-fleet-5499")).toHaveText("for Kovai Recovery");
+  expect(await noSideScroll(page)).toBe(true);
+  await shot(page, "fleet-board");
+
+  // The office can look a job up by its driver or truck.
+  await page.getByLabel("Search requests", { exact: true }).fill("tr1002");
+  await expect(waitingRow).toHaveCount(0);
+  await expect(driverRow).toBeVisible();
+
+  await driverRow.getByRole("button", { name: "Monitor" }).click();
+  const panel = page.getByTestId("request-monitor");
+  const driver = panel.getByTestId("monitor-driver");
+  await expect(driver).toContainText("Kumar S");
+  await expect(driver).toContainText("Driver · TN37TR1002 · +91 98••• ••013");
+  await expect(driver.getByRole("link", { name: "Call Kumar S, the driver" })).toHaveAttribute("href", "tel:9876500013");
+  await expect(panel.getByRole("link", { name: "Call Sri Murugan Towing" })).toHaveAttribute("href", "tel:9876500000");
+  await expect(panel).toContainText("Fleet owner · ★ 4.8");
+  const callBox = await driver.getByRole("link", { name: "Call Kumar S, the driver" }).boundingBox();
+  expect(callBox!.width).toBeGreaterThanOrEqual(34);
+
+  // A point from before this driver was sent belongs to someone else; theirs counts.
+  await expect.poll(() => socket.subscriptions.includes("5502")).toBe(true);
+  const point = { requestId: "5502", technicianId: 7, lat: 11.024, lng: 76.947 };
+  const eta = (at: string) => ({ requestId: "5502", etaSeconds: 180, distanceMeters: 900, trafficAware: true, provider: "tomtom", calculatedAt: at });
+  socket.send("tracking:location:v1", { ...point, sequenceId: 1, recordedAt: iso(-8 * MIN), receivedAt: iso(-8 * MIN), eta: eta(iso(-1_000)) });
+  await page.waitForTimeout(400);
+  await expect(panel.locator(".am-strip")).toContainText("no position yet");
+  await expect(panel.locator(".am-strip")).not.toContainText("0.9 km");
+  socket.send("tracking:location:v1", { ...point, sequenceId: 2, recordedAt: iso(0), receivedAt: iso(0), eta: eta(iso(0)) });
+  await expect(panel.locator(".am-strip")).toContainText("0.9 km");
+  await shot(page, "fleet-monitor");
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page.getByLabel("Search requests", { exact: true }).fill("");
+  await waitingRow.getByRole("button", { name: "Monitor" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Kovai Recovery accepted this job but has not sent a driver.");
+  await expect(panel.getByRole("alert").getByRole("link", { name: "Call owner" })).toHaveAttribute("href", "tel:9876511111");
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page.getByRole("button", { name: "Pin #5502 to the watch list" }).click();
+  await page.goto("/admin/extended/watch");
+  await expect(page.getByTestId("watch-card-5502")).toContainText("Kumar S → Asha Raman");
+  expect(errors).toEqual([]);
+});
+
 test("Watch list: pinned jobs side by side, each on its own live map", async ({ page }) => {
   const { errors } = await openAdmin(page, "/admin/extended/requests");
   await page.getByRole("button", { name: "Pin #5502 to the watch list" }).click();

@@ -225,7 +225,7 @@ export default function TechRoad({ onBack, onOpenTeam }: { onBack: () => void; o
                       <div className="fr-trip">
                         <MaterialSymbol name="local_shipping" />
                         <span className="tp-text">
-                          <b>{job.trip.driver?.name || "Driver"}{job.trip.vehicle?.number ? ` · ${job.trip.vehicle.number}` : ""}</b>
+                          <b>{job.trip.driver?.name || t("team.role.driver")}{job.trip.vehicle?.number ? ` · ${job.trip.vehicle.number}` : ""}</b>
                           {line ? <span className={cn("tp-state", line.tone)} data-testid="fleet-trip-state"><MaterialSymbol name={line.icon} />{line.text}</span> : null}
                         </span>
                       </div>

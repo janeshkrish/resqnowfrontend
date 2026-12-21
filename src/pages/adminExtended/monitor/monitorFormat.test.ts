@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MonitorRequest } from "../api/adminMonitorApi";
-import { ago, attentionOf, chipOf, inTab, liveLine, runningFor, stepClasses } from "./monitorFormat";
+import { ago, attentionOf, chipOf, doerName, driverPoint, fleetLine, inTab, liveLine, runningFor, stepClasses } from "./monitorFormat";
 
 const NOW = Date.parse("2026-10-14T11:00:00.000Z");
 const at = (ms: number) => new Date(NOW + ms).toISOString();
@@ -27,6 +27,28 @@ describe("admin monitor wording", () => {
     const line = liveLine(request(), NOW);
     expect(line.main).toMatch(/^6 min · arrives /);
     expect(line.sub).toBe("seen 8 s ago");
+  });
+
+  it("a fleet job is its driver's: named, and never placed by the driver before them", () => {
+    const fleet = { company: "Sri Murugan Towing", driverSent: true, driverName: "Kumar S", vehicleNumber: "TN37TR1002", sentAt: at(-300_000) };
+    expect(doerName(request({ fleet }))).toBe("Kumar S");
+    expect(doerName(request())).toBe("Arun Kumar");
+    expect(fleetLine(fleet)).toBe("TN37TR1002 · for Sri Murugan Towing");
+    const here = { at: NOW - 60_000 };
+    expect(driverPoint(fleet, here)).toBe(here);
+    expect(driverPoint(fleet, { at: NOW - 400_000 })).toBeNull();
+    expect(driverPoint(null, { at: NOW - 400_000 })).not.toBeNull();
+  });
+
+  it("a fleet job with nobody sent says that, not that its GPS is off", () => {
+    const fleet = { company: null, driverSent: false, driverName: null, vehicleNumber: null, sentAt: null };
+    const gps = { code: "gps_inactive", text: "GPS stopped", level: "high", since: at(-300_000), etaMinutes: null };
+    const waiting = request({ fleet, phase: "accepted", alerts: [gps], live: { ...request().live!, lat: null, lng: null, lastSeenAt: null, etaSeconds: null, distanceKm: null } });
+    expect(attentionOf(waiting, NOW)).toEqual({ code: "no_driver", label: "No driver sent", tone: "bad" });
+    expect(liveLine(waiting, NOW).sub).toBe("no driver yet");
+    expect(doerName(waiting)).toBeNull();
+    expect(fleetLine(fleet)).toBe("for a fleet owner");
+    expect(attentionOf(request({ fleet, alerts: [{ ...gps, code: "scheduled_start_miss" }] }), NOW)?.label).toBe("Missed start");
   });
 
   it("alerts come first, then quiet GPS, then a broken promise", () => {

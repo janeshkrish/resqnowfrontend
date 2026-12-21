@@ -230,6 +230,14 @@ async function openDriverLink(page: Page, answer: (state: { view: ReturnType<typ
 }
 
 test.describe("fleet driver link", () => {
+  test("the site names the app, so Android opens a driver's link in it without asking", async ({ page }) => {
+    const reply = await page.request.get("/.well-known/assetlinks.json");
+    expect(reply.status()).toBe(200);
+    expect(reply.headers()["content-type"]).toContain("application/json");
+    const [entry] = await reply.json();
+    expect(entry.target.package_name).toBe("com.resqnow1.app");
+  });
+
   test("shows where to go and whom to call, shares the location, and moves one step at a time, in Tamil too", async ({ page }) => {
     const { calls, errors } = await openDriverLink(page, (state) => ({ status: 200, body: state.view }));
     const trip = page.getByTestId("driver-trip");

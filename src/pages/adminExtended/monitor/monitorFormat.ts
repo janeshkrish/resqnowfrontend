@@ -1,5 +1,5 @@
 import { serviceArt, serviceName } from "@/lib/services";
-import type { MonitorPhase, MonitorRequest } from "../api/adminMonitorApi";
+import type { MonitorFleet, MonitorPhase, MonitorRequest } from "../api/adminMonitorApi";
 
 export const money = (value: number | null | undefined) =>
   value == null || !Number.isFinite(Number(value)) ? "—" : `₹${Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -88,11 +88,31 @@ const PHASE_TONE: Record<MonitorPhase, string> = {
   cancelled: "",
 };
 
+/** Who is on the job: a fleet job's driver, otherwise the technician. Null until a fleet owner sends someone. */
+export const doerName = (request: Pick<MonitorRequest, "fleet" | "technician">) =>
+  request.fleet ? request.fleet.driverName : request.technician?.name ?? null;
+
+/** "TN37TR1002 · for Sri Murugan Towing". */
+export const fleetLine = (fleet: MonitorFleet) =>
+  [fleet.driverSent ? fleet.vehicleNumber : null, `for ${fleet.company || "a fleet owner"}`].filter(Boolean).join(" · ");
+
+/** On a fleet job, only a point sent since this driver took it: not the driver before them. */
+export function driverPoint<T extends { at: number }>(fleet: MonitorFleet | null | undefined, point: T | null): T | null {
+  if (!fleet || !point) return point;
+  return fleet.driverSent && point.at >= Date.parse(fleet.sentAt || "") ? point : null;
+}
+
+// Alerts about the work itself, which stay true with or without a driver.
+const NOT_ABOUT_THE_DRIVER = new Set(["progress_delay", "scheduled_start_miss"]);
+
 export type Attention = { code: string; label: string; tone: "warn" | "bad" } | null;
 
 /** The one thing an admin should look at for this job, if any: alerts, silent GPS, a broken promise. */
 export function attentionOf(request: MonitorRequest, now = Date.now()): Attention {
   const top = request.alerts[0];
+  if (top && request.fleet && !request.fleet.driverSent && !NOT_ABOUT_THE_DRIVER.has(top.code)) {
+    return { code: "no_driver", label: "No driver sent", tone: top.level === "high" || top.level === "critical" ? "bad" : "warn" };
+  }
   if (top) return { code: top.code, label: ALERT_SHORT[top.code] || top.text, tone: top.level === "high" || top.level === "critical" ? "bad" : "warn" };
   if (request.live?.lastSeenAt && request.live.gpsStale) {
     return { code: "gps_stale", label: `GPS quiet ${ago(request.live.lastSeenAt, now)?.replace(" ago", "")}`, tone: "bad" };
@@ -142,7 +162,7 @@ export function liveLine(request: MonitorRequest, now = Date.now()) {
       const arrival = live?.etaSeconds != null ? clock(now + live.etaSeconds * 1000) : null;
       const distance = live?.distanceKm != null ? `${live.distanceKm} km${live.distanceSource === "straight" ? " away" : ""}` : null;
       const main = minutes ? `${minutes} · arrives ${arrival}` : distance || (request.phase === "accepted" ? "Getting ready" : "On the way");
-      return { main, sub: live?.lastSeenAt ? `seen ${ago(live.lastSeenAt, now)}` : "no GPS yet" };
+      return { main, sub: live?.lastSeenAt ? `seen ${ago(live.lastSeenAt, now)}` : request.fleet && !request.fleet.driverSent ? "no driver yet" : "no GPS yet" };
     }
     case "arrived":
       return { main: `At the vehicle ${runningFor(request.arrivedAt, now) ?? ""}`.trim(), sub: request.promisedAt && request.arrivedAt ? (Date.parse(request.arrivedAt) <= Date.parse(request.promisedAt) ? "on time" : "arrived late") : "" };

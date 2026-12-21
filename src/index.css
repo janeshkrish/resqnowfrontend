@@ -8673,6 +8673,10 @@ a.lg-go { box-sizing: border-box; color: #FFFFFF; }
 .am-who > div > span { overflow: hidden; color: var(--sub); font-size: 12.5px; line-height: 17px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .am-tech > div > span { display: flex; align-items: center; gap: 3px; color: var(--sub); font-size: 12px; font-weight: 700; }
 .am-tech > div > span .rq-symbol { font-size: 14px; color: #B54708; }
+.am-tech > div > span em { display: -webkit-box; overflow: hidden; font-style: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.am-person > .am-btn { flex-shrink: 0; }
+.am-person.is-driver .am-person-top span:not(.am-av) { white-space: normal; }
+.am-tech b.is-warn, .am-person-top b.is-warn { color: #B54708; }
 .am-av { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 11px; background: #EEF1F5; color: var(--ink); font-size: 12.5px; font-weight: 800; }
 .am-av.is-find { background: #FEF3F2; color: var(--brand); }
 .am-av .rq-symbol { font-size: 19px; }

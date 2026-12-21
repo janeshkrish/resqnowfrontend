@@ -23,6 +23,18 @@ export type MonitorLive = {
   distanceSource: "route" | "straight" | null;
 };
 
+/** The driver a fleet owner sent on this job. `technician` stays the owner, whose job it is. */
+export type MonitorFleet = {
+  company: string | null;
+  driverSent: boolean;
+  driverName: string | null;
+  vehicleNumber: string | null;
+  sentAt: string | null;
+  /** Only on an opened job. */
+  driverPhone?: string | null;
+  driverPhoneMasked?: string | null;
+};
+
 export type MonitorRequest = {
   id: RecordId;
   createdAt: string | null;
@@ -35,6 +47,8 @@ export type MonitorRequest = {
   vehicleModel: string | null;
   customer: { id: RecordId | null; name: string; phoneMasked: string | null };
   technician: { id: RecordId; name: string; rating: number | null; serviceType: string | null } | null;
+  /** Missing from an older server. */
+  fleet?: MonitorFleet | null;
   address: string | null;
   location: { lat: number | null; lng: number | null };
   drop: { lat: number | null; lng: number | null; address: string | null } | null;

@@ -366,6 +366,7 @@ export function portalWorld() {
     exceptions, handledAlerts, alertRules,
     technicians,
     applicants,
+    joinRequests: [] as Record<string, unknown>[],
     customers, customer,
     paymentRecords, refundHistory,
     withdrawals, wallets, payoutHistory, unsettled, cashDues,
@@ -477,6 +478,13 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
     if (p === "/api/technicians/create" && method === "POST") return reply(201, { id: "77", status: (body as { status?: string })?.status || "pending" });
     if (p === "/api/technicians/42/profile" && method === "PUT") return reply(200, { success: true, id: "42" });
     if (p === "/api/technicians/list") return reply(200, w.applicants);
+    if (p === "/api/admin/portal/join-requests") return reply(200, { rows: w.joinRequests });
+    if (/^\/api\/admin\/portal\/join-requests\/[^/]+\/decision$/.test(p) && method === "POST") {
+      const id = p.split("/")[5];
+      const { decision, note } = body as { decision: string; note: string };
+      w.joinRequests = w.joinRequests.map((row) => (row.id === id ? { ...row, status: decision === "select" ? "selected" : "rejected", note: note || null, decidedAt: iso(0), decidedBy: "ops@resqnow.test" } : row));
+      return reply(200, w.joinRequests.find((row) => row.id === id));
+    }
     if (p === "/api/technicians/90/service-pricing") return reply(200, w.pricing.map((row) => ({ ...row, pricing_json: JSON.stringify(row.pricing_json) })));
     if (p === "/api/technicians/91/service-pricing") return reply(200, []);
     if (/^\/api\/technicians\/\d+\/approval-audit$/.test(p) && !p.includes("/42/")) return reply(200, []);

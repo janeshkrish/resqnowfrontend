@@ -55,6 +55,30 @@ export const giveTechnicianTemporaryPassword = async (technicianId: RecordId) =>
 export const closePasswordRequest = async (id: RecordId, reason: PasswordCloseReason) =>
   (await adminApi.post(`/portal/password-requests/${id}/close`, { reason })).data;
 
+/** Someone who left their details on the technician sign-up page and is waiting for a call. They are not a technician yet. */
+export type JoinRequest = {
+  id: RecordId;
+  name: string;
+  phone: string;
+  services: string[];
+  area: string | null;
+  lat: number | null;
+  lng: number | null;
+  language: string | null;
+  status: "waiting" | "selected" | "rejected";
+  note: string | null;
+  askedCount: number;
+  askedAt: string | null;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  /** Set when a technician record already has this number. */
+  technician: null | { id: RecordId; name: string; status: string };
+};
+export const listJoinRequests = async () => (await adminApi.get<{ rows: JoinRequest[] }>("/portal/join-requests")).data.rows;
+/** Select: they get the link to the full form. Reject: not now, with the reason kept on record. */
+export const decideJoinRequest = async (id: RecordId, decision: "select" | "reject", note: string) =>
+  (await adminApi.post<JoinRequest>(`/portal/join-requests/${id}/decision`, { decision, note })).data;
+
 export type TodayAlert = { requestId: RecordId; code: string; text: string; level: string; since: string | null; service: string | null; customer: string | null; technician: string | null };
 export type Today = {
   generatedAt: string;

@@ -8590,6 +8590,62 @@ a.lg-go { box-sizing: border-box; color: #FFFFFF; }
   .lgp-bar { margin: -12px -10px 16px; }
 }
 
+/* Technician sign-up: call the team, or leave four details and get a call. */
+.lg.is-join { overflow-x: clip; }
+.lgj-hero { position: relative; overflow: hidden; margin: 0 0 20px; padding: 20px 16px 16px; border-radius: 20px; background: #1C253D; color: #FFFFFF; }
+.lgj-hero h2 { position: relative; z-index: 2; max-width: 56%; margin: 0; color: #FFFFFF; font-size: 19px; line-height: 26px; font-weight: 800; letter-spacing: -0.01em; }
+.lgj-hero p { position: relative; z-index: 2; max-width: 56%; margin: 4px 0 26px; color: rgba(255, 255, 255, 0.78); font-size: 15px; line-height: 21px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lgj-hero img { position: absolute; top: -46px; left: 26%; width: 300px; max-width: none; height: auto; pointer-events: none; -webkit-mask-image: linear-gradient(to right, transparent 12%, #000 48%); mask-image: linear-gradient(to right, transparent 12%, #000 48%); }
+.lgj-call { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; min-height: 56px; padding: 8px 14px; border-radius: 14px; background: #FFFFFF; color: var(--lg-ink); font-size: 17px; font-weight: 800; text-align: center; }
+.lgj-call .rq-symbol { color: var(--lg-brand); font-size: 23px; }
+.lgj-call:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 3px; }
+.lg.is-join .lgj-gap { margin-top: 12px; }
+.lgj-group { min-width: 0; margin: 22px 0 0; padding: 0; border: 0; }
+.lgj-group legend,
+.lgj-label { display: block; margin: 0 0 10px; padding: 0; color: var(--lg-ink); font-size: 17px; line-height: 24px; font-weight: 800; }
+.lgj-group legend small { display: block; color: var(--lg-sub); font-size: 14px; line-height: 20px; font-weight: 600; }
+.lgj-services { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.lgj-services button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 104px; padding: 9px 4px; border: 1.5px solid var(--lg-line); border-radius: 14px; background: #FFFFFF; color: var(--lg-ink); font-size: 14px; line-height: 18px; font-weight: 700; text-align: center; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+.lgj-services img { flex: none; width: 54px; height: 54px; object-fit: contain; }
+.lgj-services span:not(.rq-symbol) { max-width: 100%; }
+.lgj-services .rq-symbol { position: absolute; top: 7px; right: 7px; display: none; width: 20px; height: 20px; border-radius: 999px; background: var(--lg-ink); color: #FFFFFF; font-size: 15px; line-height: 20px; text-align: center; }
+.lgj-services button[aria-pressed="true"] { border-color: var(--lg-ink); background: #F4F6FA; box-shadow: inset 0 0 0 0.5px var(--lg-ink); }
+.lgj-services button[aria-pressed="true"] .rq-symbol { display: block; }
+.lgj-group.is-bad .lgj-services button { border-color: #F0A29C; }
+.lg:lang(ta) .lgj-services button { padding-right: 2px; padding-left: 2px; font-size: 12.5px; }
+.lgj-gps { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 58px; padding: 8px 14px; border: 1.5px solid var(--lg-ink); border-radius: 14px; background: #FFFFFF; color: var(--lg-ink); font-size: 16.5px; font-weight: 800; cursor: pointer; }
+.lgj-gps .rq-symbol { color: var(--lg-brand); font-size: 22px; }
+.lgj-gps:disabled { opacity: 0.65; cursor: default; }
+.lgj-place { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-height: 62px; padding: 10px 6px 10px 14px; border-radius: 14px; background: #ECFDF3; color: #054F31; }
+.lgj-place .rq-symbol { color: #067647; font-size: 24px; }
+.lgj-place div { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.lgj-place b { display: block; font-size: 16px; line-height: 22px; }
+.lgj-place button { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: #054F31; font-size: 15px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.lgj-services button:focus-visible,
+.lgj-gps:focus-visible,
+.lgj-place button:focus-visible,
+.lgj-had a:focus-visible { outline: 2px solid var(--lg-ink); outline-offset: 2px; }
+.lgj-err { display: flex; align-items: flex-start; gap: 6px; margin: 8px 2px 0; color: var(--lg-bad); font-size: 14.5px; line-height: 20px; font-weight: 700; }
+.lgj-err .rq-symbol { margin-top: 1px; font-size: 18px; }
+.lg.is-partner .lgj-banner { margin: 20px 0 0; }
+.lg.is-partner .lgj-go { box-sizing: border-box; margin-top: 22px; color: #FFFFFF; text-align: center; }
+.lgj-why { margin: 12px 2px 0; color: var(--lg-sub); font-size: 13.5px; line-height: 19px; font-weight: 600; text-align: center; }
+.lgj-had { margin: 18px 0 4px; padding-top: 12px; border-top: 1px solid var(--lg-hair); color: var(--lg-sub); font-size: 15px; font-weight: 600; text-align: center; }
+.lgj-had a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 6px; color: var(--lg-brand); font-weight: 800; }
+.lgj-nb { white-space: nowrap; }
+.lgp-sent h1:focus { outline: none; }
+.lgj-you { display: grid; gap: 10px; margin: 0; }
+.lgj-you div { display: grid; grid-template-columns: 86px 1fr; gap: 10px; font-size: 15px; line-height: 21px; }
+.lgj-you dt { color: var(--lg-sub); font-weight: 600; }
+.lgj-you dd { margin: 0; font-weight: 800; overflow-wrap: anywhere; }
+@media (min-width: 960px) {
+  .lg.is-join .lg-art { position: sticky; top: 0; height: 100vh; }
+  .lg.is-join .lg-panel { align-items: flex-start; }
+  .lgj-hero img { display: none; }
+  .lgj-hero h2,
+  .lgj-hero p { max-width: none; }
+}
+
 /* Me → Password in the technician app. */
 .tp-pw-alert { display: flex; align-items: flex-start; gap: 10px; }
 .tp-pw-alert .rq-symbol { flex-shrink: 0; font-size: 20px; }

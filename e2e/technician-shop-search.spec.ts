@@ -123,7 +123,7 @@ test("technician sign-up: the shop is found by its name, the pin goes there and 
   });
   await serveTestMap(page);
   const asked = await answerShopSearch(page);
-  await page.goto("/technician/register");
+  await page.goto("/technician/register/form");
   await expect(page.locator("h1.text-red-600")).toHaveCount(0);
 
   const search = page.getByLabel("Or find your shop");

@@ -61,8 +61,8 @@ export const isDue = (prospect: Pick<Prospect, "stage" | "nextCallAt">, now = Da
   STAGE_OPEN(prospect.stage) && prospect.nextCallAt != null && Date.parse(prospect.nextCallAt) < (Math.floor((now + IST) / DAY) + 1) * DAY - IST;
 
 export const googleSearchUrl = (what: string, where: string) => `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${what} near ${where}` })}`;
-/** WhatsApp opens the admin's own chat with this person; they read the message and press send themselves. */
+/** WhatsApp opens the admin's own chat with this person, with the link to the full sign-up form; they read it and press send themselves. */
 export const signupMessageUrl = (prospect: Pick<Prospect, "phone" | "name">, origin: string) => {
   const digits = String(prospect.phone || "").replace(/\D/g, "").replace(/^0+/, "");
-  return `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}?${new URLSearchParams({ text: `Hello ${prospect.name}, this is ResQNow. As we spoke, you can join as a partner here: ${origin}/technician/register` })}`;
+  return `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}?${new URLSearchParams({ text: `Hello ${prospect.name}, this is ResQNow. As we spoke, you can join as a partner here: ${origin}/technician/register/form` })}`;
 };

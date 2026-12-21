@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { noSideScroll, openPortal, portalWorld, shot } from "./fixtures/adminPortal";
+import { iso, noSideScroll, openPortal, portalWorld, shot } from "./fixtures/adminPortal";
 
 // Applications: who is waiting, the checks on each application, their prices next to the city usual, and the decision.
 
@@ -107,4 +107,87 @@ test("applications keep UUIDs for decisions, pricing, and audit history", async 
   await expect(page.getByText("Nobody is waiting")).toBeVisible();
   expect(w.calls.find((call) => call.path === `${technicianPath(rejectId)}/reject`)).toMatchObject({ method: "PATCH", body: { reason: "Please verify the shop address." } });
   expect(errors).toEqual([]);
+});
+
+const JOIN_ID = "20000000-0000-4000-8000-000000000001";
+const joinRequest = (over: Record<string, unknown> = {}) => ({
+  id: JOIN_ID, name: "Senthil Kumar", phone: "9876543210", services: ["towing", "battery"], area: "Gandhipuram, Coimbatore 641012", lat: 11.018, lng: 76.972,
+  language: "ta", status: "waiting", note: null, askedCount: 1, askedAt: iso(-5 * 86_400_000), decidedAt: null, decidedBy: null, technician: null, ...over,
+});
+
+test("a short sign-up request waits in Applications: call, approve and send the full form", async ({ page }, info) => {
+  const world = portalWorld();
+  world.joinRequests = [joinRequest(), joinRequest({ id: JOIN_ID.replace(/1$/, "2"), name: "Kavitha R", phone: "9000000002", askedCount: 3, askedAt: iso(-60_000), technician: { id: "42", name: "Squad Recovery", status: "approved" } })];
+  const { w, errors } = await openPortal(page, "/admin/applications", { world });
+  const list = page.getByTestId("applications-page");
+  const seg = list.getByRole("radiogroup", { name: "Applications" });
+  await expect(seg.getByRole("radio", { name: /Waiting · 4/ })).toBeChecked();
+  // The one who has waited longest is first, whichever way they asked.
+  await expect(list.locator(".pp-li").first()).toContainText("Senthil Kumar");
+  await expect(list.getByRole("button", { name: "Senthil Kumar" })).toContainText("Call them");
+  await expect(list.getByRole("button", { name: "Kavitha R" })).toContainText("Asked 3 times");
+  await expect(list.getByRole("button", { name: "MK Tyre Works" })).toContainText("Ready to decide");
+
+  const request = page.getByTestId("join-request");
+  for (const text of ["+91 98765 43210", "Towing, Battery", "Gandhipuram, Coimbatore 641012", "Tamil", "cannot take jobs yet"]) await expect(request).toContainText(text);
+  await expect(request.getByRole("link", { name: "Call Senthil" })).toHaveAttribute("href", "tel:+919876543210");
+  expect(await noSideScroll(page)).toBe(true);
+  await shot(page, "join-request", info.project.name);
+
+  await page.context().route(/wa\.me/, (route) => route.fulfill({ contentType: "text/html", body: "chat" }));
+  const approve = request.getByRole("link", { name: "Approve and send form" });
+  const href = new URL((await approve.getAttribute("href"))!);
+  expect(href.host + href.pathname).toBe("wa.me/919876543210");
+  expect(href.searchParams.get("text")).toMatch(/Hello Senthil Kumar.*\/technician\/register\/form$/);
+  await request.getByLabel("Note for the record").fill("Spoke, has a flatbed");
+  const [chat] = await Promise.all([page.context().waitForEvent("page"), approve.click()]);
+  await chat.close();
+  await expect(seg.getByRole("radio", { name: /Approved · 2/ })).toBeChecked();
+  await expect(request).toContainText("Waiting for them to fill the full form.");
+  await expect(request).toContainText("Spoke, has a flatbed");
+  await expect(request.getByRole("link", { name: "Send the form again" })).toBeVisible();
+  expect(w.calls.find((call) => call.path.endsWith("/decision"))).toMatchObject({ method: "POST", path: `/api/admin/portal/join-requests/${JOIN_ID}/decision`, body: { decision: "select", note: "Spoke, has a flatbed" } });
+  expect(w.calls.filter((call) => /\/approve$/.test(call.path))).toEqual([]);
+  await shot(page, "join-request-approved", info.project.name);
+  expect(errors).toEqual([]);
+});
+
+test("a short request is rejected only with a reason; a number already with us is pointed out", async ({ page }) => {
+  const world = portalWorld();
+  world.applicants = [];
+  world.joinRequests = [joinRequest({ technician: { id: "42", name: "Squad Recovery", status: "approved" } })];
+  const { w } = await openPortal(page, `/admin/applications/${JOIN_ID}`, { world });
+  const request = page.getByTestId("join-request");
+  await expect(request).toContainText("This number is already with us: Squad Recovery, approved.");
+  await expect(request.getByRole("link", { name: "Open their record" })).toHaveAttribute("href", "/admin/technicians/42");
+  await request.getByRole("button", { name: "Reject" }).click();
+  await expect(request).toContainText("Write the reason first.");
+  expect(w.calls.filter((call) => call.path.endsWith("/decision"))).toEqual([]);
+  await request.getByLabel("Note for the record").fill("Too far from our areas");
+  await request.getByRole("button", { name: "Reject" }).click();
+  await expect(page.getByText("Nobody is waiting")).toBeVisible();
+  await page.getByRole("radio", { name: /Rejected · 1/ }).click();
+  await expect(request).toContainText("Too far from our areas");
+  await expect(request.getByRole("link", { name: "Approve and send form" })).toBeVisible();
+});
+
+test("the bell opens the new request, and a failed read of the requests leaves the full forms working", async ({ page }) => {
+  const world = portalWorld();
+  world.joinRequests = [joinRequest()];
+  world.notifications = [{ ...world.notifications[0], id: "900", type: "NEW_TECHNICIAN_APPLICATION", title: "New Technician Application", message: "Senthil Kumar from Gandhipuram wants to join and asked for a call.", is_read: 0 }];
+  let down = false;
+  await openPortal(page, "/admin/today", { world, extra: async ({ path, reply }) => {
+    if (!down || path !== "/api/admin/portal/join-requests") return false;
+    await reply(500, { error: "Could not load this. Try again." });
+    return true;
+  } });
+  await page.getByRole("button", { name: /notification/i }).first().click();
+  await page.getByText("Senthil Kumar from Gandhipuram wants to join and asked for a call.").click();
+  await expect(page).toHaveURL(/\/admin\/applications$/);
+  await expect(page.getByTestId("join-request")).toContainText("Senthil Kumar");
+
+  down = true;
+  await page.reload();
+  await expect(page.getByText("Could not load the call requests from the sign-up page.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("application")).toContainText("MK Tyre Works");
 });

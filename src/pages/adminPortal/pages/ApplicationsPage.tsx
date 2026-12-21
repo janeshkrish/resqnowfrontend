@@ -8,11 +8,13 @@ import { apiUrl } from "@/lib/api";
 import { recordId, type RecordId } from "@/lib/recordId";
 import { useAdminEvents } from "@/pages/adminExtended/monitor/adminLive";
 import { filterSignupPricing, getSelectedSignupVehicleTypes, getSignupPricingError, SIGNUP_SERVICES, SIGNUP_VEHICLES } from "@/utils/technicianSignupPricing";
-import { approveTechnician, getPriceMedians, getPricingTemplate, getTechnicianApprovalAudit, getTechnicianServicePricing, listAllTechniciansRaw, rejectTechnician } from "../api/portalApi";
+import { approveTechnician, getPriceMedians, getPricingTemplate, getTechnicianApprovalAudit, getTechnicianServicePricing, listAllTechniciansRaw, listJoinRequests, rejectTechnician } from "../api/portalApi";
+import { JoinRequestDetail, JoinRequestItem } from "../JoinRequest";
 import { ago, dateLong, dayAndTime, initials, rupees } from "../format";
 import { Btn, Dialog, Empty, ErrorState, Icon, Loading, Note, Pill, usePortalHeader } from "../ui";
 
-// People who want to join as technicians: check, call, then decide.
+// People who want to join as technicians: check, call, then decide. Two kinds stand together here: the short
+// request from the sign-up page (a name and a number to call) and the full form, which makes a technician.
 
 type Applicant = Record<string, unknown> & { id: RecordId; name: string; status?: string; verification_status?: string; created_at?: string | null };
 type Filter = "pending" | "approved" | "rejected";
@@ -23,6 +25,8 @@ const json = <T,>(value: unknown, fallback: T): T => {
 };
 const text = (value: unknown) => (value == null ? "" : String(value).trim());
 const statusOf = (row: Applicant): Filter => (row.verification_status === "verified" ? "approved" : row.verification_status === "rejected" ? "rejected" : "pending");
+/** Which tab a short request stands in. */
+const JOIN_FILTER = { waiting: "pending", selected: "approved", rejected: "rejected" } as const;
 const servicesOf = (row: Applicant) => json<string[]>(row.specialties, []).map((id) => SIGNUP_SERVICES.find((item) => item.id === id)?.label || id);
 const photoSrc = (value: string) => (!value ? "" : /^(https?:|blob:|data:)/.test(value) ? value : apiUrl(value));
 const APPLICATION_EVENTS = ["admin:technician_audit_update", "admin:notification"];
@@ -35,18 +39,28 @@ export default function ApplicationsPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("pending");
   const all = useQuery({ queryKey: ["portal", "applications"], queryFn: listAllTechniciansRaw, refetchInterval: 60_000 });
-  useAdminEvents(() => void queryClient.invalidateQueries({ queryKey: ["portal", "applications"] }), 2_000, APPLICATION_EVENTS);
+  const joining = useQuery({ queryKey: ["portal", "join-requests"], queryFn: listJoinRequests, refetchInterval: 60_000 });
+  useAdminEvents(() => {
+    void queryClient.invalidateQueries({ queryKey: ["portal", "applications"] });
+    void queryClient.invalidateQueries({ queryKey: ["portal", "join-requests"] });
+  }, 2_000, APPLICATION_EVENTS);
   const rows = useMemo(() => (Array.isArray(all.data) ? all.data as Applicant[] : []).flatMap((row) => {
     const id = recordId(row?.id);
     return id === null ? [] : [{ ...row, id }];
   }), [all.data]);
   const counts = { pending: 0, approved: 0, rejected: 0 } as Record<Filter, number>;
-  rows.forEach((row) => { counts[statusOf(row)] += 1; });
-  const shown = rows.filter((row) => statusOf(row) === filter).sort((a, b) => filter === "pending" ? Date.parse(a.created_at || "") - Date.parse(b.created_at || "") : Date.parse(b.created_at || "") - Date.parse(a.created_at || "")).slice(0, 100);
+  const people = useMemo(() => [
+    ...rows.map((row) => ({ kind: "form" as const, id: row.id, filter: statusOf(row), at: Date.parse(row.created_at || "") || 0, row })),
+    ...(joining.data || []).map((row) => ({ kind: "join" as const, id: row.id, filter: JOIN_FILTER[row.status], at: Date.parse(row.askedAt || "") || 0, row })),
+  ], [rows, joining.data]);
+  people.forEach((person) => { counts[person.filter] += 1; });
+  const shown = people.filter((person) => person.filter === filter).sort((a, b) => (filter === "pending" ? a.at - b.at : b.at - a.at)).slice(0, 100);
   const selectedId = params.technicianId ? recordId(params.technicianId) : shown[0]?.id ?? null;
-  const selected = rows.find((row) => row.id === selectedId) || null;
+  const selected = people.find((person) => person.id === selectedId) || null;
+  const nextId = shown.find((person) => person.id !== selected?.id)?.id ?? null;
+  const open = (id: RecordId | null) => navigate(id ? `/admin/applications/${id}` : "/admin/applications");
   useEffect(() => {
-    if (selected && statusOf(selected) !== filter) setFilter(statusOf(selected));
+    if (selected && selected.filter !== filter) setFilter(selected.filter);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- follow the opened application's status once it loads
   }, [selected?.id]);
 
@@ -64,12 +78,13 @@ export default function ApplicationsPage() {
             ))}
           </span>
         </div>
-        {shown.length === 0 ? <Empty icon="how_to_reg" title={filter === "pending" ? "Nobody is waiting" : "None yet"} sub={filter === "pending" ? "New sign-ups from the app show up here." : undefined} /> : shown.map((row) => (
-          <ListItem key={row.id} row={row} on={row.id === selected?.id} onOpen={() => navigate(`/admin/applications/${row.id}`)} />
-        ))}
+        {joining.isError ? <Note tone="bad" icon="error">Could not load the call requests from the sign-up page. <button type="button" className="ap-link" onClick={() => void joining.refetch()}>Try again</button></Note> : null}
+        {shown.length === 0 ? <Empty icon="how_to_reg" title={filter === "pending" ? "Nobody is waiting" : "None yet"} sub={filter === "pending" ? "New sign-ups from the app show up here." : undefined} /> : shown.map((person) => person.kind === "form"
+          ? <ListItem key={person.id} row={person.row} on={person.id === selected?.id} onOpen={() => open(person.id)} />
+          : <JoinRequestItem key={person.id} row={person.row} on={person.id === selected?.id} onOpen={() => open(person.id)} />)}
       </div>
-      {selected ? <Detail key={selected.id} row={selected} onDone={(nextId) => navigate(nextId ? `/admin/applications/${nextId}` : "/admin/applications")}
-        nextId={shown.find((row) => row.id !== selected.id)?.id ?? null} /> : <Empty icon="inbox" title="Pick an application" />}
+      {selected?.kind === "form" ? <Detail key={selected.id} row={selected.row} onDone={open} nextId={nextId} />
+        : selected ? <JoinRequestDetail key={selected.id} row={selected.row} onApproved={() => { setFilter("approved"); open(selected.id); }} onRejected={() => open(nextId)} /> : <Empty icon="inbox" title="Pick an application" />}
     </div>
   );
 }

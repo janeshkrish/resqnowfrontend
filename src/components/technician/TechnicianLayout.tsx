@@ -6,6 +6,7 @@ import JobNotificationModal from "./JobNotificationModal";
 
 const TECHNICIAN_APP_ROUTES = [
   "/technician/login",
+  "/technician/register",
   "/technician/dashboard",
   "/technician/earnings",
   "/technician/history",
@@ -18,7 +19,7 @@ const TECHNICIAN_APP_ROUTES = [
 const TechnicianLayout = () => {
   const location = useLocation();
   // The technician app's own pages bring their heading and the bar at the bottom,
-  // so the site header and footer are left to the landing and sign-up pages and to a job in progress.
+  // so the site header and footer are left to the landing page, the full sign-up form and a job in progress.
   const isDashboardRoute = TECHNICIAN_APP_ROUTES.includes(location.pathname.replace(/\/+$/, ""));
 
   return (

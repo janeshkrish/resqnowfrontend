@@ -573,7 +573,7 @@ test("one prospect: call, note how it went, and the link is sent from the admin'
   const link = panel.getByRole("link", { name: "Send sign-up link" });
   const href = new URL((await link.getAttribute("href"))!);
   expect(href.host + href.pathname).toBe("wa.me/919000000001");
-  expect(href.searchParams.get("text")).toMatch(/Hello Rajkumar S.*\/technician\/register$/);
+  expect(href.searchParams.get("text")).toMatch(/Hello Rajkumar S.*\/technician\/register\/form$/);
   await page.context().route(/wa\.me/, (route) => route.fulfill({ contentType: "text/html", body: "chat" }));
   const [chat] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
   await chat.close();

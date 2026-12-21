@@ -99,6 +99,7 @@ test("call for help, join, forgot password and the logo go where they say", asyn
   }
   await page.getByRole("link", { name: "Join as a partner" }).click();
   await expect(page).toHaveURL(/\/technician\/register$/);
+  await expect(page.getByTestId("technician-join")).toBeVisible();
 });
 
 test("logs in and opens the technician's Home", async ({ page }) => {
@@ -240,7 +241,7 @@ test("only digits stay in the number box, and an email is not accepted", async (
 
 test("the sign-up form says which number is for logging in", async ({ page }) => {
   await openLogin(page);
-  await page.getByRole("link", { name: "Join as a partner" }).click();
+  await page.goto("/technician/register/form");
   const note = page.getByText("You log in with this number and your password.");
   await expect(note).toHaveCount(1);
   await expect(note).toBeVisible();
@@ -249,7 +250,7 @@ test("the sign-up form says which number is for logging in", async ({ page }) =>
 
 test("signing up asks for a password before anything else can be filled in", async ({ page }) => {
   await openLogin(page, { path: "/technician/login" });
-  await page.getByRole("link", { name: "Join as a partner" }).click();
+  await page.goto("/technician/register/form");
   await page.getByLabel(/Your Name/).fill("Arun Kumar");
   await page.getByLabel(/Shop Name/).fill("Arun Auto Care");
   await page.getByLabel(/Mobile Number/).fill("9876500000");

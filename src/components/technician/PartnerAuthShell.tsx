@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
  * The frame of the technician's password screens. On a phone it is a plain white page with a back
  * arrow and the language; on a computer the partner picture stays on the left, as on the login page.
  */
-export function PartnerAuthShell({ testId, onBack, typing = false, children }: {
+export function PartnerAuthShell({ testId, className, onBack, typing = false, children }: {
   testId: string;
+  className?: string;
   onBack?: () => void;
   typing?: boolean;
   children: ReactNode;
@@ -19,7 +20,7 @@ export function PartnerAuthShell({ testId, onBack, typing = false, children }: {
   const { lang, t } = useTechText();
   const [choosingLanguage, setChoosingLanguage] = useState(false);
   return (
-    <div className={cn("lg is-partner is-plain", typing && "is-typing")} lang={lang} data-testid={testId}>
+    <div className={cn("lg is-partner is-plain", typing && "is-typing", className)} lang={lang} data-testid={testId}>
       <div className="lg-art" aria-hidden="true">
         <div className="lg-art-in">
           <div className="lgp-top">

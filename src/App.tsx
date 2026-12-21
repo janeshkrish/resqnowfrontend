@@ -69,6 +69,7 @@ const TechnicianLayout = lazyWithReload(() => import("./components/technician/Te
 const TechnicianLanding = lazyWithReload(() => import("./pages/technician/TechnicianLanding"));
 const TechnicianLogin = lazyWithReload(() => import("./pages/technician/TechnicianLogin"));
 const TechnicianPasswordHelp = lazyWithReload(() => import("./pages/technician/TechnicianPasswordHelp"));
+const TechnicianJoin = lazyWithReload(() => import("./pages/technician/TechnicianJoin"));
 const TechnicianNewPassword = lazyWithReload(() => import("./pages/technician/TechnicianNewPassword"));
 const TechnicianRegister = lazyWithReload(() => import("./pages/technician/TechnicianRegister"));
 const TechnicianVerification = lazyWithReload(() => import("./pages/technician/TechnicianVerification"));
@@ -288,7 +289,9 @@ const App = () => {
                             <Route path="/technician" element={<TechnicianLayout />}>
                               <Route path="landing" element={<TechnicianLanding />} />
                               <Route path="login" element={<TechnicianLogin />} />
-                              <Route path="register" element={<TechnicianRegister />} />
+                              <Route path="register" element={<TechnicianJoin />} />
+                              {/* The full form: the office sends this link after they have spoken. */}
+                              <Route path="register/form" element={<TechnicianRegister />} />
                               <Route path="verification" element={<TechnicianProtectedRoute><TechnicianVerification /></TechnicianProtectedRoute>} />
                               <Route path="dashboard" element={<TechnicianProtectedRoute><TechnicianDashboard /></TechnicianProtectedRoute>} />
                               <Route path="active-job" element={<TechnicianProtectedRoute><FleetJobsGoToBoard><ActiveJob /></FleetJobsGoToBoard></TechnicianProtectedRoute>} />

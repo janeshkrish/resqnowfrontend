@@ -403,7 +403,8 @@ test("Google sign-in comes back with a one-time code that only this browser can 
   await expect(page.getByRole("heading", { name: "Choose an account" })).toBeVisible();
   // Google sends the person back with the code.
   await page.goto("/auth/success?code=e2e-google-code");
-  await expect.poll(() => storedToken(page)).toBe("e2e-google-token");
+  // The app loads its home screen as soon as the token is saved, so a look in that very moment is simply taken again.
+  await expect.poll(() => storedToken(page).catch(() => null)).toBe("e2e-google-token");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");
   expect(api.filter((call) => call.path === "/api/auth/google/exchange")).toHaveLength(1);
   expect(errors).toEqual([]);

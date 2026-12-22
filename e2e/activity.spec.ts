@@ -29,18 +29,21 @@ const earlier = (): Request[] => [
   done(5431, "battery", "Hyundai i20", "car", "2026-09-19", "Arun", true),
 ];
 
-type Options = { requests?: Request[]; alerts?: "default" | "granted"; failAfterFirst?: boolean };
+type Options = { requests?: Request[]; alerts?: "default" | "granted" };
 
-async function openActivity(page: Page, { requests = [onTheWay(), ...earlier()], alerts = "granted", failAfterFirst = false }: Options = {}) {
+async function openActivity(page: Page, { requests = [onTheWay(), ...earlier()], alerts = "granted" }: Options = {}) {
   const calls: string[] = [];
   const errors: string[] = [];
-  let lists = 0;
+  let connected = true;
   page.on("pageerror", (error) => errors.push(error.message));
   // A signed-in customer: the test token only ever reaches the mocked API below.
   await page.addInitScript((permission) => {
     localStorage.setItem("resqnow_user_token", "e2e-customer-token");
     // The phone's own answer about alerts, so the test does not depend on the browser's.
-    const asked = { permission, requestPermission: async () => { asked.permission = "granted"; return "granted"; } };
+    // The app also asks by itself after signing in: as on a phone, only a tap from the customer answers yes.
+    let tapped = false;
+    window.addEventListener("click", () => { tapped = true; }, true);
+    const asked = { permission, requestPermission: async () => { if (tapped) asked.permission = "granted"; return asked.permission; } };
     Object.defineProperty(window, "Notification", { configurable: true, writable: true, value: asked });
   }, alerts);
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
@@ -50,10 +53,7 @@ async function openActivity(page: Page, { requests = [onTheWay(), ...earlier()],
     const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (method !== "GET") calls.push(`${method} ${url.pathname} ${request.postData() ?? ""}`.trim());
     if (url.pathname === "/api/auth/me") return reply(200, { id: 41, name: "Asha", email: "asha@example.test", isVerified: true });
-    if (url.pathname === "/api/service-requests" && method === "GET") {
-      lists += 1;
-      return failAfterFirst && lists > 1 ? reply(500, {}) : reply(200, requests);
-    }
+    if (url.pathname === "/api/service-requests" && method === "GET") return connected ? reply(200, requests) : reply(500, {});
     if (url.pathname === "/api/users/reviews" && method === "POST") {
       const body = JSON.parse(request.postData() || "{}");
       requests = requests.map((entry) => (entry.id === body.request_id ? { ...entry, has_review: true } : entry));
@@ -63,7 +63,7 @@ async function openActivity(page: Page, { requests = [onTheWay(), ...earlier()],
     return reply(404, {});
   });
   await page.goto("/my-requests");
-  return { calls, errors };
+  return { calls, errors, dropConnection: () => { connected = false; } };
 }
 
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -203,7 +203,7 @@ test("nothing in progress, and a customer with no requests at all", async ({ pag
 });
 
 test("alerts can be turned on from the page, and a dropped connection is said plainly", async ({ page }) => {
-  const { errors } = await openActivity(page, { alerts: "default", failAfterFirst: true });
+  const { errors, dropConnection } = await openActivity(page, { alerts: "default" });
 
   await expect(page.getByText("Get an alert when help arrives")).toBeVisible();
   // The prompt takes a little room, so one earlier request fewer is shown.
@@ -214,6 +214,7 @@ test("alerts can be turned on from the page, and a dropped connection is said pl
   expect(await page.evaluate(() => Notification.permission)).toBe("granted");
 
   // The next refresh fails: the page keeps what it has and says it is reconnecting.
+  dropConnection();
   await expect(page.getByText("Reconnecting…")).toBeVisible();
   await expect(page.getByRole("article", { name: "Lockout: Arun is on the way" })).toBeVisible();
   expect(errors).toEqual([]);

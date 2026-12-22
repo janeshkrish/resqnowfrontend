@@ -7,6 +7,8 @@ import HeyResQNow from "./HeyResQNow";
 
 const { useWakeEnabled } = vi.hoisted(() => ({ useWakeEnabled: vi.fn() }));
 vi.mock("@/hooks/useVoiceEnabled", () => ({ useVoiceEnabled: () => true, useWakeEnabled }));
+const { warmThozhan } = vi.hoisted(() => ({ warmThozhan: vi.fn() }));
+vi.mock("./warmThozhan", () => ({ warmThozhan, whenIdle: (work: () => void) => { const timer = setTimeout(work, 0); return () => clearTimeout(timer); } }));
 
 class WorkerDouble {
   static current: WorkerDouble;
@@ -24,12 +26,12 @@ const getUserMedia = vi.fn();
 type Frame = { numberOfFrames: number; sampleRate: number; copyTo: () => void; close: () => void };
 let input: ReadableStreamDefaultController<Frame>;
 
-function Route({ observeRoute }: { observeRoute?: (path: string) => void }) {
-  const { pathname, search } = useLocation();
-  observeRoute?.(pathname + search);
+function Route({ observeRoute }: { observeRoute?: (path: string, state: unknown) => void }) {
+  const { pathname, search, state } = useLocation();
+  observeRoute?.(pathname + search, state);
   return <HeyResQNow />;
 }
-function open(observeRoute?: (path: string) => void) {
+function open(observeRoute?: (path: string, state: unknown) => void) {
   render(<MemoryRouter><Route observeRoute={observeRoute} /></MemoryRouter>);
 }
 const ready = () => act(async () => { WorkerDouble.current.emit("ready"); });
@@ -202,5 +204,28 @@ describe("foreground wake badge", () => {
     await listening();
     await act(async () => { WorkerDouble.current.emit("heard", WorkerDouble.current.postMessage.mock.calls[0][0].session); });
     expect(callsAtWake[0]).toBe(1);
+  });
+
+  it("tells Thozhan where the badge is, so he comes up out of it", async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 10, top: 600, width: 120, height: 30 } as DOMRect);
+    let woke: unknown;
+    open((path, state) => { if (path === "/thozhan?wake=1") woke = state; });
+    await listening();
+    await act(async () => { WorkerDouble.current.emit("heard", WorkerDouble.current.postMessage.mock.calls[0][0].session); });
+    expect(woke).toEqual({ wokeFrom: [70, 615] });
+  });
+
+  it("makes his arrival ready only once it is listening, and takes the hidden drawing away again", async () => {
+    vi.useFakeTimers();
+    warmThozhan.mockClear();
+    open();
+    await ready();
+    expect(warmThozhan).not.toHaveBeenCalled();
+    await listening();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(warmThozhan).toHaveBeenCalledOnce();
+    expect(document.querySelector(".hey-warm")).toHaveAttribute("aria-hidden", "true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+    expect(document.querySelector(".hey-warm")).toBeNull();
   });
 });

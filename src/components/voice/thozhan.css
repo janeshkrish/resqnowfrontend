@@ -1,8 +1,9 @@
 /* ResQNow-Thozhan, the voice way to send a service request (pages/VoiceThozhanPage.tsx).
    ResQNow logo palette only: navy #283048, crimson #B01F2A (#D21E33 lighter, #8E1822 deeper), muted #667085, tile #F2F4F7, page #F6F7FB.
 
-   Glass, quietly: the header, the progress card and the bottom bar are frosted panes floating over a still, softly
-   lit page. Everything that moves moves only by transform and opacity, so the phone's graphics chip does the work:
+   ResQNow's red light runs round the edge of the screen (edgeLight.ts) behind frosted panes: the header, the progress
+   card and the bottom bar. The light and the character answer to the voice, the finger and what Thozhan is doing
+   (thozhanMotion.ts). Everything else moves only by transform and opacity, so the phone's graphics chip does the work:
    nothing here animates a blur, a shadow, a size, a colour or a gradient, and nothing loops unless it means something. */
 
 .vt {
@@ -22,7 +23,7 @@
   z-index: 70;
   display: flex;
   justify-content: center;
-  background: #eef0f6;
+  overflow: hidden;
   color: var(--vt-ink);
   font-family: "Manrope", "Noto Sans Tamil", system-ui, sans-serif;
 }
@@ -35,19 +36,33 @@
   width: 100%;
   max-width: 520px;
   height: 100%;
-  overflow: hidden;
   padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
   box-sizing: border-box;
-  /* The light the glass catches. Painted once: it never moves. */
-  background:
-    radial-gradient(70% 38% at 8% 4%, rgba(210, 30, 51, 0.13), rgba(210, 30, 51, 0) 70%),
-    radial-gradient(60% 34% at 100% 36%, rgba(40, 48, 72, 0.1), rgba(40, 48, 72, 0) 70%),
-    radial-gradient(80% 30% at 30% 100%, rgba(176, 31, 42, 0.1), rgba(176, 31, 42, 0) 70%),
-    linear-gradient(180deg, #f8f9fc 0%, #f1f3f8 100%);
 }
-@media (min-width: 640px) {
-  .vt-frame { box-shadow: 0 0 0 1px rgba(40, 48, 72, 0.06), 0 30px 80px -40px rgba(40, 48, 72, 0.35); }
-}
+
+/* The page behind everything, and the light on it. */
+.vt-ground, .vt-light { position: absolute; inset: 0; pointer-events: none; }
+.vt-ground { background: #f7f8fb; }
+.vt-light canvas { display: block; width: 100%; height: 100%; }
+/* A phone that can't draw the light gets a still red edge; its strength still follows what Thozhan is doing. */
+.vt-light.is-plain { opacity: 0; box-shadow: inset 0 0 14px 2px rgba(210, 30, 51, 0.55), inset 0 0 44px rgba(241, 51, 74, 0.22); transition: opacity 0.4s var(--vt-ease); }
+
+/* "Hey ResQNow": the page the customer was on stays, veiled, while he comes up out of the badge; then Thozhan opens. */
+.vt.is-called .vt-ground { transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
+.vt.is-called.is-up .vt-ground { opacity: 0.74; animation: vtVeil 0.3s ease-out both; }
+.vt-heard { position: absolute; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 15px; background: var(--vt-red); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap; pointer-events: none; animation: vtHeard 0.46s cubic-bezier(0.3, 0, 0.3, 1) both; }
+.vt-heard .rq-symbol { font-size: 16px; }
+.vt-heard::after { content: ""; position: absolute; inset: 0; border-radius: 15px; border: 2px solid rgba(210, 30, 51, 0.45); animation: vtHeardRing 0.46s ease-out both; }
+.vt.is-up .vt-top, .vt.is-up .vt-hello, .vt.is-up .vt-dock, .vt.is-up .vt-pop { opacity: 0; }
+/* "Hey ResQNow, my bike has a puncture", in one breath: the words are heard at once and shown when he has opened. */
+.vt.is-up .vt-thread, .vt.is-up .vt-strip { opacity: 0; animation: none; }
+.vt.is-called.is-open .vt-thread { animation: vtIn 0.5s var(--vt-ease) 0.24s both; }
+/* --go: the words wait until he has gone past them; opened by a tap, there is nothing to wait for. */
+.vt { --go: -0.24s; }
+.vt.is-called { --go: 0s; }
+.vt.is-open .vt-top, .vt.is-open .vt-dock { animation: vtIn 0.5s var(--vt-ease) calc(0.24s + var(--go)) both; }
+/* On to another page: Thozhan fades off it. */
+.vt.is-leaving { opacity: 0; pointer-events: none; transition: opacity 0.34s ease-out; }
 
 /* A frosted pane. Where a phone can't blur what is behind, it is simply more opaque. */
 .vt-glass { background: var(--vt-glass); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); box-shadow: var(--vt-pane); }
@@ -55,11 +70,8 @@
   .vt-glass { background: rgba(255, 255, 255, 0.92); }
 }
 
-/* While the customer talks, a warm light rises behind the bottom bar. It only fades and breathes. */
-.vt-glow { position: absolute; left: -20%; right: -20%; bottom: -120px; height: 380px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.5s var(--vt-ease); }
-.vt-glow::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(210, 30, 51, 0.3), rgba(210, 30, 51, 0.12) 55%, rgba(210, 30, 51, 0) 100%); }
-.vt.is-listening .vt-glow { opacity: 1; }
-.vt.is-listening .vt-glow::before { animation: vtBreathe 2.4s ease-in-out infinite; }
+/* On a phone that struggles, the panes stop blurring the moving light behind them. */
+.vt[data-light="lite"] .vt-glass { background: rgba(255, 255, 255, 0.9); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* ---------------------------------------------------------------- header */
 .vt-top { position: relative; z-index: 6; flex-shrink: 0; padding: 10px 12px 0; }
@@ -95,26 +107,47 @@
 /* ---------------------------------------------------------------- the character
    Big while it says hello, small once the conversation starts. The box keeps one height: the character moves and
    shrinks by transform alone, so the screen is never laid out again while it travels. */
-.vt-charbox { position: relative; z-index: 2; flex-shrink: 0; height: 112px; }
+/* Above the words, so all of him can be tapped: they used to lie over his lower half. */
+.vt-charbox { position: relative; z-index: 3; flex-shrink: 0; height: 112px; }
 .vt-charbtn { position: absolute; left: 50%; top: 50%; width: 160px; height: 160px; margin: -80px 0 0 -80px; padding: 0; border: 0; border-radius: 50%; background: transparent; transform: translate3d(0, 62px, 0) scale(0.92); transition: transform 0.8s var(--vt-ease); }
 .vt.is-talking-phase .vt-charbtn { transform: translate3d(0, 0, 0) scale(0.56); }
-.vt-charbtn > .thz { animation: thzEnter 0.9s var(--vt-ease) 0.1s both; }
+.vt-pop { display: block; width: 160px; height: 160px; will-change: transform; }
+.vt-pop > .thz { animation: thzEnter 0.6s var(--vt-ease) both; }
+.vt.is-called .vt-pop > .thz { animation: none; }
+/* His eyes and head are moved by thozhanMotion.ts, his mouth by the voice itself. */
+.vt .thz-face, .vt .thz-tilt { will-change: transform; }
+.vt .thz-idle .thz-face, .vt .is-talking .thz-tilt, .vt .thz-listen .thz-light, .vt .is-talking .thz-light { animation: none; }
+.vt .thz-listen .thz-float { animation: thzBob 5s ease-in-out infinite; }
 .vt-nod { position: absolute; left: calc(50% + 40px); top: 4px; z-index: 3; display: inline-flex; align-items: center; height: 30px; padding: 0 13px; border-radius: 15px 15px 15px 4px; background: var(--vt-glass-strong); box-shadow: var(--vt-key); color: var(--vt-red); font-size: 13.5px; font-weight: 800; white-space: nowrap; animation: vtPop 0.4s var(--vt-ease) both; }
 
 /* ---------------------------------------------------------------- hello */
 .vt-hello { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 128px 20px 12px; overflow-y: auto; }
 .vt-hi { text-align: center; font-family: "Plus Jakarta Sans", "Manrope", sans-serif; font-size: 26px; line-height: 33px; font-weight: 800; letter-spacing: -0.025em; text-wrap: balance; }
 .vt-hi .is-name { color: var(--vt-red); }
-.vt-hi-sub { text-align: center; color: var(--vt-mute); font-size: 15px; line-height: 22px; font-weight: 600; animation: vtIn 0.6s var(--vt-ease) 0.45s both; }
-.vt-trust { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border-radius: 15px; background: var(--vt-glass-strong); box-shadow: var(--vt-key); font-size: 11.5px; font-weight: 800; animation: vtIn 0.6s var(--vt-ease) 0.6s both; }
+.vt-hi-sub { text-align: center; color: var(--vt-mute); font-size: 15px; line-height: 22px; font-weight: 600; }
+.vt-trust { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border-radius: 15px; background: var(--vt-glass-strong); box-shadow: var(--vt-key); font-size: 11.5px; font-weight: 800; }
 .vt-trust .rq-symbol { font-size: 15px; color: #12b76a; }
-.vt-learn { align-self: center; min-height: 44px; margin: -6px 0; padding: 0 12px; border: 0; background: none; color: var(--vt-mute); font-size: 12.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; animation: vtIn 0.6s var(--vt-ease) 0.7s both; }
+.vt-learn { align-self: center; min-height: 44px; margin: -6px 0; padding: 0 12px; border: 0; background: none; color: var(--vt-mute); font-size: 12.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .vt-try { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; margin-top: 6px; }
 .vt-try > small { color: var(--vt-faint); font-size: 10.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; }
-.vt-try button { display: flex; align-items: center; gap: 8px; max-width: 92%; min-height: 40px; padding: 7px 13px; border: 0; border-radius: 20px 20px 6px 20px; background: var(--vt-glass-strong); box-shadow: var(--vt-key); color: var(--vt-ink); font-size: 13.5px; line-height: 18px; font-weight: 700; text-align: left; transition: transform 0.18s var(--vt-ease); animation: vtRep 0.45s var(--vt-ease) both; }
+.vt-try button { display: flex; align-items: center; gap: 8px; max-width: 92%; min-height: 40px; padding: 7px 13px; border: 0; border-radius: 20px 20px 6px 20px; background: var(--vt-glass-strong); box-shadow: var(--vt-key); color: var(--vt-ink); font-size: 13.5px; line-height: 18px; font-weight: 700; text-align: left; transition: transform 0.18s var(--vt-ease); }
 .vt-try button:active { transform: scale(0.97); }
 .vt-try .rq-symbol { font-size: 16px; color: var(--vt-red); }
 .vt-try em { flex-shrink: 0; font-style: normal; color: var(--vt-faint); font-size: 10.5px; font-weight: 800; }
+
+/* Line by line, from the top. */
+.vt.is-open .vt-hello :is(.vt-hi, .vt-hi-sub, .vt-trust, .vt-learn, .vt-try > small, .vt-try button) { animation: vtIn 0.5s var(--vt-ease) calc(var(--at) + var(--go)) both; }
+.vt-hi { --at: 0.3s; }
+.vt-hi-sub { --at: 0.36s; }
+.vt-trust { --at: 0.42s; }
+.vt-learn { --at: 0.46s; }
+.vt-try > small { --at: 0.48s; }
+.vt-try button { --at: 0.52s; }
+.vt-try button:nth-of-type(2) { --at: 0.57s; }
+.vt-try button:nth-of-type(3) { --at: 0.62s; }
+.vt-try button:nth-of-type(4) { --at: 0.67s; }
+/* The first word heard: the hello lifts away where it stands, and the conversation comes in under it. */
+.vt-hello.is-leaving { position: absolute; left: 0; right: 0; box-sizing: border-box; overflow: hidden; pointer-events: none; animation: vtLift 0.26s ease-out both; }
 
 /* ---------------------------------------------------------------- the conversation */
 .vt-thread { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding: 8px 18px 8px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 34px); mask-image: linear-gradient(180deg, transparent 0, #000 34px); }
@@ -137,11 +170,14 @@
 .vt-say.is-old { font-size: 15px; line-height: 22px; color: var(--vt-faint); }
 .vt-say .kw { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 2px; }
 .vt-say .kw > span { display: inline-block; animation: vtRise 0.5s var(--vt-ease) both; animation-delay: inherit; }
-.vt-say .kwrap { display: inline-block; white-space: nowrap; }
+.vt-say .kwrap { display: inline-block; height: 32px; line-height: 32px; white-space: nowrap; vertical-align: top; }
+.vt-say .kwrap .kc { margin-top: 1px; vertical-align: top; }
 .vt-say .kc { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px 0 4px; margin: 0 1px; border-radius: 15px; background: rgba(255, 255, 255, 0.86); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(176, 31, 42, 0.16), 0 10px 20px -14px rgba(176, 31, 42, 0.5); color: var(--vt-red); font-size: 15.5px; line-height: 30px; font-weight: 800; vertical-align: 1px; animation: vtChip 0.5s var(--vt-ease) both; }
 .vt-say .kc::after { content: ""; position: absolute; inset: -3px; border-radius: 18px; border: 1.5px solid rgba(176, 31, 42, 0.4); opacity: 0; animation: vtRing 0.8s var(--vt-ease) both; animation-delay: inherit; pointer-events: none; }
 .vt-say .kc img { width: 28px; height: 24px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(40, 48, 72, 0.25)); }
 .vt-say .kc .rq-symbol { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 12px; background: #fcedee; font-size: 15px; color: var(--vt-red); }
+.vt-say.is-old .kwrap { height: 22px; line-height: 22px; }
+.vt-say.is-old .kwrap .kc { margin-top: 0; }
 .vt-say.is-old .kc { height: 22px; padding: 0 8px 0 3px; font-size: 12px; line-height: 22px; color: var(--vt-faint); box-shadow: 0 0 0 1px rgba(40, 48, 72, 0.08); }
 .vt-say.is-old .kc img { width: 20px; height: 16px; }
 .vt-say.is-old .kc .rq-symbol { width: 16px; height: 16px; font-size: 11px; }
@@ -190,31 +226,10 @@
 .vt-tok.is-filled small, .vt-tok.is-active small { color: var(--vt-red); }
 
 /* ---------------------------------------------------------------- the bottom bar
-   One pane of glass with Type, the microphone raised in the middle, and Start again. The two voices are drawn as one
-   wave just behind it, softened by the glass. */
+   One pane of glass with Type, the microphone raised in the middle, and Start again. */
 .vt-dock { position: relative; z-index: 5; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
 /* The raised microphone stands 26px above the bar: the caption keeps clear of it. */
 .vt-cap + .vt-nav { margin-top: 24px; }
-.vt-wave { position: absolute; left: 0; right: 0; bottom: 26px; height: 96px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 0.45s var(--vt-ease); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 78%, transparent 100%); }
-.vt-wave.is-you, .vt-wave.is-thozhan { opacity: 1; }
-/* Each band breathes (its height) and slides (its wave) at its own pace; the customer's voice moves faster. */
-.vt-band { position: absolute; inset: 0; transform-origin: 50% 42%; transform: scaleY(0.2); transition: transform 0.45s var(--vt-ease); }
-.vt-band svg { position: absolute; top: 0; left: 0; width: 200%; height: 100%; }
-.vt-band path { fill: rgba(40, 48, 72, 0.34); transition: fill 0.4s; }
-.vt-band.b1 path { fill: rgba(102, 112, 133, 0.3); }
-.vt-band.b2 path { fill: rgba(176, 31, 42, 0.26); }
-.vt-wave.is-you .vt-band path { fill: rgba(176, 31, 42, 0.34); }
-.vt-wave.is-you .vt-band.b1 path { fill: rgba(210, 30, 51, 0.28); }
-.vt-wave.is-you .vt-band.b2 path { fill: rgba(142, 24, 34, 0.28); }
-.vt-wave.is-you .vt-band, .vt-wave.is-thozhan .vt-band { animation: vtBand 1.6s ease-in-out infinite alternate; }
-.vt-wave.is-you .vt-band svg, .vt-wave.is-thozhan .vt-band svg { animation: vtSlide 3.2s linear infinite; }
-.vt-wave .vt-band.b1 { animation-duration: 1.25s; animation-delay: -0.4s; }
-.vt-wave .vt-band.b1 svg { animation-duration: 4.1s; animation-direction: reverse; }
-.vt-wave .vt-band.b2 { animation-duration: 1.9s; animation-delay: -0.9s; }
-.vt-wave .vt-band.b2 svg { animation-duration: 5.2s; }
-.vt-wave.is-you .vt-band svg { animation-duration: 2.2s; }
-.vt-wave.is-you .vt-band.b1 svg { animation-duration: 2.8s; }
-.vt-wave.is-you .vt-band.b2 svg { animation-duration: 3.4s; }
 .vt-cap { position: relative; min-height: 15px; padding: 0 28px; text-align: center; color: var(--vt-mute); font-size: 12px; line-height: 15px; font-weight: 700; }
 .vt-cap.is-top { color: var(--vt-red-lo); }
 .vt-nav { position: relative; display: grid; grid-template-columns: 1fr 96px 1fr; align-items: center; height: 68px; padding: 0 6px; border-radius: 34px; }
@@ -224,11 +239,12 @@
 .vt-mic { position: relative; justify-self: center; display: flex; align-items: center; justify-content: center; width: 66px; height: 66px; margin-top: -26px; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(120% 120% at 30% 20%, var(--vt-red-hi) 0%, var(--vt-red) 55%, var(--vt-red-lo) 100%); color: #fff; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.82), 0 0 0 6px rgba(40, 48, 72, 0.06), 0 16px 30px -12px rgba(176, 31, 42, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.3); transition: transform 0.2s var(--vt-ease); }
 .vt-mic:active { transform: scale(0.94); }
 .vt-mic .rq-symbol { position: relative; z-index: 1; font-size: 30px; }
-/* Listening: the button turns white with a stop square, and two quiet rings travel out from it. */
+/* Listening: the button turns white with a stop square, and its two rings open with the voice (--lv, 0 to 1). */
 .vt-mic::before, .vt-mic::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(176, 31, 42, 0.45); opacity: 0; pointer-events: none; }
 .vt-mic.is-live { background: #fff; color: var(--vt-red); }
-.vt-mic.is-live::before { animation: vtRipple 1.8s var(--vt-ease) infinite; }
-.vt-mic.is-live::after { animation: vtRipple 1.8s var(--vt-ease) 0.9s infinite; }
+.vt-mic { --lv: 0; }
+.vt-mic.is-live::before { opacity: calc(0.22 + 0.5 * var(--lv)); transform: scale(calc(1.09 + 0.16 * var(--lv))); }
+.vt-mic.is-live::after { opacity: calc(0.1 + 0.4 * var(--lv)); transform: scale(calc(1.18 + 0.42 * var(--lv))); }
 .vt-mic:disabled { background: #e4e7ec; color: var(--vt-faint); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.82), 0 0 0 6px rgba(40, 48, 72, 0.06); }
 .vt-stop { position: relative; z-index: 1; display: block; width: 22px; height: 22px; border-radius: 7px; background: var(--vt-red); }
 /* Typing: the same pane holds the box and the send button. */
@@ -272,13 +288,15 @@
 @keyframes vtTok { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: none; } }
 @keyframes vtBlink { to { opacity: 0; } }
 @keyframes vtPing { 0% { opacity: 0.6; transform: scale(0.6); } 100% { opacity: 0; transform: scale(2.2); } }
-@keyframes vtRipple { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.75); } }
-@keyframes vtBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
-@keyframes vtBand { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
-@keyframes vtSlide { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+@keyframes vtLift { to { opacity: 0; transform: translate3d(0, -12px, 0); } }
+@keyframes vtVeil { from { opacity: 0; } }
+@keyframes vtHeard { 0% { opacity: 0; transform: translate(-50%, -50%); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(1.09); } 48% { opacity: 1; transform: translate(-50%, -50%) scale(1.02); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } }
+@keyframes vtHeardRing { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(1.3, 1.7); } }
 @keyframes vtFold { to { opacity: 0; transform: translate3d(0, -60px, 0) scale(0.7); } }
 @media (prefers-reduced-motion: reduce) {
   .vt *, .vt *::before, .vt *::after, .vt-home-card *, .vt-form-link * { animation: none !important; transition: none !important; }
+  .vt.is-leaving, .vt-light.is-plain { transition: none; }
+  .vt-hello.is-leaving { display: none; }
 }
 
 /* ---------------------------------------------------------------- the character */
@@ -294,7 +312,6 @@
 @keyframes thzScan{from{transform:translateX(-110%)}to{transform:translateX(340%)}}
 @keyframes thzVoice{0%,100%{scale:1 1;opacity:.85}22%{scale:2.1 1;opacity:1}46%{scale:1.3 1}72%{scale:2.6 1;opacity:1}}
 @keyframes thzBreath{0%,100%{opacity:.5;scale:.85 1}50%{opacity:.95;scale:1.15 1}}
-@keyframes thzRipple{0%{transform:scale(1);opacity:.5}100%{transform:scale(1.8);opacity:0}}
 @keyframes thzBurstRing{0%{transform:scale(.92);opacity:.85}100%{transform:scale(2.3);opacity:0}}
 @keyframes thzSpark{0%{opacity:0;transform:rotate(var(--r)) translateX(calc(var(--thz)*.3)) scale(.4)}20%{opacity:1}100%{opacity:0;transform:rotate(var(--r)) translateX(calc(var(--thz)*1.1)) scale(.2)}}
 @keyframes thzEnter{0%{scale:.6;opacity:0}100%{scale:1;opacity:1}}
@@ -315,8 +332,6 @@
 .thz-brow.l{left:calc(50% - var(--thz)*.1625)}
 .thz-brow.r{left:calc(50% + var(--thz)*.0525)}
 .thz-shadow{position:absolute;left:18%;right:18%;bottom:-6%;height:9%;border-radius:50%;background:radial-gradient(closest-side,rgba(40,48,72,.3),rgba(40,48,72,0));filter:blur(3px);animation:thzShadow 5s ease-in-out infinite}
-.thz-ring{position:absolute;left:3%;right:3%;top:9%;bottom:7%;border-radius:40%/44%;border:2px solid rgba(176,31,42,.35);opacity:0;pointer-events:none}
-.thz-orbit{display:none}
 .thz-burst{position:absolute;inset:0;pointer-events:none}
 .thz-wave{position:absolute;left:3%;right:3%;top:9%;bottom:7%;border-radius:40%/44%;border:3px solid rgba(176,31,42,.5);opacity:0}
 .thz-spark{position:absolute;left:calc(50% - 4px);top:calc(50% - 4px);display:block;width:8px;height:8px;border-radius:4px;background:#B01F2A;opacity:0}
@@ -331,15 +346,14 @@
 .thz-concern{--a1:rgba(176,31,42,.16);--a2:rgba(40,48,72,.07)}
 .thz-curious{--a1:rgba(210,30,51,.22);--a2:rgba(40,48,72,.08)}
 .thz-happy{--a1:rgba(210,30,51,.28);--a2:rgba(210,30,51,.08)}
+.thz-asleep .thz-eye{height:calc(var(--thz)*.024);animation:none}
+.thz-asleep .thz-light{animation:none;opacity:.35}
 .thz-idle .thz-face{animation:thzLook 10s ease-in-out infinite}
 .thz-listen .thz-float{animation:thzNod 1.3s ease-in-out infinite}
 .thz-listen .thz-face{translate:0 8%}
 .thz-listen .thz-eye{height:calc(var(--thz)*.18)}
 .thz-listen .thz-visor{box-shadow:inset 0 calc(var(--thz)*.015) calc(var(--thz)*.04) rgba(0,0,0,.55),inset 0 calc(var(--thz)*-.03) calc(var(--thz)*.09) rgba(210,30,51,.5),0 1px 0 rgba(255,255,255,.9),0 0 0 calc(var(--thz)*.008) rgba(40,48,72,.22)}
 .thz-listen .thz-light{animation:thzVoice .9s ease-in-out infinite}
-.thz-listen .thz-ring{animation:thzRipple 2.1s cubic-bezier(.2,.8,.2,1) infinite}
-.thz-listen .thz-ring.r2{animation-delay:.7s}
-.thz-listen .thz-ring.r3{animation-delay:1.4s}
 .thz-think .thz-face{translate:12% -12%}
 .thz-think .thz-eye{height:calc(var(--thz)*.11)}
 .thz-think .thz-scan{opacity:1;animation:thzScan 1.3s ease-in-out infinite alternate}

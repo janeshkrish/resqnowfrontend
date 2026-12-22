@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { serveTestMap, type TestPlace } from "./fixtures/testMap";
+import { countLight, drawn } from "./heyResQNowHelpers";
 
 // ResQNow-Thozhan: the customer talks, the request form fills itself, and the form sends it as always.
 // The microphone and the phone's voice are stand-ins (below), so the tests hear exactly what they say.
@@ -553,6 +554,7 @@ for (const { service, family, say, pick } of EVERY_SERVICE) {
 }
 
 test("it stays smooth: everything that moves is moved by the graphics chip, and nothing redraws while nobody talks", async ({ page }) => {
+  await countLight(page);
   const { errors } = await openVoice(page, "/thozhan", { heard: ["Ennoda bike puncture aayiduchu"] });
   await tapMic(page);
   await expect(page.locator(".vt-say").last()).toContainText("thaana?");
@@ -568,8 +570,11 @@ test("it stays smooth: everything that moves is moved by the graphics chip, and 
     return [...moved].filter((key) => !["transform", "opacity", "translate", "scale", "rotate"].includes(key)).map((key) => `${name}: ${key}`);
   }));
   expect(slow).toEqual([]);
-  // The wave is drawn once and slid by CSS: no canvas redrawn every frame, and no glowing edge spinning out of sight.
-  await expect(page.locator(".vt-wave canvas, canvas.vt-wave, .vt-edge")).toHaveCount(0);
+  // The red light is one picture made on the graphics chip. While nobody talks it isn't redrawn, so a waiting screen costs nothing.
+  await expect(page.locator(".vt canvas")).toHaveCount(1);
+  expect(await drawn(page)).toBeGreaterThan(20);
+  await expect(page.locator(".vt-name")).toContainText("Here for you");
+  await expect.poll(async () => { const before = await drawn(page); await page.waitForTimeout(1500); return (await drawn(page)) - before; }, { timeout: 20_000 }).toBe(0);
   expect(errors).toEqual([]);
 });
 

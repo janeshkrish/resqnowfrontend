@@ -11,6 +11,7 @@ import {
 } from "@/lib/voice/engine";
 import { ASIDE_LINES, PAUSES, asideIn, type Aside } from "@/lib/voice/asides";
 import { dropConversation, sendConversation, type LearningTurn } from "@/lib/voice/learning";
+import { followMicrophone, voiceStarts, wordsHeard } from "@/lib/voice/level";
 import { LINES, NOD, type L3, type Lang } from "@/lib/voice/lexicon";
 import {
   explainMicError, listen, prepareSpeech, setNaturalVoice, silence, speak, speechReady, unlockAudio, type Listening, type MicProblem,
@@ -29,6 +30,8 @@ type NewTurn = Turn extends infer T ? (T extends Turn ? Omit<T, "id"> : never) :
 export type Phase = "hello" | "convo" | "handing";
 export type FoundPlace = { address: string; lat: number; lng: number; title: string; subtitle: string };
 export type MicTrouble = null | MicProblem;
+/** What the words so far already say, while the customer is still talking. Only shown: nothing is decided from it. */
+export type Glimpse = { draft: VoiceDraft; keys: string[] };
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const MUTE_KEY = "resqnow_thozhan_muted";
@@ -62,6 +65,7 @@ function locate(signal: AbortSignal): Promise<FoundPlace | null> {
   });
 }
 
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 const stepName = (step: Step | null) => (!step ? "" : step.kind === "question" ? step.id : step.kind);
 
 export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = false, preset, onHandoff }: {
@@ -83,6 +87,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
   const [phase, setPhase] = useState<Phase>("hello");
   const [status, setStatus] = useState<Status>("idle");
   const [live, setLive] = useState("");
+  const [glimpse, setGlimpse] = useState<Glimpse | null>(null);
   const [step, setStep] = useState<Step | null>(null);
   const [mood, setMood] = useState<Mood>("happy");
   const [langPref, setLangPref] = useState<"auto" | Lang>(preferredLanguage);
@@ -124,6 +129,8 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
   const micGeneration = useRef(0);
   const micOpen = useRef(false);
   const micTimer = useRef<ReturnType<typeof setTimeout>>();
+  /** Stops following how loud the customer is (level.ts). */
+  const hush = useRef<() => void>();
   const handsFree = useRef(false);
   const turnBusy = useRef(false);
   const handing = useRef(false);
@@ -139,9 +146,12 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     clearTimeout(micTimer.current);
     listening.current?.abort?.();
     listening.current = null;
+    hush.current?.();
+    hush.current = undefined;
     if (alive.current) {
       setStatus(current => current === "listening" || current === "starting" ? "idle" : current);
       setLive("");
+      setGlimpse(null);
     }
   }, []);
   useEffect(() => {
@@ -170,7 +180,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
 
   useEffect(() => { setNaturalVoice(naturalVoice); }, [naturalVoice]);
 
-  const commit = useCallback((next: VoiceDraft) => { refs.current.draft = next; setDraft(next); }, []);
+  const commit = useCallback((next: VoiceDraft) => { refs.current.draft = next; setDraft(next); setGlimpse(null); }, []);
   const addTurn = useCallback((turn: NewTurn) => { ids.current += 1; const id = ids.current; setTurns((prev) => [...prev, { ...turn, id } as Turn]); }, []);
 
   /** Says a line: a beat of thinking, the words on screen (and aloud unless muted), then quiet. Lines never overlap. */
@@ -194,7 +204,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
       setMood(nextMood);
       setStatus("talking");
       const least = 500 + words.split(/\s+/).length * 110;
-      if (refs.current.muted) await wait(least);
+      if (refs.current.muted) { voiceStarts(); await wait(least); }
       else await Promise.all([speak(words, refs.current.lang), wait(least)]);
       if (isActive(signal)) setStatus("idle");
     };
@@ -434,7 +444,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     setReviewText("");
     try { await processInput(text, via); }
     finally {
-      if (turnController.current === controller) { turnBusy.current = false; if (alive.current) setBusy(false); }
+      if (turnController.current === controller) { turnBusy.current = false; if (alive.current) { setBusy(false); setGlimpse(null); } }
     }
     if (!isActive(controller.signal)) return;
     if (handsFree.current && !handing.current) resumeMic.current();
@@ -476,10 +486,19 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     });
   }, [addTurn, applyAndContinue, picks, stopCapture]);
 
-  /** Little reactions while the customer is still talking, the way a friend says "mm" or "aiyo". */
-  const backchannel = useCallback((partial: string) => {
+  /**
+   * While the customer is still talking: the words Thozhan already understands are marked and fill their tiles, and he
+   * makes a small sound at the first of them, the way a friend says "mm" or "aiyo".
+   */
+  const readAlong = useCallback((partial: string) => {
+    const { draft: d, step: current, garage: g } = refs.current;
+    if (hadInput.current && d.service && current) {
+      setGlimpse({ draft: d, keys: understandReply(current, d, partial, g) ? [partial.toLowerCase()] : [] });
+      return;
+    }
+    const heard = hear(partial, d, g);
+    setGlimpse({ draft: mergeHeard(d, heard, "voice").draft, keys: Object.values(heard.quotes).filter(Boolean).map((q) => q.toLowerCase()) });
     if (hadInput.current) return;
-    const heard = hear(partial, refs.current.draft, refs.current.garage);
     const pick = (heard.answers.hurt === "yes" || heard.answers.inside === "yes") && !nodSeen.current.urgent ? "urgent"
       : heard.service && !nodSeen.current.svc ? "svc" : heard.family && !nodSeen.current.veh ? "veh" : null;
     if (!pick) return;
@@ -500,6 +519,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     setStatus("starting");
     setMood("listen");
     setLive("");
+    setGlimpse(null);
     refs.current.live = "";
     nodSeen.current = {};
     let finalText = "";
@@ -511,6 +531,8 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
       clearTimeout(micTimer.current);
       listening.current = null;
       micOpen.current = false;
+      hush.current?.();
+      hush.current = undefined;
       setLive(""); setNod(null); setStatus("idle"); setMood("idle");
       // Several guesses from the recogniser (noisy roads): keep the one that makes sense for what Thozhan asked.
       if (finalText && guesses.length > 1) {
@@ -522,6 +544,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
         return;
       }
       handsFree.current = false;
+      setGlimpse(null);
       setReviewText((finalText || refs.current.live).trim());
       void explainMicError(error || "no-speech").then(problem => {
         if (alive.current && generation === micGeneration.current) setTrouble(problem);
@@ -540,8 +563,15 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     deadline(15000);
     try {
       const session = await listen(refs.current.lang, {
-        onReady: () => { if (active()) { setStatus("listening"); deadline(30000); } },
-        onPartial: (t) => { if (active()) { setStatus("listening"); refs.current.live = t; setLive(t); backchannel(t); } },
+        onReady: () => { if (active()) { setStatus("listening"); deadline(30000); hush.current?.(); hush.current = followMicrophone(); } },
+        onPartial: (t) => {
+          if (!active()) return;
+          setStatus("listening");
+          wordsHeard(wordCount(t) - wordCount(refs.current.live));
+          refs.current.live = t;
+          setLive(t);
+          readAlong(t);
+        },
         onFinal: (t, score, others) => { finalText = t.trim(); confidence = score; guesses = others?.length ? [finalText, ...others] : []; },
         onError: (code) => { error = code; },
         onEnd: finish,
@@ -549,7 +579,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
       if (active()) listening.current = session;
       else session.abort?.();
     } catch { error = "unavailable"; finish(); }
-  }, [backchannel, handleInput]);
+  }, [readAlong, handleInput]);
   resumeMic.current = () => { void startMic(); };
   const toggleMic = useCallback(async () => {
     if (micOpen.current) {
@@ -565,6 +595,13 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     handsFree.current = true;
     void startMic();
   }, [startMic]);
+
+  /** The customer has gone to another page while Thozhan fades: he stops listening and talking at once. */
+  const leave = useCallback(() => {
+    turnController.current.abort();
+    stopCapture();
+    silence();
+  }, [stopCapture]);
 
   const cycleLang = useCallback(() => {
     const order: Array<"auto" | Lang> = ["auto", "tg", "en", "ta"];
@@ -585,7 +622,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
   }, []);
 
   return {
-    draft, turns, phase, status, live, step, mood, lang, langPref, picks, place, nod, muted, trouble, burst,
-    handleInput, choose, finishPicks, toggleMic, startHandsFree, stopCapture, cycleLang, toggleMute, handoff, reviewText, busy,
+    draft, turns, phase, status, live, glimpse, step, mood, lang, langPref, picks, place, nod, muted, trouble, burst,
+    handleInput, choose, finishPicks, toggleMic, startHandsFree, stopCapture, leave, cycleLang, toggleMute, handoff, reviewText, busy,
   };
 }

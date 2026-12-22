@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { useWakeEnabled } from "@/hooks/useVoiceEnabled";
+import type { WakeState } from "@/hooks/useThozhanVisit";
 import { listenForWakeWord, listensHere, onWakeWordChange, stopSpotter, wakeWordOn } from "@/lib/voice/wake";
+import Thozhan from "./Thozhan";
+import { warmThozhan, whenIdle } from "./warmThozhan";
 import "./hey.css";
 
 const visibleNow = () => typeof document === "undefined" || document.visibilityState === "visible";
 
 /**
- * "Hey ResQNow" anywhere in the customer's app opens ResQNow-Thozhan. It listens only while the app
- * is on screen, on the customer's pages, once they've turned it on; a small badge shows whenever it
- * is listening, and tapping it leads to the switch.
+ * "Hey ResQNow" anywhere in the customer's app opens ResQNow-Thozhan, who comes up out of the badge that heard his
+ * name. It listens only while the app is on screen, on the customer's pages, once they've turned it on; a small badge
+ * shows whenever it is listening, and tapping it leads to the switch.
  */
 export default function HeyResQNow() {
   const voiceOn = useWakeEnabled();
@@ -18,6 +21,8 @@ export default function HeyResQNow() {
   const [state, setState] = useState<"starting" | "listening" | "blocked" | "unavailable">("starting");
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const badge = useRef<HTMLAnchorElement>(null);
+  const [warming, setWarming] = useState(false);
   const active = voiceOn && on && listensHere(pathname);
 
   useEffect(() => onWakeWordChange((next) => { setOn(next); if (!next) stopSpotter(); }), []);
@@ -40,7 +45,9 @@ export default function HeyResQNow() {
       };
       void listenForWakeWord(() => {
         controller.abort();
-        navigate("/thozhan?wake=1");
+        const box = badge.current?.getBoundingClientRect();
+        const state: WakeState = { wokeFrom: box ? [box.left + box.width / 2, box.top + box.height / 2] : undefined };
+        navigate("/thozhan?wake=1", { state });
       }, {
         signal: controller.signal,
         onListening: () => setState("listening"),
@@ -59,6 +66,19 @@ export default function HeyResQNow() {
     };
   }, [active, navigate]);
 
+  // Once it is listening, and the phone is free, everything his arrival needs is made ready: drawn once, too faint to see.
+  const listening = active && state === "listening";
+  useEffect(() => {
+    if (!listening) return;
+    let done: ReturnType<typeof setTimeout> | undefined;
+    const cancel = whenIdle(() => {
+      void warmThozhan();
+      setWarming(true);
+      done = setTimeout(() => setWarming(false), 800);
+    });
+    return () => { cancel(); clearTimeout(done); setWarming(false); };
+  }, [listening]);
+
   if (!active || state === "starting") return null;
   if (state === "unavailable") return (
     <div className="hey-status">
@@ -70,11 +90,12 @@ export default function HeyResQNow() {
   const blocked = state === "blocked";
   return (
     <div className="hey-status">
-      <Link to="/settings?tab=voice" className={blocked ? "hey-badge is-blocked" : "hey-badge"} aria-label={blocked ? "Hey ResQNow needs the microphone" : "Listening for Hey ResQNow"}>
+      <Link ref={badge} to="/settings?tab=voice" className={blocked ? "hey-badge is-blocked" : "hey-badge"} aria-label={blocked ? "Hey ResQNow needs the microphone" : "Listening for Hey ResQNow"}>
         <MaterialSymbol name={blocked ? "mic_off" : "mic"} />
         <span>{blocked ? "Allow mic" : "Hey ResQNow"}</span>
       </Link>
       {blocked && <Link to="/thozhan" className="hey-manual">Open Thozhan</Link>}
+      {warming && <span className="hey-warm" aria-hidden="true"><Thozhan size={160} mood="asleep" full /></span>}
     </div>
   );
 }

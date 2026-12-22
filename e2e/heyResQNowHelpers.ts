@@ -111,3 +111,16 @@ export const shot = async (page: Page, name: string) => {
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${process.env.VOICE_SHOTS_DIR}/${test.info().project.name}-${name}.png` });
 };
+
+/** Counts how often the red light is drawn. The test computer may have no graphics chip, so the slow software kind is allowed here. */
+export const countLight = (page: Page) => page.addInitScript(() => {
+  const w = window as unknown as { __drawn: number };
+  w.__drawn = 0;
+  const getContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, kind: string, options?: object) => RenderingContext | null;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: object) {
+    return getContext.call(this, kind, kind === "webgl" && options ? { ...options, failIfMajorPerformanceCaveat: false } : options);
+  } as typeof HTMLCanvasElement.prototype.getContext;
+  const draw = WebGLRenderingContext.prototype.drawArrays;
+  WebGLRenderingContext.prototype.drawArrays = function (...args) { w.__drawn++; draw.apply(this, args); };
+});
+export const drawn = (page: Page) => page.evaluate(() => (window as unknown as { __drawn: number }).__drawn);

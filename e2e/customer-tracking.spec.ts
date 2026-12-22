@@ -862,6 +862,41 @@ test.describe("the map", () => {
       await expect.poll(async () => (await frames(page)).at(-1)).toEqual(BOTH_ENDS);
     });
 
+    test("Recentre takes the tap even when the technician is right under it", async ({ page }) => {
+      const { socket, seen } = await openTracking(page);
+      await expect(technicianMarker(page)).toBeVisible();
+      await showing(page);
+      // The customer touches the map, so it stays where it is from here on.
+      await page.mouse.click(40, 200);
+      await expect(sheet(page)).toHaveAttribute("data-size", "collapsed");
+      await showing(page);
+
+      // The technician drives to the very spot the button is drawn on.
+      const button = page.getByTestId("live-tracking-recenter");
+      const box = (await button.boundingBox())!;
+      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const spot = await page.evaluate(({ x, y }) => {
+        type TestMap = { getContainer(): HTMLElement; unproject(point: [number, number]): { lng: number; lat: number } };
+        const map = (window as unknown as { __testMaps: TestMap[] }).__testMaps.find((one) => one.getContainer().querySelector('[data-tracking-marker="technician"]'))!;
+        const frame = map.getContainer().getBoundingClientRect();
+        // The place a pin points at is 18px below the middle of its picture.
+        const at = map.unproject([x - frame.left, y + 18 - frame.top]);
+        return { lng: at.lng, lat: at.lat };
+      }, middle);
+      socket.send("tracking:location:v1", fix({ ...spot, sequenceId: 50 }));
+      await expect.poll(async () => {
+        // The picture is drawn again as it moves, so for an instant there may be none to measure.
+        const pin = await technicianMarker(page).boundingBox();
+        return pin === null ? Infinity : Math.hypot(pin.x + pin.width / 2 - middle.x, pin.y + pin.height / 2 - middle.y);
+      }).toBeLessThan(20);
+      await shot(page, "recentre-under-technician");
+
+      const moves = (await followMoves(page)).length + (await frames(page)).length;
+      await button.click({ timeout: 5_000 });
+      await expect.poll(async () => (await followMoves(page)).length + (await frames(page)).length).toBeGreaterThan(moves);
+      expect(seen.errors).toEqual([]);
+    });
+
     test("follows the technician in map view, stops when the customer touches the map, and resumes on Recentre", async ({ page }) => {
       const { socket, seen } = await openTracking(page);
       let step = 0;

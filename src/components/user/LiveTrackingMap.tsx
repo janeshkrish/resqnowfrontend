@@ -625,14 +625,16 @@ const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
             zoom: 15,
             bearing: 0,
             pitch: 0,
-            revision: followCameraRevision,
+            // Odd here, even for the overview below. The map skips a revision it already has, so when both counted
+            // 0, 1, 2 the first tap on Recentre could match the overview's number and do nothing.
+            revision: followCameraRevision * 2 + 1,
           }
         : {
             mode: "fit",
             points: points.length ? points : [FALLBACK_CENTER],
             padding: { top: topPadding, right: sidePadding, bottom: bottomPadding, left: sidePadding },
             maxZoom: points.length > 1 ? 15 : points.length === 1 ? 14 : 5,
-            revision: initialCameraRevision,
+            revision: initialCameraRevision * 2,
           };
     selfPlacedCameraRef.current = next;
     return next;
@@ -728,7 +730,8 @@ const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
             </div>
           ) : null}
         </div>
-        <div className="pointer-events-none absolute bottom-20 right-4 z-[410]">
+        {/* Above every marker (they go up to 720), or a technician under the button takes its tap. */}
+        <div className="pointer-events-none absolute bottom-20 right-4 z-[800]">
           <button
             type="button"
             onClick={recenter}

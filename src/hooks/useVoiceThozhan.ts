@@ -6,9 +6,11 @@ import { displayName, garageForFamily, brandById } from "@/lib/vehicleChoice";
 import type { Mood } from "@/components/voice/Thozhan";
 import { askVoiceAi } from "@/lib/voice/api";
 import {
-  aiContext, applyReply, bestReading, calloutFor, detectLang, emptyDraft, formHandoff, hear, isExplicitCorrection, isMulti, mergeAiWithFeedback, mergeHeard, nextStep, understandReply,
+  aiContext, amountsLine, applyReply, bestReading, calloutFor, detectLang, emptyDraft, formHandoff, hear, isExplicitCorrection, isMulti, mergeAiWithFeedback, mergeHeard, nextStep, questionOf, understandReply,
   type Said, type Step, type Via, type VoiceDraft,
 } from "@/lib/voice/engine";
+import { ASIDE_LINES, PAUSES, asideIn, type Aside } from "@/lib/voice/asides";
+import { dropConversation, sendConversation, type LearningTurn } from "@/lib/voice/learning";
 import { LINES, NOD, type L3, type Lang } from "@/lib/voice/lexicon";
 import {
   explainMicError, listen, prepareSpeech, setNaturalVoice, silence, speak, speechReady, unlockAudio, type Listening, type MicProblem,
@@ -62,11 +64,13 @@ function locate(signal: AbortSignal): Promise<FoundPlace | null> {
 
 const stepName = (step: Step | null) => (!step ? "" : step.kind === "question" ? step.id : step.kind);
 
-export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHandoff }: {
+export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = false, preset, onHandoff }: {
   garage: Vehicle[];
   ai: boolean;
   /** The server has a natural, human-sounding voice; else the phone's own voice speaks. */
   naturalVoice?: boolean;
+  /** The customer turned on "Help Thozhan learn". */
+  learning?: boolean;
   preset?: { service?: ServiceKey | null; family?: VehicleFamily | null };
   onHandoff: (path: string) => void;
 }) {
@@ -93,17 +97,29 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
   const [burst, setBurst] = useState(false);
 
   const lang = langPref === "auto" ? lastLang : langPref;
-  const refs = useRef({ draft, step: null as Step | null, lang, muted, garage, ai, place: null as FoundPlace | null, live: "" });
+  const refs = useRef({ draft, step: null as Step | null, lang, muted, garage, ai, place: null as FoundPlace | null, live: "", review: "", learning });
   refs.current.lang = lang;
   refs.current.muted = muted;
   refs.current.garage = garage;
   refs.current.ai = ai;
+  refs.current.review = reviewText;
+  refs.current.learning = learning;
   const alive = useRef(true);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const ids = useRef(0);
   const answered = useRef(false);
   const acks = useRef(0);
   const hadInput = useRef(false);
+  /** How many times in a row Thozhan could not read the reply to the same question. */
+  const misses = useRef({ step: "", count: 0 });
+  /** What was said and how it was read. It stays on the phone unless "Help Thozhan learn" is on. */
+  const lessons = useRef<LearningTurn[]>([]);
+  const heardAs = useRef<string>();
+  const teach = useCallback((outcome: "form" | "left") => {
+    if (refs.current.learning) sendConversation(lessons.current, refs.current.draft, outcome);
+    else if (outcome === "form") dropConversation();
+    lessons.current = [];
+  }, []);
   const listening = useRef<Listening | null>(null);
   const micGeneration = useRef(0);
   const micOpen = useRef(false);
@@ -146,10 +162,11 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
     };
     document.addEventListener("visibilitychange", hidden);
     return () => {
+      teach("left");
       alive.current = false; turnController.current.abort(); clearTimeout(calm); stopCapture(); silence();
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [stopCapture]);
+  }, [stopCapture, teach]);
 
   useEffect(() => { setNaturalVoice(naturalVoice); }, [naturalVoice]);
 
@@ -213,9 +230,10 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
     silence();
     const p = refs.current.place;
     const { path, storageKey, saved } = formHandoff(refs.current.draft, p ? { address: p.address, lat: p.lat, lng: p.lng } : null, { atLocation, accountId: accountRef.current });
+    teach("form");
     writeRequestDraft(storageKey, saved); // private mode or nobody signed in: the form starts on its own
     setTimeout(() => { if (isActive(signal)) onHandoff(path); }, 950);
-  }, [onHandoff, stopCapture, isActive]);
+  }, [onHandoff, stopCapture, teach, isActive]);
 
   /** Asks the next thing the form still needs, or hands over once nothing is missing. */
   const askNext = useCallback(async () => {
@@ -276,6 +294,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
 
   const applyAndContinue = useCallback(async (current: Step, value: string | string[], via: Via, quote?: string) => {
     const signal = turnController.current.signal;
+    misses.current = { step: "", count: 0 };
     const result = applyReply(refs.current.draft, current, value, refs.current.garage, via, quote);
     commit(result.draft);
     if (result.switched) await say({ kind: "line", key: "switched" }, "happy");
@@ -300,12 +319,27 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
     const d = refs.current.draft;
     const current = refs.current.step;
     const g = refs.current.garage;
+    const started = Boolean(hadInput.current && d.service && current);
+    const lesson = (result: LearningTurn["result"], value?: string | string[]) => lessons.current.push({
+      asked: started ? stepName(current) : "start", via: via === "voice" ? "voice" : "typed", lang: detected, result, said: text, heardAs: heardAs.current, value,
+    });
+    const heard = hear(text, d, g);
+    /** "How much will it cost?", "wait": answered, then the same question again. */
+    const answerAside = async (aside: Aside) => {
+      lesson("question");
+      addTurn({ who: "you", text, via, keys: [] });
+      if (PAUSES.includes(aside)) stopCapture();
+      if (aside !== "repeat") await say({ kind: "line", key: ASIDE_LINES[aside] }, "curious");
+      if (isActive(signal) && !PAUSES.includes(aside)) await askNext();
+    };
     if (!hadInput.current || !d.service || !current) {
+      const aside = heard.service || heard.family ? null : asideIn(text);
+      if (aside) { await answerAside(aside); return; }
       hadInput.current = true;
-      const heard = hear(text, d, g);
       const merged = mergeHeard({ ...d, note: d.note || text }, heard, via);
       let next = merged.draft;
       let said = merged.said;
+      let byAi = false;
       addTurn({ who: "you", text, via, keys: Object.values(heard.quotes).filter(Boolean).map((q) => q.toLowerCase()) });
       if (refs.current.ai && (!next.service || !next.family)) {
         setStatus("thinking");
@@ -313,26 +347,36 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
         if (!isActive(signal)) return;
         if (reading) {
           const ai = mergeAiWithFeedback(next, reading, g, heard.deniedServices, heard.ambiguousFamily);
+          byAi = JSON.stringify(ai.draft) !== JSON.stringify(next);
           next = ai.draft;
           said = [...said, ...ai.said.filter(item => item.line !== "understood" || !said.some(old => old.line === "understood"))];
         }
       }
+      lesson(heard.danger ? "danger" : byAi ? "ai" : next.service ? "understood" : "missed");
       commit(next);
       await sayAll(said, next);
       if (!isActive(signal)) return;
+      // Still no idea what happened after two tries: the pictures are quicker than asking for ever.
+      misses.current = { step: "service", count: next.service ? 0 : misses.current.step === "service" ? misses.current.count + 1 : 1 };
+      if (misses.current.count === 2) {
+        await say({ kind: "line", key: "tapHelp" }, "concern");
+        if (!isActive(signal)) return;
+      }
       await askNext();
       return;
     }
-    const heard = hear(text, d, g);
     const retracted = !!d.service && heard.deniedServices.includes(d.service);
-    const hazardChanged = ["inside", "hurt"].some(id => heard.answers[id] !== undefined && heard.answers[id] !== d.answers[id]);
+    const hazardChanged = Boolean(heard.danger) || ["inside", "hurt"].some(id => heard.answers[id] !== undefined && heard.answers[id] !== d.answers[id]);
     const correcting = isExplicitCorrection(text) && (heard.service || heard.family || Object.keys(heard.answers).length);
+    const aside = hazardChanged || correcting ? null : asideIn(text);
+    if (aside) { await answerAside(aside); return; }
     const reply = retracted || hazardChanged || correcting || heard.ambiguousFamily ? null : understandReply(current, d, text, g);
     addTurn({ who: "you", text, via, keys: reply ? [text.toLowerCase()] : [] });
-    if (reply) { await applyAndContinue(current, reply.value as string | string[], via, reply.quote); return; }
+    if (reply) { lesson("understood", reply.value as string | string[]); await applyAndContinue(current, reply.value as string | string[], via, reply.quote); return; }
     // Something else useful in the words (a different problem, or the vehicle), even if not this answer.
-    if (retracted || correcting || heard.ambiguousFamily || heard.vehicle || Object.keys(heard.answers).length || (heard.service && heard.service !== d.service)) {
+    if (retracted || hazardChanged || correcting || heard.ambiguousFamily || heard.vehicle || Object.keys(heard.answers).length || (heard.service && heard.service !== d.service)) {
       const merged = mergeHeard(d, heard, via);
+      lesson(heard.danger ? "danger" : "understood");
       commit(merged.draft);
       await sayAll(merged.said.filter((s) => s.line !== "understood"), merged.draft);
       if (!isActive(signal)) return;
@@ -346,16 +390,38 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
       if (reading) {
         const ai = mergeAiWithFeedback(d, reading, g, heard.deniedServices, heard.ambiguousFamily);
         if (JSON.stringify(ai.draft) !== JSON.stringify(d)) {
+          lesson("ai");
           commit(ai.draft); await sayAll(ai.said, ai.draft);
           if (isActive(signal)) await askNext();
           return;
         }
       }
     }
-    await say({ kind: "line", key: "again" }, "concern");
+    // Not understood. Ask again once; after that help another way instead of repeating the question for ever.
+    lesson("missed");
+    const at = stepName(current);
+    misses.current = { step: at, count: misses.current.step === at ? misses.current.count + 1 : 1 };
+    const amounts = amountsLine(current, d, text);
+    if (misses.current.count >= 2) {
+      if (current.kind === "location") {
+        await say({ kind: "line", key: "noLocation" }, "concern");
+        if (isActive(signal)) handoff(true);
+        return;
+      }
+      if (current.kind === "question" && questionOf(d.service, current.id)?.optional) {
+        await say({ kind: "line", key: "skipping" }, "curious");
+        if (isActive(signal)) await applyAndContinue(current, "__skip", via);
+        return;
+      }
+      stopCapture();
+      await say({ kind: "line", key: "tapHelp" }, "concern");
+      return;
+    }
+    if (amounts) await say({ kind: "text", text: amounts }, "concern");
+    else await say({ kind: "line", key: "again" }, "concern");
     if (!isActive(signal)) return;
     await askNext();
-  }, [addTurn, applyAndContinue, askNext, commit, langPref, say, sayAll, isActive]);
+  }, [addTurn, applyAndContinue, askNext, commit, handoff, langPref, say, sayAll, stopCapture, isActive]);
 
   const handleInput = useCallback(async (text: string, via: Via) => {
     if (!text.trim() || turnBusy.current || handing.current || document.visibilityState === 'hidden') return;
@@ -364,6 +430,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
     const controller = turnController.current = new AbortController();
     turnBusy.current = true;
     setBusy(true);
+    heardAs.current = via === "typed" && refs.current.review && refs.current.review !== text.trim() ? refs.current.review : undefined;
     setReviewText("");
     try { await processInput(text, via); }
     finally {
@@ -385,6 +452,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
       return;
     }
     answered.current = true;
+    lessons.current.push({ asked: stepName(current), via: "tap", result: "tap", value });
     addTurn({ who: "you", text: label, via: "tap", keys: [] });
     turnBusy.current = true;
     setBusy(true);
@@ -399,6 +467,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, preset, onHa
     const controller = turnController.current = new AbortController();
     stopCapture();
     answered.current = true;
+    lessons.current.push({ asked: stepName(current), via: "tap", result: "tap", value: picks.length ? picks : "__skip" });
     addTurn({ who: "you", text: labels.length ? labels.join(", ") : skipLabel, via: "tap", keys: [] });
     turnBusy.current = true;
     setBusy(true);

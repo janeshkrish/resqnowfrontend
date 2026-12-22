@@ -8,7 +8,7 @@ const PrivacyPolicy = () => {
         <div className="container py-12 max-w-4xl">
             <div className="mb-8 text-center">
                 <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
-                <p className="text-muted-foreground">Last updated: {new Date().toLocaleDateString()}</p>
+                <p className="text-muted-foreground">Last updated: 22 December 2026</p>
             </div>
 
             <AppAnalyticsConsent />
@@ -62,8 +62,21 @@ const PrivacyPolicy = () => {
 
                     <Separator />
 
+                    <section id="voice" className="scroll-mt-24">
+                        <h2 className="text-xl font-semibold mb-3 text-primary">4. Talking to ResQNow-Thozhan</h2>
+                        <ul className="list-disc pl-6 space-y-2 text-muted-foreground">
+                            <li><strong>Turning speech into text:</strong> When you tap the microphone, the speech service of your phone or browser (for example Google’s) hears you and gives us the words. ResQNow does not record or keep the sound.</li>
+                            <li><strong>Understanding you:</strong> If Thozhan can’t read a sentence by itself, the words may be sent to an AI provider that works for us, only to understand that sentence.</li>
+                            <li><strong>Speaking to you:</strong> The lines Thozhan says may be sent to a voice provider that turns them into sound.</li>
+                            <li><strong>Your request:</strong> What you tell Thozhan fills in the request form. When you send the form, it is shared with your technician like any other request.</li>
+                            <li><strong>Help Thozhan learn (optional):</strong> This is off unless you turn it on in Account. While it is on, we save what you say to Thozhan as text, with what it understood and the service, vehicle type and answers you sent, to teach Thozhan to understand people better. We never save sound. Names, phone numbers, number plates and places are taken out automatically before saving; this can miss some. It is linked to your account so that you can delete it, is not sold or used for ads, and is deleted after 12 months. When you turn it off, everything saved is deleted right away. You can also delete it at any time in Account, under Help Thozhan learn. Please turn it on only if you are 18 or older.</li>
+                        </ul>
+                    </section>
+
+                    <Separator />
+
                     <section>
-                        <h2 className="text-xl font-semibold mb-3 text-primary">4. Data Security</h2>
+                        <h2 className="text-xl font-semibold mb-3 text-primary">5. Data Security</h2>
                         <p className="text-muted-foreground leading-relaxed">
                             We implement industry-standard security measures to protect your data from unauthorized access, alteration, disclosure, or destruction. However, no method of transmission over the internet is 100% secure, and we cannot guarantee absolute security.
                         </p>
@@ -72,7 +85,7 @@ const PrivacyPolicy = () => {
                     <Separator />
 
                     <section>
-                        <h2 className="text-xl font-semibold mb-3 text-primary">5. User Rights</h2>
+                        <h2 className="text-xl font-semibold mb-3 text-primary">6. User Rights</h2>
                         <p className="text-muted-foreground leading-relaxed">
                             You have the right to access, correct, or delete your personal information. You can manage your account settings within the app or contact us directly to exercise these rights.
                         </p>
@@ -81,7 +94,7 @@ const PrivacyPolicy = () => {
                     <Separator />
 
                     <section>
-                        <h2 className="text-xl font-semibold mb-3 text-primary">6. Cookies</h2>
+                        <h2 className="text-xl font-semibold mb-3 text-primary">7. Cookies</h2>
                         <p className="text-muted-foreground leading-relaxed">
                             We use cookies and similar technologies to enhance your experience, analyze usage, and remember your preferences. You can control cookie settings through your browser.
                         </p>
@@ -90,7 +103,7 @@ const PrivacyPolicy = () => {
                     <Separator />
 
                     <section>
-                        <h2 className="text-xl font-semibold mb-3 text-primary">7. Policy Updates</h2>
+                        <h2 className="text-xl font-semibold mb-3 text-primary">8. Policy Updates</h2>
                         <p className="text-muted-foreground leading-relaxed">
                             We may update this Privacy Policy from time to time. We will notify you of any significant changes by posting the new policy on this page and updating the "Last updated" date.
                         </p>
@@ -99,7 +112,7 @@ const PrivacyPolicy = () => {
                     <Separator />
 
                     <section>
-                        <h2 className="text-xl font-semibold mb-3 text-primary">8. Contact Information</h2>
+                        <h2 className="text-xl font-semibold mb-3 text-primary">9. Contact Information</h2>
                         <p className="text-muted-foreground leading-relaxed mb-2">
                             If you have any questions about this Privacy Policy, please contact us:
                         </p>

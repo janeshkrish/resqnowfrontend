@@ -12,20 +12,20 @@ export type Lang = "en" | "tg" | "ta";
 export type L3 = Record<Lang, string> & { say?: string };
 const L = (en: string, tg: string, ta: string, say?: string): L3 => ({ en, tg, ta, ...(say ? { say } : {}) });
 
-export const NOT_SURE = /not sure|don'?t know|dont know|theriyala|theriyadhu|தெரியல|தெரியாது/i;
+export const NOT_SURE = /not sure|no idea|don['’]?t know|dont know|theriyala|theriyadhu|தெரியல|தெரியாது/i;
 export const YES = /^(yes|yeah|yep|ya|ok|okay|correct|right|aamaa|aama|amaa|aamam|amam|aamaam|haan|haa|adhe|sari|seri|ஆமா|ஆமாம்|அதே|சரி|ஹான்)(?=$|[\s,.!?])/i;
 export const NO = /^(no|nope|illa|illai|ille|illey|vendaam|vendam|venaam|venam|venda|vera|different|another|இல்லை|இல்ல|வேண்டாம்|வேணாம்|வேறு)(?=$|[\s,.!?])/i;
-export const SKIP = /^(skip|no|none|illa|ille|theriyala|don'?t know|vendaam|venaam|வேண்டாம்|வேணாம்|இல்லை)\b/i;
+export const SKIP = /^(skip|no(?!\s*\.?\s*\d)|none|nothing|nil|illa|illai|ille|onnum illa|theriyala|don'?t know|vendaam|venaam|வேண்டாம்|வேணாம்|இல்லை|இல்ல|ஒன்னும் இல்ல\S*|தெரியல|தெரியாது)(?=$|[\s,.!?])/i;
 
 /** Which service a sentence is about. Order matters: the first rule that matches wins. */
 export const SERVICE_WORDS: Array<[ServiceKey, RegExp]> = [
   ["sos", /emergency|\bsos\b|kaappathunga|help me|காப்பாத்துங்க|அவசர/i],
-  ["ev-charging", /charge (illa|theernduchu|poyiduchu|kammi|low|zero|dead|mudinjiduchu)|out of charge|no charge|charging|சார்ஜ்/i],
+  ["ev-charging", /charge (illa|theernduchu|poyiduchu|kammi|low|zero|dead|mudinjiduchu)|out of charge|no charge|charging|\bcharge (?:is |only |at |just )*\d{1,2} ?(?:%|percent)|\b\d{1,2} ?(?:%|percent) (?:charge|battery)|சார்ஜ்/i],
   ["winching", /ditch|kuzhi|pallam|pallath|\bmud\b|sethu|chetru|\bsand\b|slipped|fell into|thanni-?la|drain|பள்ளம்|சேறு|குழி/i],
   ["flat-tire", /\b(?:flat|punctured)\s+t[yi]re\b|\bt[yi]re\s+punct\w*|டயர்\s*பஞ்சர்|punct\w*|punchar|pancher|\bflat\b|\bburst\b|\bt[yi]res?\b|tyar|பஞ்சர்|டயர்/i],
   ["battery", /battery|start aagala|won'?t start|not starting|jump ?start|பேட்டரி|ஸ்டார்ட் ஆக/i],
   ["fuel", /petrol|diesel|\bfuel\b|\bcng\b|பெட்ரோல்|டீசல்|எரிபொருள்/i],
-  ["lockout", /\bkeys?\b|saavi|chaavi|locked|lockout|சாவி/i],
+  ["lockout", /\b(?:car|door)\w* (?:la |auto )?lock aa?[yg]i\w*|\bkeys?\b|saavi|chaavi|locked|lockout|சாவி/i],
   ["towing", /\btow\w*|breakdown|broke down|\bcrane\b|recovery vehicle|nikkudhu|nindhuduchu|accident|crash|டோயிங்|விபத்து|பழுது/i],
   ["mechanical", /engine|smoke|noise|sound|overheat|heat|brake|gear|leak|mechanic|repair|\bchain\b|clutch|accelerat\w*|\bcable\b|radiator|silencer|பிரேக்|புகை|சத்தம்|இன்ஜின்/i],
 ];
@@ -42,7 +42,7 @@ export const HIGHWAY = /highway|nedunjaalai|நெடுஞ்சாலை/i;
 
 type Words = Record<string, RegExp>;
 const HURT_WORDS: Words = {
-  yes: /\bhurt\b|injur(?:ed|y|ies)|bleed(?:ing)?|blood|adi patt(?:u|irukku|uchu)|kaayam|ratham|ambulance|காயம்|அடிபட்டு|ரத்தம்/i,
+  yes: /\bhurt\b|injur(?:ed|y|ies)|bleed(?:ing)?|\bblood\b(?! (?:bank|donation|test|cent))|adi ?patt(?:u|irukk?u|uchu|iruchu|utt?u|ichu)\w*|\bkonjam adi\b(?!\s*(?:thall|dhoo|thoo|neram|munna|pinna))|kaayam|ratt?ham|\bambulance\b(?! (?:stand|station|office))|unconscious|\bfainted\b|mayakkam|mayangi\w*|fractured?|broken (?:leg|arm|hand|bone)|heart attack|chest pain|nenju ?vali|can['’]?t breathe|காயம்|அடி\s?பட\S*|ரத்தம்|இரத்த|மயக்க|மயங்கி|நெஞ்சு ?வலி|ஆம்புலன்ஸ்/i,
   no: /\b(?:no one|nobody)\s+(?:(?:is|was|got|has been)\s+)?(?:hurt|injured|bleeding)\b|\b(?:not|isn['’]?t|wasn['’]?t)\s+(?:hurt|injured|bleeding)\b|\bno (?:injuries|injury)\b|(?:yaarukkum )?(?:adi|kaayam) (?:illa\w*|padala)|(?:யாருக்கும் )?(?:காயம்\s*இல்லை|காயமில்லை|அடிபடல)|\beveryone (?:is )?(?:safe|ok|fine)\b/i,
 };
 
@@ -117,11 +117,22 @@ export const ANSWER_WORDS: Record<ServiceKey, Record<string, Words>> = {
 
 /** Questions answered by a number of litres rather than a word. */
 export const LITRE_QUESTIONS = new Set(["fuel.qty"]);
-const LITRE_WORDS: Record<string, number> = { one: 1, oru: 1, two: 2, rendu: 2, three: 3, moonu: 3, five: 5, anju: 5, ten: 10, pathu: 10, twenty: 20, irubadhu: 20 };
+const LITRE_WORDS: Record<string, number> = {
+  onnu: 1, irandu: 2, randu: 2, anji: 5, "ஒரு": 1, "ஒன்னு": 1, "ஒன்று": 1, "ரெண்டு": 2, "இரண்டு": 2, "மூணு": 3, "மூன்று": 3, "அஞ்சு": 5, "ஐந்து": 5, "பத்து": 10, "இருபது": 20,
+  one: 1, oru: 1, two: 2, rendu: 2, three: 3, moonu: 3, five: 5, anju: 5, ten: 10, pathu: 10, twenty: 20, irubadhu: 20 };
 export function litresIn(text: string): { n: number; quote: string } | null {
   const m = /\b(\d+|one|oru|two|rendu|three|moonu|five|anju|ten|pathu|twenty|irubadhu)\s*(l\b|litres?|liters?|ltrs?|லிட்டர்)/i.exec(text);
   if (!m) return null;
   return { n: LITRE_WORDS[m[1].toLowerCase()] ?? Number(m[1]), quote: m[0] };
+}
+
+/** The amount alone, as the answer to "How much fuel?": "2", "rendu podhum", "just five". Money is never an amount of fuel. */
+export function amountIn(text: string): number | null {
+  const words = text.toLowerCase().replace(/[,.!?]/g, " ").split(/\s+/).filter((word) => word &&
+    !/^(?:just|only|about|please|sir|anna|bro|ok|okay|venum|venu|podhum|pothum|mattum|dhaan|than|kondu|vaanga|pannunga|litres?|liters?|ltrs?|l|litre-?u?|வேணும்|வேண்டும்|போதும்|மட்டும்|லிட்டர்)$/.test(word));
+  if (words.length !== 1) return null;
+  const n = Object.hasOwn(LITRE_WORDS, words[0]) ? LITRE_WORDS[words[0]] : /^\d{1,3}l?$/.test(words[0]) ? parseInt(words[0], 10) : NaN;
+  return Number.isFinite(n) ? n : null;
 }
 
 /** What Thozhan says when the answer to a form question is missing. */
@@ -228,6 +239,12 @@ export const LINES = {
   again: L("Sorry, I missed that. Tap one, or say it another way.", "Sorry, adhu puriyala. Onnu thattunga, illa vera maadhiri sollunga.", "மன்னிக்கவும், புரியவில்லை. ஒன்றைத் தட்டுங்கள், அல்லது வேறு விதமாகச் சொல்லுங்கள்.", "சாரி, அது புரியல. ஒண்ணு தட்டுங்க, இல்ல வேற மாதிரி சொல்லுங்க."),
   locating: L("Finding where you are…", "Neenga enga irukeenganu paakuren…", "நீங்கள் எங்கே இருக்கிறீர்கள் என்று பார்க்கிறேன்…", "நீங்க எங்க இருக்கீங்கன்னு பாக்குறேன்…"),
   askLocation: L("Almost done. I can see you near [[place]]. Is that right?", "Kitta vandhutom. Neenga [[place]] pakkathula irukeenga, correct-aa?", "கிட்டத்தட்ட முடிந்தது. நீங்கள் [[place]] அருகில் இருக்கிறீர்கள், சரியா?", "கிட்ட வந்துட்டோம். நீங்க [[place]] பக்கத்துல இருக்கீங்க, கரெக்டா?"),
+  tapHelp: L("Let’s do this one by touch. Tap your answer below.", "Idha touch-la mudichidalaam. Keezha unga answer-a thattunga.", "இதைத் தொட்டு முடிக்கலாம். கீழே உங்கள் பதிலைத் தட்டுங்கள்.", "இத டச்ல முடிச்சிடலாம். கீழ உங்க பதில தட்டுங்க."),
+  skipping: L("No problem, we’ll skip that one.", "Paravaala, adha skip pannidalaam.", "பரவாயில்லை, அதைத் தவிர்த்துவிடலாம்.", "பரவால்ல, அத ஸ்கிப் பண்ணிடலாம்."),
+  aboutCost: L("You pay only after the work. You’ll see the price details before you send.", "Velai mudinja piragu dhaan panam. Anuppuradhukku munnaadi price details paakalaam.", "வேலை முடிந்த பிறகுதான் பணம். அனுப்பும் முன் விலை விவரங்களைப் பார்க்கலாம்.", "வேலை முடிஞ்ச பிறகு தான் பணம். அனுப்புறதுக்கு முன்னாடி விலை விவரம் பாக்கலாம்."),
+  aboutTime: L("Once you send it, the app shows when your technician will reach you.", "Neenga anuppina udane, technician eppo varuvaarunu app kaattum.", "நீங்கள் அனுப்பியதும், டெக்னீஷியன் எப்போது வருவார் என்று ஆப் காட்டும்.", "நீங்க அனுப்பின உடனே, டெக்னீஷியன் எப்போ வருவாருன்னு ஆப் காட்டும்."),
+  notSent: L("Okay. Nothing has been sent. Close this, or tap the mic to carry on.", "Sari. Edhuvum anuppala. Close pannalaam, illa mic thatti thodaralaam.", "சரி. எதுவும் அனுப்பப்படவில்லை. மூடலாம், அல்லது மைக்கைத் தட்டித் தொடரலாம்.", "சரி. எதுவும் அனுப்பல. க்ளோஸ் பண்ணலாம், இல்ல மைக்க தட்டி தொடரலாம்."),
+  takeTime: L("Take your time. Tap the mic when you’re ready.", "Porumaiyaa sollunga. Ready aana mic-a thattunga.", "மெதுவாகச் சொல்லுங்கள். தயாரானதும் மைக்கைத் தட்டுங்கள்.", "பொறுமையா சொல்லுங்க. ரெடி ஆனதும் மைக்க தட்டுங்க."),
   noLocation: L("I couldn’t find your location. Let’s pick it on the map.", "Unga location kidaikkala. Map-la choose pannalaam.", "உங்கள் இருப்பிடம் கிடைக்கவில்லை. வரைபடத்தில் தேர்வு செய்யலாம்.", "உங்க லொகேஷன் கிடைக்கல. மேப்ல சூஸ் பண்ணலாம்."),
   askDrop: L("Where should we take it? Say the place, and you’ll confirm it on the map.", "Enga kondu poganum? Edam sollunga, map-la confirm pannalaam.", "எங்கே கொண்டு செல்ல வேண்டும்? இடத்தைச் சொல்லுங்கள், வரைபடத்தில் உறுதிசெய்யலாம்.", "எங்க கொண்டு போகணும்? இடம் சொல்லுங்க, மேப்ல கன்ஃபர்ம் பண்ணலாம்."),
   askLandmark: L("Any landmark near you, like a bus stop or a shop? You can skip this.", "Pakkathula edhaavadhu landmark irukkaa? Bus stop, kadai maadhiri. Illana skip.", "அருகில் ஏதாவது அடையாளம் உள்ளதா? பஸ் நிறுத்தம், கடை போல.", "பக்கத்துல ஏதாவது லேண்ட்மார்க் இருக்கா? பஸ் ஸ்டாப், கடை மாதிரி. இல்லன்னா ஸ்கிப்."),

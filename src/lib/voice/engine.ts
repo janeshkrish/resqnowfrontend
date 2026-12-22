@@ -14,9 +14,10 @@ import {
 } from "@/lib/vehicleChoice";
 import { classesFor, type VehicleFamily } from "@/lib/vehicleClasses";
 import {
-  ANSWER_WORDS, CALLOUT_LINES, FAMILY_WORDS, GENERIC_VEHICLE, HIGHWAY, LITRE_QUESTIONS, NO, SERVICE_WORDS, SKIP, YES, litresIn,
+  ANSWER_WORDS, CALLOUT_LINES, FAMILY_WORDS, GENERIC_VEHICLE, HIGHWAY, LITRE_QUESTIONS, NO, NOT_SURE, SERVICE_WORDS, SKIP, YES, amountIn, litresIn,
   type L3, type Lang,
 } from "./lexicon";
+import { FIRE_LINE, WRONG_FUEL_LINE, fireIn, isDent, wrongFuelIn } from "./safety";
 import { canonical } from "./variants";
 import { findPhrase, normalize, wordsMeet } from "./words";
 import { requestDraftKey } from "@/lib/requestDrafts";
@@ -42,6 +43,8 @@ export type VoiceDraft = {
   asked: Record<string, true>;
   /** A form callout that offers towing, waiting for a yes or no. */
   pendingSwitch: { question: string; value: string } | null;
+  /** A fire was reported: said once, and the request stays an emergency. */
+  fire: boolean;
   note: string;
   landmark: string;
   landmarkAsked: boolean;
@@ -53,7 +56,7 @@ export type VoiceDraft = {
 
 export const emptyDraft = (): VoiceDraft => ({
   service: null, family: null, familyWord: "", vehicle: clearedChoice("choose"), garageAsked: false, wantsName: false, answers: {}, asked: {},
-  pendingSwitch: null, note: "", landmark: "", landmarkAsked: false, dropText: "", dropAsked: false, located: false, sources: {},
+  pendingSwitch: null, fire: false, note: "", landmark: "", landmarkAsked: false, dropText: "", dropAsked: false, located: false, sources: {},
 });
 
 export type Step =
@@ -276,6 +279,39 @@ function findKeyword<T extends string>(text: string, words: Array<[T, RegExp]>) 
   return { match, denied };
 }
 
+/** A fire or a hurt person in the words, the latest correction first. These come before every other reading. */
+export function hearDanger(spokenText: string): { fire: string | null; injury: string | null } {
+  const parts = spokenText.split(CORRECTION).reverse();
+  const fire = parts.map(fireIn).find(Boolean) ?? null;
+  const said = hearAnswer("sos", questionOf("sos", "hurt")!, spokenText, { family: "car", classId: null });
+  let injury = said?.value === "yes" ? said.quote : null;
+  // A dented bumper is not an injury, and an ambulance may be the vehicle that broke down.
+  if (injury && isDent(spokenText, injury)) injury = null;
+  if (injury && /^(?:ambulance|ஆம்புலன்ஸ்)$/i.test(injury) && !/\b(?:need|call|send|get|want)\b.{0,12}ambulance|ambulance.{0,4} (?:venum|vendum|kooptu\w*|koopidu\w*|anupp\w*|please)|ஆம்புலன்ஸ்.{0,4} (?:வேணும்|வேண்டும்|கூப்)/i.test(spokenText)) injury = null;
+  return { fire, injury };
+}
+
+const TYRE = /\bt[yi]res?\b|punct\w*|டயர்|பஞ்சர்/i;
+const ACCIDENT = /accident|crash|விபத்து/i;
+
+/** The problem a sentence describes. An accident comes before what it damaged; a "flat" battery is a battery. */
+function findService(text: string) {
+  const found = findKeyword(text, SERVICE_WORDS);
+  const { match, denied } = found;
+  if (!match) return found;
+  const wrongFuel = match.key === "fuel" || match.key === "battery" ? wrongFuelIn(text) : null;
+  if (wrongFuel) return { match: { key: "mechanical" as ServiceKey, quote: wrongFuel }, denied, wrongFuel };
+  if (match.key === "flat-tire" && /^flat$/i.test(match.quote) && !TYRE.test(text)) {
+    const battery = findKeyword(text, [["battery" as ServiceKey, /battery|பேட்டரி/i]]).match;
+    if (battery) return { match: battery, denied };
+  }
+  if (["flat-tire", "battery", "mechanical"].includes(match.key)) {
+    const accident = findKeyword(text.split(CORRECTION).pop()!, [["towing" as ServiceKey, ACCIDENT]]).match;
+    if (accident) return { match: accident, denied };
+  }
+  return found;
+}
+
 /** Nearby businesses and recovery vehicles do not describe the vehicle needing help. */
 function findFamily(text: string): { match: { key: VehicleFamily; quote: string } | null; ambiguous: boolean } {
   for (const part of text.split(CORRECTION).reverse()) {
@@ -349,6 +385,9 @@ export type Heard = {
   quotes: Record<string, string>;
   highway: boolean;
   evSwitched: boolean;
+  /** A fire or an injury was said: the request becomes an emergency whatever else the words name. */
+  danger?: { fire: boolean; words: string };
+  wrongFuel?: boolean;
 };
 
 /** Everything a free sentence says: the problem, the vehicle, and any answers it already gives. */
@@ -357,7 +396,11 @@ export function hear(spokenText: string, draft: VoiceDraft, garage: Vehicle[]): 
   const words = canonical(spokenText);
   const text = words.text;
   const quotes: Record<string, string> = {};
-  const { match: serviceMatch, denied: deniedServices } = findKeyword(text, SERVICE_WORDS);
+  const danger = hearDanger(spokenText);
+  const read = findService(text);
+  const deniedServices = read.denied;
+  const dangerQuote = danger.fire ?? danger.injury;
+  const serviceMatch = dangerQuote ? { key: "sos" as ServiceKey, quote: dangerQuote } : read.match;
   let service = serviceMatch?.key ?? null;
   if (serviceMatch) quotes.service = serviceMatch.quote;
   const { match: familyMatch, ambiguous: ambiguousFamily } = findFamily(text);
@@ -386,7 +429,9 @@ export function hear(spokenText: string, draft: VoiceDraft, garage: Vehicle[]): 
     }
   }
   for (const key of Object.keys(quotes)) quotes[key] = words.said(quotes[key]);
-  return { service, deniedServices, family, ambiguousFamily, familyWord: familyWord && !GENERIC_VEHICLE.test(familyWord) ? familyWord : "", vehicle, answers, quotes, highway: HIGHWAY.test(text), evSwitched };
+  return { service, deniedServices, family, ambiguousFamily, familyWord: familyWord && !GENERIC_VEHICLE.test(familyWord) ? familyWord : "", vehicle, answers, quotes, highway: HIGHWAY.test(text), evSwitched,
+    ...(dangerQuote ? { danger: { fire: Boolean(danger.fire), words: spokenText.trim() } } : {}),
+    ...(!dangerQuote && "wrongFuel" in read ? { wrongFuel: true } : {}) };
 }
 
 /**
@@ -445,7 +490,16 @@ export function mergeHeard(draft: VoiceDraft, heard: Heard, via: Via): { draft: 
   for (const [id, value] of Object.entries(heard.answers)) {
     next.answers[id] = value; next.sources[id] = { via, quote: heard.quotes[id] };
   }
+  if (heard.danger) {
+    // The technician reads the customer's own words, even when the danger came up later in the talk.
+    if (!next.note.includes(heard.danger.words)) {
+      const words = heard.danger.words.slice(0, 300);
+      next.note = [next.note.slice(0, 498 - words.length), words].filter(Boolean).join(". ");
+    }
+    if (heard.danger.fire && !next.fire) { next.fire = true; said.push({ line: FIRE_LINE, urgent: true, call: "112" }); }
+  }
   if (heard.service || heard.vehicle) said.push({ line: "understood" });
+  if (heard.wrongFuel) said.push({ line: WRONG_FUEL_LINE });
   if (heard.evSwitched) said.push({ line: "evSwitch" });
   if (heard.highway) said.push({ line: "safetyHighway" });
   for (const [id, value] of Object.entries(heard.answers)) {
@@ -454,6 +508,8 @@ export function mergeHeard(draft: VoiceDraft, heard: Heard, via: Via): { draft: 
     if (result?.switchTo) next.pendingSwitch = next.pendingSwitch ?? { question: id, value: Array.isArray(value) ? value[0] : value };
     else if (result) said.push({ line: result.line, urgent: result.urgent, call: result.call });
   }
+  // "Call 112" is said before anything else.
+  said.sort((a, b) => Number(Boolean(b.urgent)) - Number(Boolean(a.urgent)));
   return { draft: next, said };
 }
 
@@ -572,6 +628,40 @@ export function applyReply(draft: VoiceDraft, step: Step, value: AnswerValue, ga
   }
 }
 
+/** Little words before the answer: "hmm yes", "that's right". */
+const FILLER = /^(?:(?:h+m+|u+m+|uh+|ah+|oh|well|that['’]?s|that is|it['’]?s|it is|athu|adhu)[\s,.]+)+/i;
+const NOT_HERE = /\b(?:not|wrong|incorrect|illa\w*|ille|thappu|isn['’]?t|vera (?:edam|idam|place))\b|இல்ல|தப்பு/i;
+
+const NOBODY = /^(?:(?:no|nope|illa)[\s,.]+)?(?:(?:nobody|no ?one|none)(?:\s+(?:is|was|are|got|hurt|injured|inside|here|there|else|at all|of us|sir|anna|bro))*|yaar(?:um|ukkum) ?(?:adi ?|kaayam ?|onnum ?)?(?:illa\w*|ille))[\s.!]*$|யார(?:ும்|ுக்கும்)\s+(?:\S+\s+)?இல்ல/i;
+const ALL_WELL = /^(?:(?:no|nope|illa)[\s,.]+)?(?:every(?:one|body)|all(?: of us)?|we|i|i['’]?m|we['’]?re|ellaarum|ellarum|naanga|naan)(?:['’]?(?:s|re)|\s+(?:is|am|are|all|both|of us|feeling|quite|just|perfectly|totally))*\s+(?:ok|okay|fine|safe|alright|all right|nalla\w*)(?:\s+(?:here|now|sir|anna|bro|irukk\w*|dhaan|thanks|thank you))*[\s.!]*$|எல்லா\S*\s+(?:நல்லா|பத்திரமா|சேஃப்)/i;
+const NOT_ALL = /\bnot\b|n['’]t\b|\bbut\b|\bexcept\b|\baana\b|ஆனா/i;
+/** "Everyone is okay", "yes, my wife": who is hurt or stuck inside. Only a clear "no" is taken as no. */
+function peopleReply(text: string, hurt: boolean): "yes" | "no" | null {
+  if (NOT_SURE.test(text) || NOT_ALL.test(text)) return null;
+  if (NOBODY.test(text) || (hurt && ALL_WELL.test(text))) return "no";
+  if (/^(?:no|nope|illa|illai|இல்ல|இல்லை)(?:[\s,.!]+(?:no|illa|sir|anna|bro|thanks|thank you|இல்ல|இல்லை|சார்|அண்ணா))*[\s.!]*$/i.test(text)) return "no";
+  return YES.test(text) ? "yes" : null;
+}
+
+/** "Both", "all four", "both front": the tyres named together. "Both" of a car's four tyres is not clear. */
+function severalTyres(text: string, tyres: string[]): string[] | null {
+  const both = /\bboth\b|\b(?:rendum|rendu(?:m| tyre(?:um)?)|irandum)\b|ரெண்டும்|இரண்டும்|ரெண்டு/i.test(text);
+  if (/\b(?:all|four|ellaam\w*|naalum|naalu)\b|எல்லா|நாலு/i.test(text)) return tyres;
+  if (!both) return null;
+  if (tyres.length === 2) return tyres;
+  const side = /front|munna|முன்/i.test(text) ? "f" : /back|rear|pinna|பின்/i.test(text) ? "r" : null;
+  return side ? tyres.filter((v) => v.startsWith(side)) : null;
+}
+
+/** When the amount asked for isn't one we bring, what we can bring. */
+export function amountsLine(step: Step | null, draft: VoiceDraft, text: string): L3 | null {
+  if (step?.kind !== "question" || !LITRE_QUESTIONS.has(`${draft.service}.${step.id}`)) return null;
+  if (!/\d|\bfull\b|tank|rupee|rubai|roova|litre|liter|ஃபுல்|ரூபா|லிட்டர்/i.test(text) && amountIn(text) == null) return null;
+  const list = optionsFor(questionOf(draft.service, step.id)!, contextOf(draft)).map((o) => o.v);
+  const join = (or: string) => list.length > 1 ? `${list.slice(0, -1).join(", ")} ${or} ${list[list.length - 1]}` : list[0];
+  return { en: `We can bring ${join("or")} litres.`, tg: `${join("illa")} litre kondu varalaam.`, ta: `${join("அல்லது")} லிட்டர் கொண்டு வரலாம்.`, say: `${join("இல்ல")} லிட்டர் கொண்டு வரலாம்.` };
+}
+
 /** A spoken or typed answer to the current step, if the words make it clear. */
 export function understandReply(step: Step, draft: VoiceDraft, text: string, garage: Vehicle[]): { value: AnswerValue; quote?: string } | null {
   const raw = text.trim();
@@ -582,7 +672,7 @@ export function understandReply(step: Step, draft: VoiceDraft, text: string, gar
   const t = keepAsSaid ? raw : words.text;
   switch (step.kind) {
     case "service": case "family": {
-      const { match: m } = step.kind === "service" ? findKeyword(t, SERVICE_WORDS) : findFamily(t);
+      const { match: m } = step.kind === "service" ? findService(t) : findFamily(t);
       return m ? { value: m.key, quote: words.said(m.quote) } : null;
     }
     case "garage": {
@@ -617,14 +707,36 @@ export function understandReply(step: Step, draft: VoiceDraft, text: string, gar
         if (YES.test(t)) return { value: "yes", quote: t };
         if (NO.test(t)) return { value: "no", quote: t };
       }
+      if (q.id === "hurt" || q.id === "inside") {
+        const value = peopleReply(t, q.id === "hurt");
+        if (value) return { value, quote: raw };
+      }
+      if (LITRE_QUESTIONS.has(`${draft.service}.${q.id}`)) {
+        const n = amountIn(raw);
+        const option = n == null ? null : optionsFor(q, contextOf(draft)).find((o) => Number(o.v) === n);
+        if (option) return { value: option.v, quote: raw };
+      }
+      if (q.kind === "tyres") {
+        const several = severalTyres(raw, optionsFor(q, contextOf(draft)).map((o) => o.v));
+        if (several) return { value: several, quote: raw };
+      }
       const byLabel = [...optionsFor(q, contextOf(draft)), ...(q.extra ? [q.extra] : [])].find((o) => o.label.toLowerCase() === t.toLowerCase());
       if (byLabel) return { value: q.multi ? [byLabel.v] : byLabel.v, quote: t };
       if (q.optional && SKIP.test(t)) return { value: "__skip" };
       return null;
     }
-    case "location": return YES.test(t) ? { value: "yes" } : NO.test(t) ? { value: "map" } : null;
-    case "drop": return { value: t.slice(0, 160), quote: t };
-    case "landmark": return SKIP.test(t) ? { value: "none" } : { value: t.slice(0, 120), quote: t };
+    case "location": {
+      const plain = t.replace(FILLER, "");
+      if (YES.test(plain) || /^(?:inga|here|இங்க\S*)(?=$|[\s,.!?])/i.test(plain)) return { value: "yes" };
+      return NO.test(plain) || NOT_HERE.test(plain) ? { value: "map" } : null;
+    }
+    // "I don't know": the map helps them choose.
+    case "drop": return NOT_SURE.test(t) ? { value: "map" } : { value: t.slice(0, 160), quote: t };
+    case "landmark": {
+      if (SKIP.test(t) || NOT_SURE.test(t)) return { value: "none" };
+      const place = t.replace(/^(?:yes|yeah|ok(?:ay)?|aamaa?|ஆமா(?:ம்)?)[\s,.]+(?:there(?:['’]s| is)\s+)?/i, "").trim();
+      return place && !YES.test(place) ? { value: place.slice(0, 120), quote: place } : null;
+    }
     default: return null;
   }
 }

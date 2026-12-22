@@ -76,3 +76,45 @@ it('processes a resumed description after hiding before the first question', asy
   expect(hook.result.current.draft.family).toBe('bike');
   hook.unmount();
 });
+
+/** Says something and waits until Thozhan has finished replying. */
+async function tell(hook: {result: {current: ReturnType<typeof useVoiceThozhan>}}, words: string) {
+  let turn: Promise<void>;
+  act(() => {turn = hook.result.current.handleInput(words, 'typed');});
+  await act(async () => {await vi.advanceTimersByTimeAsync(15000); await turn;});
+}
+const lines = (hook: {result: {current: ReturnType<typeof useVoiceThozhan>}}) => hook.result.current.turns.flatMap((turn) => turn.who === 'thozhan' ? [turn] : []);
+
+it('a danger said while another question is open becomes an emergency, with the number to call first', async () => {
+  const hook = renderHook(() => useVoiceThozhan({garage:[], ai:false, onHandoff:vi.fn()}));
+  await tell(hook, 'Honda Shine puncture aayiduchu');
+  const before = lines(hook).length;
+  await tell(hook, 'the bike is on fire');
+  expect(hook.result.current.draft.service).toBe('sos');
+  expect(lines(hook)[before].call).toBe('112');
+  expect(hook.result.current.step).toEqual({kind:'question', id:'hurt'});
+  hook.unmount();
+});
+
+it('stops repeating a question it cannot read, and offers the buttons instead', async () => {
+  const hook = renderHook(() => useVoiceThozhan({garage:[], ai:false, onHandoff:vi.fn()}));
+  await tell(hook, 'Honda Shine puncture aayiduchu');
+  const step = hook.result.current.step;
+  await tell(hook, 'blah blah');
+  expect(lines(hook).slice(-2)[0].line).toMatchObject({key:'again'});
+  await tell(hook, 'blah blah blah');
+  expect(lines(hook).slice(-1)[0].line).toMatchObject({key:'tapHelp'});
+  expect(hook.result.current.step).toEqual(step);
+  hook.unmount();
+});
+
+it('answers a question about the price and asks again, without taking it as an answer', async () => {
+  const hook = renderHook(() => useVoiceThozhan({garage:[], ai:false, onHandoff:vi.fn()}));
+  await tell(hook, 'Honda Shine puncture aayiduchu');
+  const {step, draft} = hook.result.current;
+  await tell(hook, 'How much will it cost?');
+  expect(lines(hook).slice(-2)[0].line).toMatchObject({key:'aboutCost'});
+  expect(hook.result.current.step).toEqual(step);
+  expect(hook.result.current.draft).toEqual(draft);
+  hook.unmount();
+});

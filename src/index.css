@@ -5788,6 +5788,8 @@ button.rq-ac-field { cursor: pointer; }
 .rq-ac-ok { display: inline-flex; align-items: center; flex-shrink: 0; gap: 4px; padding: 0 10px; color: #067647; font-size: 12.5px; font-weight: 800; }
 .rq-ac-ok .rq-symbol { font-size: 16px; }
 .rq-ac-note { margin: 12px 4px 0; color: #667085; font-size: 12.5px; line-height: 18px; font-weight: 600; }
+.rq-ac-note a { display: inline-block; padding: 13px 0; text-decoration: underline; text-underline-offset: 3px; }
+.rq-ac-points { display: grid; gap: 10px; margin: 18px 4px; padding: 0 0 0 18px; list-style: disc; color: #475467; font-size: 14px; line-height: 20px; font-weight: 500; }
 
 .rq-ac-toggle {
   position: relative;

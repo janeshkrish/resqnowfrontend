@@ -12,7 +12,7 @@ import { hasAnswer, shownQuestions } from "@/lib/requestForm";
 import { displayName, hasVehicle } from "@/lib/vehicleChoice";
 import { vehicleClassInfo, type VehicleFamily } from "@/lib/vehicleClasses";
 import { cn } from "@/lib/utils";
-import { useVoiceStatus } from "@/hooks/useVoiceEnabled";
+import { useLearning, useVoiceStatus } from "@/hooks/useVoiceEnabled";
 import { wakeEnabledForStatus } from "@/lib/voice/availability";
 import { answerChips, contextOf, FAMILIES, FAMILY_TITLES, isMulti, questionOf, repliesFor, type VoiceDraft } from "@/lib/voice/engine";
 import { LINES, NOD, UI } from "@/lib/voice/lexicon";
@@ -68,7 +68,9 @@ export default function VoiceThozhanPage() {
       family: family && (FAMILIES as string[]).includes(family) ? (family as VehicleFamily) : null,
     };
   }, [params]);
+  const learning = useLearning(status.data?.enabled === true);
   const vt = useVoiceThozhan({
+    learning: learning.data?.on === true,
     garage: garageQuery.data ?? [],
     ai: Boolean(status.data?.ai),
     naturalVoice: Boolean(status.data?.voice),
@@ -190,6 +192,9 @@ export default function VoiceThozhanPage() {
             </p>
             <p className="vt-hi-sub">{LINES.helloSub[lang]}</p>
             <span className="vt-trust"><MaterialSymbol name="verified_user" />Verified technicians · pay only after the work</span>
+            {learning.data?.available ? (
+              <button type="button" className="vt-learn" onClick={() => navigate("/settings?tab=learning")}>Help Thozhan learn: <b>{learning.data.on ? "on" : "off"}</b></button>
+            ) : null}
             <div className="vt-try">
               <small>Try saying</small>
               {SAMPLES.map((sample, i) => (

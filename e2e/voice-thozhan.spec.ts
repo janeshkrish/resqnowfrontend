@@ -31,9 +31,11 @@ type Options = {
   enabled?: boolean; ai?: boolean; heard?: string[]; noMic?: boolean; micBlocked?: boolean; tamilVoice?: boolean; aiReply?: Record<string, unknown>; confidence?: number;
   /** The server's natural voice is on; `voiceFails` makes every line fail, so the phone's voice must take over. */
   naturalVoice?: boolean; voiceFails?: boolean;
+  /** "Help Thozhan learn", as the server keeps it. Left out: the server doesn't offer it. */
+  learning?: { on: boolean; saved: number };
 };
 
-async function openVoice(page: Page, path: string, { enabled = true, ai = false, heard = [], noMic = false, micBlocked = false, tamilVoice = true, aiReply = {}, naturalVoice = false, voiceFails = false, confidence }: Options = {}) {
+async function openVoice(page: Page, path: string, { enabled = true, ai = false, heard = [], noMic = false, micBlocked = false, tamilVoice = true, aiReply = {}, naturalVoice = false, voiceFails = false, confidence, learning }: Options = {}) {
   const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
   const spokenLines: Array<{ text: string; lang: string }> = [];
   const errors: string[] = [];
@@ -103,12 +105,20 @@ async function openVoice(page: Page, path: string, { enabled = true, ai = false,
 
     if (url.pathname === "/api/auth/me") return reply(200, { id: 41, name: "Asha", email: "asha@example.test", phone: "9876543210", isVerified: true });
     if (url.pathname === "/api/voice/status") return reply(200, { enabled, ai: enabled && ai, voice: enabled && naturalVoice });
+    if (learning && url.pathname.startsWith("/api/voice/learning")) {
+      if (method !== "GET") posts.push({ path: `${method} ${url.pathname.replace(/[0-9a-f-]{36}/, ":key")}`, body: json() });
+      if (url.pathname.endsWith("/sent") || method === "POST") return reply(200, { saved: learning.on });
+      if (method === "PUT") { learning.on = json().on === true; if (!learning.on) learning.saved = 0; }
+      if (method === "DELETE") learning.saved = 0;
+      return reply(200, { available: true, on: learning.on, saved: learning.saved });
+    }
     if (url.pathname === "/api/voice/speak" && method === "POST") {
       spokenLines.push(json());
       if (voiceFails) return reply(502, { error: "The natural voice is unavailable." });
       return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(250) });
     }
     if (url.pathname === "/api/voice/understand" && method === "POST") { posts.push({ path: url.pathname, body: json() }); return reply(200, { result: aiReply }); }
+    if (url.pathname === "/api/users/me/settings") return reply(200, {});
     if (url.pathname === "/api/vehicles" && method === "GET") return reply(200, GARAGE);
     if (url.pathname === "/api/vehicles" && method === "POST") return reply(201, { id: 99 });
     if (url.pathname === "/api/public/vehicle-photo") return reply(200, { photo: null });
@@ -562,3 +572,105 @@ test("it stays smooth: everything that moves is moved by the graphics chip, and 
   await expect(page.locator(".vt-wave canvas, canvas.vt-wave, .vt-edge")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("a fire said while Thozhan is asking something else: call 112 first, and the request is an emergency", async ({ page }) => {
+  const { errors } = await openVoice(page, "/thozhan");
+  await typeToThozhan(page, "Honda Shine puncture aayiduchu");
+  await expect(page.locator(".vt-rep").first()).toBeVisible();
+  await typeToThozhan(page, "vandi thee pidichiruchu");
+  const call = page.locator(".vt-call");
+  await expect(call).toHaveAttribute("href", "tel:112");
+  await expect(call).toBeInViewport();
+  // Never squeezed by a long conversation: it is the button that matters most.
+  expect((await call.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await expect(page.locator(".vt-tok").first()).toContainText("Emergency");
+  await expect(reply(page, /^Yes/)).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+  await shot(page, "fire");
+  expect(errors).toEqual([]);
+});
+
+test("a hurt person comes before the accident, and bare everyday replies are understood", async ({ page }) => {
+  const { errors } = await openVoice(page, "/thozhan");
+  await typeToThozhan(page, "We met with an accident, my friend is bleeding");
+  await expect(page.locator(".vt-call")).toHaveAttribute("href", "tel:108");
+  await expect(page.locator(".vt-tok").first()).toContainText("Emergency");
+  await shot(page, "hurt");
+
+  await page.goto("/thozhan");
+  await typeToThozhan(page, "Honda Shine petrol theerndhu pochu");
+  await expect(reply(page, "2 litres")).toBeVisible();
+  await typeToThozhan(page, "5 litres");
+  await expect(page.locator(".vt-say").filter({ hasText: /1 (or|illa|அல்லது) 2/ }).first()).toBeVisible();
+  await typeToThozhan(page, "How much will it cost?");
+  await expect(page.locator(".vt-say").filter({ hasText: /pay only after the work|Velai mudinja/ }).first()).toBeVisible();
+  await expect(reply(page, "2 litres")).toBeVisible();
+  await typeToThozhan(page, "rendu");
+  await expect(page.locator(".vt-tok").filter({ hasText: "2 litres" }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("Help Thozhan learn is off until the customer turns it on, and off again deletes what was saved", async ({ page }) => {
+  const learning = { on: false, saved: 0 };
+  const { posts, errors } = await openVoice(page, "/thozhan", { learning });
+  await expect(page.locator(".vt-learn")).toHaveText("Help Thozhan learn: off");
+  await shot(page, "learn-hello");
+  await page.locator(".vt-learn").click();
+
+  const choice = page.getByRole("switch", { name: /Share what I say to Thozhan/ });
+  await expect(choice).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByRole("button", { name: /Delete what’s saved/ })).toHaveCount(0);
+  expect(await noSideScroll(page)).toBe(true);
+  await shot(page, "learn-off");
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-checked", "true");
+  expect(posts.at(-1)).toEqual({ path: "PUT /api/voice/learning", body: { on: true, policyVersion: "2026-12-22" } });
+
+  learning.saved = 3;
+  await page.reload();
+  await expect(choice).toContainText("3 sentences saved");
+  await shot(page, "learn-on");
+  await page.getByRole("button", { name: /Delete what’s saved/ }).click();
+  await expect(choice).toContainText("0 sentences saved");
+  await expect(choice).toHaveAttribute("aria-checked", "true");
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-checked", "false");
+  expect(posts.at(-1)!.body).toMatchObject({ on: false });
+
+  await page.getByRole("link", { name: /how we use your voice/ }).click();
+  await expect(page.getByRole("heading", { name: "4. Talking to ResQNow-Thozhan" })).toBeInViewport();
+  await expect(page.getByText("Last updated: 22 December 2026")).toBeAttached();
+  expect(await noSideScroll(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+for (const on of [false, true]) {
+  test(`with learning ${on ? "on" : "off"}, a finished talk ${on ? "is shared without its places, then confirmed by the sent form" : "shares nothing"}`, async ({ page }) => {
+    const { posts, errors } = await openVoice(page, "/thozhan", { learning: { on, saved: 0 } });
+    await expect(page.locator(".vt-learn")).toContainText(on ? "on" : "off");
+    await typeToThozhan(page, "Honda Activa 6G rear tyre puncture, tubeless, no spare");
+    // Whatever the form still needs is tapped, until the place and the landmark.
+    for (let i = 0; i < 8; i++) {
+      await expect(page.locator(".vt-rep, .rqf-knob").first()).toBeVisible();
+      await expect(page.locator(".vt-say").last()).toBeVisible();
+      if (await page.getByText(/landmark/i).last().isVisible().catch(() => false)) break;
+      await page.locator(".vt-rep").first().click();
+      await page.waitForTimeout(1500);
+    }
+    await typeToThozhan(page, "12 Gandhi Street");
+    await expect(page.locator(".rqf-knob")).toBeVisible({ timeout: 30000 });
+    await slide(page);
+    await expect.poll(() => posts.some((post) => post.path === "/api/service-requests")).toBe(true);
+    const shared = posts.filter((post) => post.path.includes("learning"));
+    if (!on) { expect(shared).toEqual([]); return; }
+    await expect.poll(() => posts.filter((post) => post.path.includes("learning")).length).toBe(2);
+    const [talk, sent] = posts.filter((post) => post.path.includes("learning"));
+    expect(talk).toMatchObject({ path: "POST /api/voice/learning/conversations", body: { outcome: "form", understood: { service: "flat-tire", family: "bike" } } });
+    const turns = talk.body.turns as Array<Record<string, unknown>>;
+    expect(turns[0]).toMatchObject({ asked: "start", via: "typed", result: "understood", said: "Honda Activa 6G rear tyre puncture, tubeless, no spare" });
+    expect(turns.at(-1)).toMatchObject({ asked: "landmark" });
+    expect(JSON.stringify(talk.body)).not.toContain("Gandhi");
+    expect(sent).toMatchObject({ path: "POST /api/voice/learning/conversations/:key/sent", body: { service: "flat-tire", family: "bike" } });
+    expect(errors).toEqual([]);
+  });
+}

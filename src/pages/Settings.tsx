@@ -10,12 +10,13 @@ import { AppAnalyticsConsent } from '@/components/AppAnalyticsConsent';
 import { AppUpdatePanel } from '@/components/AppUpdatePanel';
 import { useTheme } from "@/components/item-providers/ThemeProvider";
 import { useAuth } from "@/contexts/AuthContext";
-import { useWakeEnabled } from "@/hooks/useVoiceEnabled";
+import { useLearning, useWakeEnabled } from "@/hooks/useVoiceEnabled";
 import { usePricingConfig } from "@/hooks/usePricingConfig";
 import { apiFetch } from "@/lib/api";
 import { GARAGE_QUERY_KEY, listVehicles } from "@/lib/garage";
 import { MONTHS, MY_REQUESTS_KEY, fetchMyRequests, requestTime, type MyRequest } from "@/lib/myRequests";
 import { cn } from "@/lib/utils";
+import { LEARNING_KEY, chooseLearning, forgetLearning, type LearningStatus } from "@/lib/voice/learning";
 import { onWakeWordChange, setWakeWord, wakeWordOn } from "@/lib/voice/wake";
 
 type ThemeMode = "light" | "dark" | "system";
@@ -45,7 +46,7 @@ const mergeUserSettings = (base: UserSettings, patch?: DeepPartial<UserSettings>
 });
 
 // The pages inside Account, by the ?tab= each one has always had.
-const VIEWS = { profile: "details", stats: "numbers", notifications: "alerts", appearance: "look", privacy: "security", voice: "voice" } as const;
+const VIEWS = { profile: "details", stats: "numbers", notifications: "alerts", appearance: "look", privacy: "security", voice: "voice", learning: "learning" } as const;
 type View = "main" | (typeof VIEWS)[keyof typeof VIEWS];
 type Field = "name" | "phone" | "birthday" | "gender";
 
@@ -283,6 +284,21 @@ const SettingsPage = () => {
       setHeyBusy(false);
     }
   };
+  // "Help Thozhan learn" is the account's own choice, kept on the server: off until the customer turns it on.
+  const learning = useLearning(true);
+  const learn = learning.data;
+  const [learnBusy, setLearnBusy] = useState(false);
+  const changeLearning = async (change: () => Promise<LearningStatus>, done: string) => {
+    setLearnBusy(true);
+    try {
+      queryClient.setQueryData([...LEARNING_KEY, session?.id], await change());
+      toast.success(done);
+    } catch {
+      toast.error("That didn’t work. Please try again.");
+    } finally {
+      setLearnBusy(false);
+    }
+  };
   const askAssistant = () => {
     setSupport(null);
     window.dispatchEvent(new Event("resqnow:open-chat"));
@@ -374,6 +390,39 @@ const SettingsPage = () => {
           <Switch name="Say “Hey ResQNow”" say={micRefused ? "Allow the microphone for ResQNow first" : "Opens Thozhan from any ResQNow screen"} on={heyOn} disabled={heyBusy} onFlip={flipHey} />
         </div>
         <p className="rq-ac-note">It listens only while ResQNow is open on your screen, and only on this phone: nothing is recorded or sent until Thozhan opens. Turning it on downloads about 18 MB once. A small “Hey ResQNow” badge shows whenever it is listening.</p>
+      </Inner>
+    );
+  } else if (view === "learning") {
+    body = (
+      <Inner title="Help Thozhan learn" sub="Let ResQNow use what you say to Thozhan to teach it to understand people better." onBack={back}>
+        {learn ? (
+          <div className="rq-ac-group rq-ac-first">
+            <Switch
+              name="Share what I say to Thozhan"
+              say={learn.on ? `On · ${learn.saved === 1 ? "1 sentence" : `${learn.saved} sentences`} saved` : learn.available ? "Off · nothing is saved" : "Not available right now"}
+              on={learn.on}
+              disabled={learnBusy || (!learn.available && !learn.on)}
+              onFlip={(next) => void changeLearning(() => chooseLearning(next), next ? "Thank you. Thozhan will learn from your words." : "Turned off. What was saved is deleted.")}
+            />
+          </div>
+        ) : (
+          <p className="rq-ac-note" role="status">{learning.isLoading ? "Checking your choice…" : "We couldn’t check your choice. Please try again in a minute."}</p>
+        )}
+        <ul className="rq-ac-points">
+          <li>Only words, as text. Your voice is never recorded.</li>
+          <li>Names, phone numbers, number plates and places are taken out before saving. This is automatic and can miss some.</li>
+          <li>Deleted after 12 months. Turn it off and everything saved is deleted right away.</li>
+          <li>Only ResQNow uses it, to teach Thozhan. It is not sold or used for ads.</li>
+          <li>Turn it on only if you are 18 or older. Thozhan works the same if it is off.</li>
+        </ul>
+        {learn && learn.saved > 0 ? (
+          <div className="rq-ac-group">
+            <button type="button" className="rq-ac-row is-danger" disabled={learnBusy} onClick={() => void changeLearning(forgetLearning, "Deleted.")}>
+              <MaterialSymbol name="delete" /><span className="rq-ac-row-text"><b>Delete what’s saved</b><span>{learn.on ? "Sharing stays on for next time" : "Removes everything saved so far"}</span></span>
+            </button>
+          </div>
+        ) : null}
+        <p className="rq-ac-note"><Link to="/privacy-policy#voice">Read how we use your voice and words</Link></p>
       </Inner>
     );
   } else if (view === "security") {
@@ -475,6 +524,12 @@ const SettingsPage = () => {
             <button type="button" className="rq-ac-row" onClick={() => open("voice")}>
               <MaterialSymbol name="mic" /><span className="rq-ac-row-text"><b>Hey ResQNow</b><span>Open Thozhan by voice</span></span>
               <span className="rq-ac-val">{heyOn ? "On" : "Off"}</span><MaterialSymbol name="chevron_right" className="rq-ac-chev" />
+            </button>
+          ) : null}
+          {learn && (learn.available || learn.saved > 0) ? (
+            <button type="button" className="rq-ac-row" onClick={() => open("learning")}>
+              <MaterialSymbol name="chat" /><span className="rq-ac-row-text"><b>Help Thozhan learn</b><span>Share what you say, as text</span></span>
+              <span className="rq-ac-val">{learn.on ? "On" : "Off"}</span><MaterialSymbol name="chevron_right" className="rq-ac-chev" />
             </button>
           ) : null}
           <button type="button" className="rq-ac-row" onClick={() => open("privacy")}>

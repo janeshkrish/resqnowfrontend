@@ -34,6 +34,7 @@ import SlideToSend from "./SlideToSend";
 import VehiclePicker from "./VehiclePicker";
 import { ThozhanFormLink } from "@/components/voice/ThozhanEntry";
 import { requestDraftKey, writeRequestDraft } from "@/lib/requestDrafts";
+import { confirmConversation } from "@/lib/voice/learning";
 
 const SUPPORT_PHONE = "+919566510080";
 const FAMILY_LABEL: Record<VehicleFamily, string> = { car: "Car", bike: "Bike", commercial: "Commercial vehicle", ev: "EV" };
@@ -158,7 +159,11 @@ export default function RequestForm({ family }: { family: VehicleFamily }) {
         ...(baseSubtype ? { details: { vehicle_base_subtype: baseSubtype } } : {}),
       };
     },
-    onSubmitted: (data) => saveToGarage(data as FormData),
+    onSubmitted: (data) => {
+      const sent = data as FormData;
+      if (sent.channel === "voice") confirmConversation({ service: spec.key, family, answers: sent.answers ?? {} });
+      return saveToGarage(sent);
+    },
     successTitle: isSos ? "Help is on the way" : "Finding a technician near you",
     successDescription: spec.tip,
   });

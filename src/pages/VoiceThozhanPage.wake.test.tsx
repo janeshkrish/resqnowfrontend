@@ -8,7 +8,7 @@ const { handsFree, toggleMic, stopCapture, status } = vi.hoisted(() => ({
   handsFree: vi.fn(), toggleMic: vi.fn(), stopCapture: vi.fn(),
   status: { enabled: true, ai: false, voice: false, wake: true, recognition: true },
 }));
-vi.mock("@/hooks/useVoiceEnabled", () => ({ useVoiceStatus: () => ({ data: status }) }));
+vi.mock("@/hooks/useVoiceEnabled", () => ({ useLearning: () => ({ data: undefined }), useVoiceStatus: () => ({ data: status }) }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: [] }) }));
 vi.mock("@/components/voice/Thozhan", () => ({ default: () => null }));
 vi.mock("@/components/voice/VoiceWave", () => ({ default: () => null }));

@@ -24,6 +24,7 @@ import { FleetJobsGoToBoard } from "@/components/technician/app/FleetJobsGoToBoa
 import PageLoading from "@/components/loading/PageLoading";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import ScrollToTop from "@/components/ScrollToTop";
+import ThozhanVisits from "@/components/voice/ThozhanVisits";
 import { App as CapacitorApp } from '@capacitor/app';
 import { Suspense, useEffect } from "react";
 import { setupGlobalErrorHandlers } from "./lib/globalErrors"; // install once at startup
@@ -236,6 +237,8 @@ const App = () => {
                         <TooltipProvider>
                           <Sonner />
                           <Suspense fallback={null}><HeyResQNow /></Suspense>
+                          {/* ResQNow-Thozhan opens over the page the customer is on, and fades off the one they go to. */}
+                          <ThozhanVisits thozhan={<ProtectedRoute><VoiceThozhanPage /></ProtectedRoute>}>
                           <Suspense fallback={routeFallback}>
                             <Routes>
                             {/* Auth routes */}
@@ -253,8 +256,8 @@ const App = () => {
                             <Route path="/otp-verify" element={<OTPVerify />} />
                             <Route path="/confirm-email" element={<ConfirmEmail />} />
                             <Route path="/auth/success" element={<AuthSuccess />} />
-                            {/* ResQNow-Thozhan: a full-screen conversation that fills the request form */}
-                            <Route path="/thozhan" element={<ProtectedRoute><VoiceThozhanPage /></ProtectedRoute>} />
+                            {/* ResQNow-Thozhan, a full-screen conversation that fills the request form, is drawn by ThozhanVisits */}
+                            <Route path="/thozhan" element={null} />
                             {/* A fleet driver's job, opened from the link the owner sent. No login. */}
                             <Route path="/d/:token" element={<DriverTrip />} />
 
@@ -320,6 +323,7 @@ const App = () => {
                             <Route path="*" element={<NotFound />} />
                             </Routes>
                           </Suspense>
+                          </ThozhanVisits>
                         </TooltipProvider>
                       </FCMWrapper>
                       </AppUpdateProvider>

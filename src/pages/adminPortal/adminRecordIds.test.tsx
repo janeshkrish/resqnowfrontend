@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   listRequests: vi.fn(),
   listComplaints: vi.fn(),
   getComplaint: vi.fn(),
+  getPaymentDiagnostics: vi.fn(),
 }));
 vi.mock("./api/portalApi", async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
 vi.mock("./RequestPanel", async (importOriginal) => ({
@@ -81,6 +82,14 @@ describe("admin pages open records by their real IDs", () => {
     await waitFor(() => expect(api.getComplaint).toHaveBeenCalledWith(COMPLAINT));
   });
 
+  it.each(["request", "refund"])("a payment link (?%s=) loads that request's payment", async (kind) => {
+    api.getPaymentDiagnostics.mockImplementation(never);
+    const { default: PaymentsPage } = await import("./pages/PaymentsPage");
+    open(`/admin/payments?${kind}=${REQUEST}`, "/admin/payments", PaymentsPage);
+    await waitFor(() => expect(api.getPaymentDiagnostics).toHaveBeenCalledWith(REQUEST));
+    expect(screen.queryByText(/NaN/)).toBeNull();
+  });
+
   it("the Live page opens the request named in its link", async () => {
     const { default: LivePage } = await import("./pages/LivePage");
     open(`/admin/live?open=${REQUEST}`, "/admin/live", LivePage);
@@ -104,6 +113,8 @@ const NUMERIC_ID_PATTERNS = [
   /\b(?:Number|parseInt)\(\s*params\.get\(/, // Number(params.get("open"))
   // Number(x.id), Number(row.payment_id), Number(params.requestId), Number((data as …)?.requestId)
   /\b(?:Number|parseInt)\((?:[^()]|\([^()]*\))*?(?:\b(?:id|[a-z]\w*Id)|\w+_id)\s*\)/,
+  // Number(openRequest), Number(selectedTechnician): a link's ID kept in a variable
+  /\b(?:Number|parseInt)\(\s*(?:\w*(?:Request|Payment|Technician|Customer|Complaint)|request|payment|technician|customer|complaint)\s*\)/,
   /\.map\(Number\)/, // pasted or stored ID lists turned into numbers
 ];
 const NUMERIC_ID = { test: (line: string) => NUMERIC_ID_PATTERNS.some((pattern) => pattern.test(line)) };

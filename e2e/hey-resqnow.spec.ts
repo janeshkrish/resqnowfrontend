@@ -21,6 +21,54 @@ test("saying “Hey ResQNow” on the home screen opens Thozhan, which starts li
   expect(errors).toEqual([]);
 });
 
+test("called by name, he comes up out of the badge over the page the customer is on, and is listening before he has opened", async ({ page }) => {
+  const { errors } = await openApp(page, "/", { heard: ["Ennoda bike puncture aayiduchu"] });
+  await expect(badge(page)).toHaveAttribute("aria-label", "Listening for Hey ResQNow", { timeout: 30_000 });
+  await page.evaluate(() => {
+    const w = window as unknown as Record<string, unknown>;
+    // At once: the app scrolls smoothly by default, and this must not still be moving when it is measured.
+    window.scrollTo({ top: 90, behavior: "instant" });
+    document.querySelector("#root h1, #root h2, #root h3")!.setAttribute("data-home", "");
+    const Recogniser = w.webkitSpeechRecognition as { prototype: { start: () => void } };
+    const start = Recogniser.prototype.start;
+    Recogniser.prototype.start = function () { w.__startedWhile ??= document.querySelector(".vt")?.className ?? "none"; return start.call(this); };
+    const seen: unknown[] = w.__seen = [];
+    let place = [0, 0];
+    const look = () => {
+      const box = document.querySelector(".hey-badge")?.getBoundingClientRect();
+      if (box) place = [box.left + box.width / 2, box.top + box.height / 2];
+      const vt = document.querySelector(".vt"), pop = document.querySelector(".vt-pop"), him = pop?.getBoundingClientRect();
+      // From the first moment he can be seen.
+      if (vt && pop && him && Number(getComputedStyle(pop).opacity) > 0) seen.push({
+        up: vt.classList.contains("is-up"), home: Boolean(document.querySelector("[data-home]")?.isConnected), scroll: scrollY,
+        words: Math.max(0, ...[".vt-thread", ".vt-strip"].map((part) => { const element = document.querySelector(part); return element ? Number(getComputedStyle(element).opacity) : 0; })),
+        face: document.querySelector(".vt-pop > .thz")!.className, x: him.left + him.width / 2, y: him.top + him.height / 2, size: him.width, badge: place, tall: innerHeight, wide: innerWidth,
+      });
+      if (seen.length < 900) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await expect(page).toHaveURL(/\/thozhan\?wake=1$/, { timeout: 30_000 });
+  await expect(page.locator(".vt.is-open")).toBeVisible();
+  await expect(page.locator(".vt-thread")).toContainText("Aiyo, puncture-aa!");
+  await expect(page.locator("[data-home]")).toHaveCount(0);
+  type Seen = { up: boolean; home: boolean; scroll: number; words: number; face: string; x: number; y: number; size: number; badge: [number, number]; tall: number; wide: number };
+  const seen = await page.evaluate(() => (window as unknown as { __seen: Seen[] }).__seen);
+  const rising = seen.filter((moment) => moment.up), first = seen[0];
+  expect(rising.length).toBeGreaterThan(5);
+  // The page stays where it was, underneath, until he has opened; then it is gone.
+  expect(rising.every((moment) => moment.home && moment.scroll === 90)).toBe(true);
+  // What was said in the same breath waits until then, too.
+  expect(rising.every((moment) => moment.words === 0)).toBe(true);
+  // Out of the badge, small and asleep; up to the middle, awake and smiling.
+  expect(Math.hypot(first.x - first.badge[0], first.y - first.badge[1])).toBeLessThan(90);
+  expect(first.size).toBeLessThan(80);
+  expect(first.face).toContain("thz-asleep");
+  expect(rising.some(({ x, y, wide, tall, size, face }) => Math.abs(x - wide / 2) < 12 && Math.abs(y - tall * 0.53) < 40 && size > 150 && face.includes("thz-happy"))).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as { __startedWhile: string }).__startedWhile)).toContain("is-up");
+  expect(errors).toEqual([]);
+});
+
 test("is off until turned on in Account, and asks for the microphone there", async ({ page }) => {
   const { errors, spotterFiles } = await openApp(page, "/settings", { heyOn: false });
   const row = page.getByRole("button", { name: /Hey ResQNow/ });

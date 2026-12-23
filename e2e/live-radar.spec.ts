@@ -749,12 +749,13 @@ test.describe("Will I make it? (EV trip check)", () => {
 
   test("when the battery won't last it says where, and offers mobile charging; a failed check can be tried again", async ({ page }) => {
     let calls = 0;
+    // Before the page opens: the map reads it once, while it starts.
+    await page.addInitScript(() => localStorage.setItem("resqnow_ev_trip", JSON.stringify({ vehicle: { kind: "car", batteryKWh: 30.2, plugs: ["GB/T"] }, reservePct: 15, chargeToPct: 80 })));
     await openRadar(page, "/map?layer=ev", {
       trip: () => (++calls === 1
         ? { status: 502, body: { error: "Couldn’t get the route right now. Try again.", code: "ev_trip_route_failed" } }
         : { body: tripShort }),
     });
-    await page.evaluate(() => localStorage.setItem("resqnow_ev_trip", JSON.stringify({ vehicle: { kind: "car", batteryKWh: 30.2, plugs: ["GB/T"] }, reservePct: 15, chargeToPct: 80 })));
     await page.getByRole("button", { name: /Will I make it\?/ }).click();
     const form = page.getByRole("form", { name: "Will I make it?" });
     await expect(form.getByRole("group", { name: "Arrive with at least" }).getByRole("button", { name: "15%" })).toHaveAttribute("aria-pressed", "true");

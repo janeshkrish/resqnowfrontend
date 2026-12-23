@@ -2,14 +2,14 @@ import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import "./thozhan.css";
 
-export type Mood = "idle" | "listen" | "think" | "curious" | "concern" | "happy";
+export type Mood = "asleep" | "idle" | "listen" | "think" | "curious" | "concern" | "happy";
 
 const SPARKS = [0, 45, 90, 135, 180, 225, 270, 315];
 
 /**
  * ResQNow-Thozhan himself: a white ceramic pebble with a navy glass visor and a crimson voice
- * light. The mood changes the eyes, the visor glow and the light; `full` adds the listening
- * ripples, the burst when a request is sent, and the shadow underneath.
+ * light. The mood changes the eyes, the visor glow and the light; `full` adds the burst when a
+ * request is sent and the shadow underneath.
  */
 export default function Thozhan({ size, mood = "idle", talking = false, burst = false, full = false, className }: {
   size: number; mood?: Mood; talking?: boolean; burst?: boolean; full?: boolean; className?: string;
@@ -18,7 +18,6 @@ export default function Thozhan({ size, mood = "idle", talking = false, burst = 
     <span className={cn("thz", `thz-${mood}`, talking && "is-talking", burst && "is-burst", className)} style={{ "--thz": `${size}px` } as CSSProperties} aria-hidden="true">
       <span className="thz-float">
         <span className="thz-aura" />
-        {full ? <><span className="thz-ring" /><span className="thz-ring r2" /><span className="thz-ring r3" /></> : null}
         <span className="thz-tilt">
           <span className="thz-body">
             <span className="thz-visor">

@@ -38,7 +38,9 @@ adminApi.interceptors.response.use(
       error?.response?.data?.message ||
       error?.message ||
       "Request failed.";
-    return Promise.reject(new Error(message));
+    // Not answered: a time-out, a lost connection or a gateway page. The work may still have been done.
+    const answered = typeof error?.response?.data?.error === "string";
+    return Promise.reject(Object.assign(new Error(message), { answered }));
   }
 );
 

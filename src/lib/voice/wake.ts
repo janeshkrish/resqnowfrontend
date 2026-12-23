@@ -113,8 +113,8 @@ export function stopSpotter() {
 
 export type WakeListening = { stop: () => void };
 
-type AudioFrame = { numberOfFrames: number; sampleRate: number; copyTo(dest: Float32Array, options: { planeIndex: number; format: string }): void; close(): void };
-type TrackProcessor = new (init: { track: MediaStreamTrack }) => { readable: ReadableStream<AudioFrame> };
+export type AudioFrame = { numberOfFrames: number; sampleRate: number; copyTo(dest: Float32Array, options: { planeIndex: number; format: string }): void; close(): void };
+export type TrackProcessor = new (init: { track: MediaStreamTrack }) => { readable: ReadableStream<AudioFrame> };
 
 /**
  * Hands the microphone's audio over in 16 kHz pieces of about a tenth of a second. Chrome (and the

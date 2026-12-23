@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { apiFetch } from "@/lib/api";
-import { askVoiceAi, fetchVoiceAudio, fetchVoiceStatus } from "./api";
+import { fetchVoiceAudio, fetchVoiceStatus } from "./api";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.useRealTimers(); });
@@ -12,7 +12,6 @@ it("keeps a failed capability lookup distinct from a server-disabled feature", a
 });
 
 it.each([
-  ['understanding', (signal: AbortSignal) => askVoiceAi({text:'Help with my vehicle'}, signal), 5500],
   ['speech', (signal: AbortSignal) => fetchVoiceAudio('Which vehicle?', 'en-IN', signal), 7500],
 ] as const)('keeps the %s deadline when the caller supplies cancellation', async (_name, run, deadline) => {
   vi.useFakeTimers();

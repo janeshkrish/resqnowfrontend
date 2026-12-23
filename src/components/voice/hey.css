@@ -27,6 +27,8 @@
 .hey-badge .rq-symbol { font-size: 16px; color: #ff8a93; animation: heyBreathe 2.4s ease-in-out infinite; }
 .hey-badge.is-blocked { background: rgba(142, 24, 34, 0.94); }
 .hey-badge.is-blocked .rq-symbol { color: #fff; animation: none; }
+/* Thozhan, drawn once before he is needed. */
+.hey-warm { position: absolute; left: 0; bottom: 0; opacity: 0.004; pointer-events: none; contain: strict; width: 170px; height: 180px; }
 @media (min-width: 1024px) {
   .hey-status { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); left: 18px; }
 }

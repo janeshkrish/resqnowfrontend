@@ -289,8 +289,7 @@ export function TomTomMapSurface({
   }
 
   return (
-    // "isolate" keeps the pins' stacking order inside the map: a pin must never cover a button or panel laid over it.
-    <div className={cn("relative isolate h-full min-h-[240px] w-full bg-slate-100", className)}>
+    <div className={cn("relative h-full min-h-[240px] w-full bg-slate-100", className)}>
       {/* Inline, because the map library's own stylesheet sets its box to position: relative, which would collapse it. */}
       <div ref={containerRef} role="application" aria-label={ariaLabel} data-map-provider="tomtom" data-lines={loaded ? polylines.length : 0} style={{ position: "absolute", inset: 0 }} />
       {!loaded && (

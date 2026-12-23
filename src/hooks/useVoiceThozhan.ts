@@ -4,17 +4,18 @@ import type { Vehicle } from "@/lib/garage";
 import { summarizePlace } from "@/lib/placeSummary";
 import { displayName, garageForFamily, brandById } from "@/lib/vehicleChoice";
 import type { Mood } from "@/components/voice/Thozhan";
-import { askVoiceAi } from "@/lib/voice/api";
 import {
-  aiContext, amountsLine, applyReply, bestReading, calloutFor, detectLang, emptyDraft, formHandoff, hear, isExplicitCorrection, isMulti, mergeAiWithFeedback, mergeHeard, nextStep, questionOf, understandReply,
+  amountsLine, applyReply, bestReading, calloutFor, detectLang, emptyDraft, formHandoff, hear, isExplicitCorrection, isMulti, mergeAiWithFeedback, mergeHeard, nextStep, questionOf, understandReply,
   type Said, type Step, type Via, type VoiceDraft,
 } from "@/lib/voice/engine";
 import { ASIDE_LINES, PAUSES, asideIn, type Aside } from "@/lib/voice/asides";
 import { dropConversation, sendConversation, type LearningTurn } from "@/lib/voice/learning";
+import { followMicrophone, voiceStarts, wordsHeard } from "@/lib/voice/level";
 import { LINES, NOD, type L3, type Lang } from "@/lib/voice/lexicon";
 import {
   explainMicError, listen, prepareSpeech, setNaturalVoice, silence, speak, speechReady, unlockAudio, type Listening, type MicProblem,
 } from "@/lib/voice/speech";
+import { ownModel, readOpening, readReply } from "@/lib/voice/understanding";
 import { placeChip, reactChip, serviceChip, spokenText, vehicleChip, type Line } from "@/lib/voice/talk";
 import type { ServiceKey } from "@/config/requestQuestions";
 import type { VehicleFamily } from "@/lib/vehicleClasses";
@@ -29,6 +30,8 @@ type NewTurn = Turn extends infer T ? (T extends Turn ? Omit<T, "id"> : never) :
 export type Phase = "hello" | "convo" | "handing";
 export type FoundPlace = { address: string; lat: number; lng: number; title: string; subtitle: string };
 export type MicTrouble = null | MicProblem;
+/** What the words so far already say, while the customer is still talking. Only shown: nothing is decided from it. */
+export type Glimpse = { draft: VoiceDraft; keys: string[] };
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const MUTE_KEY = "resqnow_thozhan_muted";
@@ -62,14 +65,16 @@ function locate(signal: AbortSignal): Promise<FoundPlace | null> {
   });
 }
 
+/** Thozhan's own model, but never at the cost of a long silence: on a slow road the conversation goes on without it. */
+const modelSoon = () => Promise.race([ownModel(), wait(2500).then(() => null)]);
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 const stepName = (step: Step | null) => (!step ? "" : step.kind === "question" ? step.id : step.kind);
 
-export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = false, preset, onHandoff }: {
+export function useVoiceThozhan({ garage, naturalVoice = false, learning = false, preset, onHandoff }: {
   garage: Vehicle[];
-  ai: boolean;
   /** The server has a natural, human-sounding voice; else the phone's own voice speaks. */
   naturalVoice?: boolean;
-  /** The customer turned on "Help Thozhan learn". */
+  /** "Help Thozhan learn" is on, and the customer has seen the notice or chosen for themselves. */
   learning?: boolean;
   preset?: { service?: ServiceKey | null; family?: VehicleFamily | null };
   onHandoff: (path: string) => void;
@@ -83,6 +88,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
   const [phase, setPhase] = useState<Phase>("hello");
   const [status, setStatus] = useState<Status>("idle");
   const [live, setLive] = useState("");
+  const [glimpse, setGlimpse] = useState<Glimpse | null>(null);
   const [step, setStep] = useState<Step | null>(null);
   const [mood, setMood] = useState<Mood>("happy");
   const [langPref, setLangPref] = useState<"auto" | Lang>(preferredLanguage);
@@ -97,11 +103,10 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
   const [burst, setBurst] = useState(false);
 
   const lang = langPref === "auto" ? lastLang : langPref;
-  const refs = useRef({ draft, step: null as Step | null, lang, muted, garage, ai, place: null as FoundPlace | null, live: "", review: "", learning });
+  const refs = useRef({ draft, step: null as Step | null, lang, muted, garage, place: null as FoundPlace | null, live: "", review: "", learning });
   refs.current.lang = lang;
   refs.current.muted = muted;
   refs.current.garage = garage;
-  refs.current.ai = ai;
   refs.current.review = reviewText;
   refs.current.learning = learning;
   const alive = useRef(true);
@@ -112,7 +117,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
   const hadInput = useRef(false);
   /** How many times in a row Thozhan could not read the reply to the same question. */
   const misses = useRef({ step: "", count: 0 });
-  /** What was said and how it was read. It stays on the phone unless "Help Thozhan learn" is on. */
+  /** What was said and how it was read ("ai": by our own model). It stays on the phone unless "Help Thozhan learn" is on. */
   const lessons = useRef<LearningTurn[]>([]);
   const heardAs = useRef<string>();
   const teach = useCallback((outcome: "form" | "left") => {
@@ -124,6 +129,8 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
   const micGeneration = useRef(0);
   const micOpen = useRef(false);
   const micTimer = useRef<ReturnType<typeof setTimeout>>();
+  /** Stops following how loud the customer is (level.ts). */
+  const hush = useRef<() => void>();
   const handsFree = useRef(false);
   const turnBusy = useRef(false);
   const handing = useRef(false);
@@ -139,9 +146,12 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     clearTimeout(micTimer.current);
     listening.current?.abort?.();
     listening.current = null;
+    hush.current?.();
+    hush.current = undefined;
     if (alive.current) {
       setStatus(current => current === "listening" || current === "starting" ? "idle" : current);
       setLive("");
+      setGlimpse(null);
     }
   }, []);
   useEffect(() => {
@@ -169,8 +179,10 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
   }, [stopCapture, teach]);
 
   useEffect(() => { setNaturalVoice(naturalVoice); }, [naturalVoice]);
+  // Fetched while the customer is still saying hello, so the first sentence doesn't wait for it.
+  useEffect(() => { void ownModel(); }, []);
 
-  const commit = useCallback((next: VoiceDraft) => { refs.current.draft = next; setDraft(next); }, []);
+  const commit = useCallback((next: VoiceDraft) => { refs.current.draft = next; setDraft(next); setGlimpse(null); }, []);
   const addTurn = useCallback((turn: NewTurn) => { ids.current += 1; const id = ids.current; setTurns((prev) => [...prev, { ...turn, id } as Turn]); }, []);
 
   /** Says a line: a beat of thinking, the words on screen (and aloud unless muted), then quiet. Lines never overlap. */
@@ -194,7 +206,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
       setMood(nextMood);
       setStatus("talking");
       const least = 500 + words.split(/\s+/).length * 110;
-      if (refs.current.muted) await wait(least);
+      if (refs.current.muted) { voiceStarts(); await wait(least); }
       else await Promise.all([speak(words, refs.current.lang), wait(least)]);
       if (isActive(signal)) setStatus("idle");
     };
@@ -339,20 +351,27 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
       const merged = mergeHeard({ ...d, note: d.note || text }, heard, via);
       let next = merged.draft;
       let said = merged.said;
-      let byAi = false;
+      let byModel = false;
       addTurn({ who: "you", text, via, keys: Object.values(heard.quotes).filter(Boolean).map((q) => q.toLowerCase()) });
-      if (refs.current.ai && (!next.service || !next.family)) {
+      if (!heard.danger && (!next.service || !next.family)) {
         setStatus("thinking");
-        const reading = await askVoiceAi({ text, lang: detected, ...aiContext(next, next.service) }, signal);
+        const model = await modelSoon();
         if (!isActive(signal)) return;
-        if (reading) {
-          const ai = mergeAiWithFeedback(next, reading, g, heard.deniedServices, heard.ambiguousFamily);
-          byAi = JSON.stringify(ai.draft) !== JSON.stringify(next);
-          next = ai.draft;
-          said = [...said, ...ai.said.filter(item => item.line !== "understood" || !said.some(old => old.line === "understood"))];
+        const reading = model ? readOpening(model, text, next) : {};
+        if (reading.service || reading.family) {
+          const own = mergeAiWithFeedback(next, reading, g, heard.deniedServices, heard.ambiguousFamily);
+          byModel = JSON.stringify(own.draft) !== JSON.stringify(next);
+          said = [...said, ...own.said.filter(item => item.line !== "understood" || !said.some(old => old.line === "understood"))];
+          next = own.draft;
+          // Now that it is known what happened, the same words may already answer some of its questions.
+          if (byModel && !d.service && next.service && !heard.service) {
+            const again = mergeAiWithFeedback(next, { answers: hear(text, next, g).answers }, g);
+            next = again.draft;
+            said = [...said, ...again.said.filter(item => item.line !== "understood")];
+          }
         }
       }
-      lesson(heard.danger ? "danger" : byAi ? "ai" : next.service ? "understood" : "missed");
+      lesson(heard.danger ? "danger" : byModel ? "ai" : next.service ? "understood" : "missed");
       commit(next);
       await sayAll(said, next);
       if (!isActive(signal)) return;
@@ -373,6 +392,23 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     const reply = retracted || hazardChanged || correcting || heard.ambiguousFamily ? null : understandReply(current, d, text, g);
     addTurn({ who: "you", text, via, keys: reply ? [text.toLowerCase()] : [] });
     if (reply) { lesson("understood", reply.value as string | string[]); await applyAndContinue(current, reply.value as string | string[], via, reply.quote); return; }
+    // The word rules could not read it: Thozhan's own model tries, for this question only.
+    if (current.kind === "question" && !(retracted || hazardChanged || correcting || heard.ambiguousFamily || heard.vehicle)) {
+      setStatus("thinking");
+      const model = await modelSoon();
+      if (!isActive(signal)) return;
+      const value = model ? readReply(model, text, d, current.id, heard.service) : null;
+      if (value !== null) {
+        // What else the rules heard in the same words ("no tube, and it's the back tyre") is kept with it.
+        const heardToo = heard.service && heard.service !== d.service ? { draft: d, said: [] } : mergeHeard(d, heard, via);
+        const own = mergeAiWithFeedback(heardToo.draft, { answers: { [current.id]: value } }, g);
+        lesson("ai", value as string | string[]);
+        commit(own.draft);
+        await sayAll([...heardToo.said.filter((s) => s.line !== "understood"), ...own.said], own.draft);
+        if (isActive(signal)) await askNext();
+        return;
+      }
+    }
     // Something else useful in the words (a different problem, or the vehicle), even if not this answer.
     if (retracted || hazardChanged || correcting || heard.ambiguousFamily || heard.vehicle || Object.keys(heard.answers).length || (heard.service && heard.service !== d.service)) {
       const merged = mergeHeard(d, heard, via);
@@ -382,20 +418,6 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
       if (!isActive(signal)) return;
       await askNext();
       return;
-    }
-    if (refs.current.ai) {
-      setStatus("thinking");
-      const reading = await askVoiceAi({ text, lang: detected, asking: stepName(current), ...aiContext(d, d.service) }, signal);
-      if (!isActive(signal)) return;
-      if (reading) {
-        const ai = mergeAiWithFeedback(d, reading, g, heard.deniedServices, heard.ambiguousFamily);
-        if (JSON.stringify(ai.draft) !== JSON.stringify(d)) {
-          lesson("ai");
-          commit(ai.draft); await sayAll(ai.said, ai.draft);
-          if (isActive(signal)) await askNext();
-          return;
-        }
-      }
     }
     // Not understood. Ask again once; after that help another way instead of repeating the question for ever.
     lesson("missed");
@@ -434,7 +456,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     setReviewText("");
     try { await processInput(text, via); }
     finally {
-      if (turnController.current === controller) { turnBusy.current = false; if (alive.current) setBusy(false); }
+      if (turnController.current === controller) { turnBusy.current = false; if (alive.current) { setBusy(false); setGlimpse(null); } }
     }
     if (!isActive(controller.signal)) return;
     if (handsFree.current && !handing.current) resumeMic.current();
@@ -476,10 +498,19 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     });
   }, [addTurn, applyAndContinue, picks, stopCapture]);
 
-  /** Little reactions while the customer is still talking, the way a friend says "mm" or "aiyo". */
-  const backchannel = useCallback((partial: string) => {
+  /**
+   * While the customer is still talking: the words Thozhan already understands are marked and fill their tiles, and he
+   * makes a small sound at the first of them, the way a friend says "mm" or "aiyo".
+   */
+  const readAlong = useCallback((partial: string) => {
+    const { draft: d, step: current, garage: g } = refs.current;
+    if (hadInput.current && d.service && current) {
+      setGlimpse({ draft: d, keys: understandReply(current, d, partial, g) ? [partial.toLowerCase()] : [] });
+      return;
+    }
+    const heard = hear(partial, d, g);
+    setGlimpse({ draft: mergeHeard(d, heard, "voice").draft, keys: Object.values(heard.quotes).filter(Boolean).map((q) => q.toLowerCase()) });
     if (hadInput.current) return;
-    const heard = hear(partial, refs.current.draft, refs.current.garage);
     const pick = (heard.answers.hurt === "yes" || heard.answers.inside === "yes") && !nodSeen.current.urgent ? "urgent"
       : heard.service && !nodSeen.current.svc ? "svc" : heard.family && !nodSeen.current.veh ? "veh" : null;
     if (!pick) return;
@@ -500,6 +531,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     setStatus("starting");
     setMood("listen");
     setLive("");
+    setGlimpse(null);
     refs.current.live = "";
     nodSeen.current = {};
     let finalText = "";
@@ -511,6 +543,8 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
       clearTimeout(micTimer.current);
       listening.current = null;
       micOpen.current = false;
+      hush.current?.();
+      hush.current = undefined;
       setLive(""); setNod(null); setStatus("idle"); setMood("idle");
       // Several guesses from the recogniser (noisy roads): keep the one that makes sense for what Thozhan asked.
       if (finalText && guesses.length > 1) {
@@ -522,6 +556,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
         return;
       }
       handsFree.current = false;
+      setGlimpse(null);
       setReviewText((finalText || refs.current.live).trim());
       void explainMicError(error || "no-speech").then(problem => {
         if (alive.current && generation === micGeneration.current) setTrouble(problem);
@@ -540,8 +575,15 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     deadline(15000);
     try {
       const session = await listen(refs.current.lang, {
-        onReady: () => { if (active()) { setStatus("listening"); deadline(30000); } },
-        onPartial: (t) => { if (active()) { setStatus("listening"); refs.current.live = t; setLive(t); backchannel(t); } },
+        onReady: () => { if (active()) { setStatus("listening"); deadline(30000); hush.current?.(); hush.current = followMicrophone(); } },
+        onPartial: (t) => {
+          if (!active()) return;
+          setStatus("listening");
+          wordsHeard(wordCount(t) - wordCount(refs.current.live));
+          refs.current.live = t;
+          setLive(t);
+          readAlong(t);
+        },
         onFinal: (t, score, others) => { finalText = t.trim(); confidence = score; guesses = others?.length ? [finalText, ...others] : []; },
         onError: (code) => { error = code; },
         onEnd: finish,
@@ -549,7 +591,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
       if (active()) listening.current = session;
       else session.abort?.();
     } catch { error = "unavailable"; finish(); }
-  }, [backchannel, handleInput]);
+  }, [readAlong, handleInput]);
   resumeMic.current = () => { void startMic(); };
   const toggleMic = useCallback(async () => {
     if (micOpen.current) {
@@ -565,6 +607,13 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
     handsFree.current = true;
     void startMic();
   }, [startMic]);
+
+  /** The customer has gone to another page while Thozhan fades: he stops listening and talking at once. */
+  const leave = useCallback(() => {
+    turnController.current.abort();
+    stopCapture();
+    silence();
+  }, [stopCapture]);
 
   const cycleLang = useCallback(() => {
     const order: Array<"auto" | Lang> = ["auto", "tg", "en", "ta"];
@@ -585,7 +634,7 @@ export function useVoiceThozhan({ garage, ai, naturalVoice = false, learning = f
   }, []);
 
   return {
-    draft, turns, phase, status, live, step, mood, lang, langPref, picks, place, nod, muted, trouble, burst,
-    handleInput, choose, finishPicks, toggleMic, startHandsFree, stopCapture, cycleLang, toggleMute, handoff, reviewText, busy,
+    draft, turns, phase, status, live, glimpse, step, mood, lang, langPref, picks, place, nod, muted, trouble, burst,
+    handleInput, choose, finishPicks, toggleMic, startHandsFree, stopCapture, leave, cycleLang, toggleMute, handoff, reviewText, busy,
   };
 }

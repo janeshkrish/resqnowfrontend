@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { getPaymentDiagnostics, type PaymentDiagnostics } from "./api/portalApi";
-import { clock, day, paymentMethod, rupees } from "./format";
+import { clock, day, mainPayment, paymentMethod, rupees } from "./format";
 import { Btn, ErrorState, Icon, KV, Loading, Pill } from "./ui";
 import { shortId, type RecordId } from "@/lib/recordId";
 
@@ -14,7 +14,7 @@ const truthy = (value: unknown) => value === true || value === 1 || value === "1
 
 export function paymentChecks(data: PaymentDiagnostics): Check[] {
   const request = data.request;
-  const payment = data.payments[0] || null;
+  const payment = mainPayment(data);
   const invoice = data.invoices[0] || null;
   const status = String(request.status || "").toLowerCase();
   const paidRequest = ["paid", "completed"].includes(status);
@@ -63,7 +63,7 @@ export function PaymentChecks({ requestId }: { requestId: RecordId }) {
   const data = query.data;
   const checks = paymentChecks(data);
   const failed = checks.filter((check) => check.state === "bad");
-  const payment = data.payments[0] || null;
+  const payment = mainPayment(data);
   const copy = async () => {
     const text = [
       `Request #${shortId(data.request.id)} (${data.request.status}, payment ${data.request.payment_status || "not set"})`,

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { serveTestMap, type TestPlace } from "./fixtures/testMap";
+import { countLight, drawn } from "./heyResQNowHelpers";
 
 // ResQNow-Thozhan: the customer talks, the request form fills itself, and the form sends it as always.
 // The microphone and the phone's voice are stand-ins (below), so the tests hear exactly what they say.
@@ -28,14 +29,14 @@ function silentWav(ms: number) {
 }
 
 type Options = {
-  enabled?: boolean; ai?: boolean; heard?: string[]; noMic?: boolean; micBlocked?: boolean; tamilVoice?: boolean; aiReply?: Record<string, unknown>; confidence?: number;
+  enabled?: boolean; ai?: boolean; heard?: string[]; noMic?: boolean; micBlocked?: boolean; tamilVoice?: boolean; confidence?: number;
   /** The server's natural voice is on; `voiceFails` makes every line fail, so the phone's voice must take over. */
   naturalVoice?: boolean; voiceFails?: boolean;
-  /** "Help Thozhan learn", as the server keeps it. Left out: the server doesn't offer it. */
-  learning?: { on: boolean; saved: number };
+  /** "Help Thozhan learn", as the server keeps it (chosen: the customer tapped yes or no). Left out: the server doesn't offer it. */
+  learning?: { on: boolean; chosen: boolean; saved: number; down?: boolean };
 };
 
-async function openVoice(page: Page, path: string, { enabled = true, ai = false, heard = [], noMic = false, micBlocked = false, tamilVoice = true, aiReply = {}, naturalVoice = false, voiceFails = false, confidence, learning }: Options = {}) {
+async function openVoice(page: Page, path: string, { enabled = true, ai = false, heard = [], noMic = false, micBlocked = false, tamilVoice = true, naturalVoice = false, voiceFails = false, confidence, learning }: Options = {}) {
   const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
   const spokenLines: Array<{ text: string; lang: string }> = [];
   const errors: string[] = [];
@@ -108,16 +109,17 @@ async function openVoice(page: Page, path: string, { enabled = true, ai = false,
     if (learning && url.pathname.startsWith("/api/voice/learning")) {
       if (method !== "GET") posts.push({ path: `${method} ${url.pathname.replace(/[0-9a-f-]{36}/, ":key")}`, body: json() });
       if (url.pathname.endsWith("/sent") || method === "POST") return reply(200, { saved: learning.on });
-      if (method === "PUT") { learning.on = json().on === true; if (!learning.on) learning.saved = 0; }
+      if (method === "PUT" && learning.down) return reply(500, { error: "down" });
+      if (method === "PUT") { learning.on = json().on === true; learning.chosen = true; if (!learning.on) learning.saved = 0; }
       if (method === "DELETE") learning.saved = 0;
-      return reply(200, { available: true, on: learning.on, saved: learning.saved });
+      return reply(200, { available: true, on: learning.on, chosen: learning.chosen, saved: learning.saved });
     }
     if (url.pathname === "/api/voice/speak" && method === "POST") {
       spokenLines.push(json());
       if (voiceFails) return reply(502, { error: "The natural voice is unavailable." });
       return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav(250) });
     }
-    if (url.pathname === "/api/voice/understand" && method === "POST") { posts.push({ path: url.pathname, body: json() }); return reply(200, { result: aiReply }); }
+    if (url.pathname === "/api/voice/understand" && method === "POST") { posts.push({ path: url.pathname, body: json() }); return reply(200, { result: {} }); }
     if (url.pathname === "/api/users/me/settings") return reply(200, {});
     if (url.pathname === "/api/vehicles" && method === "GET") return reply(200, GARAGE);
     if (url.pathname === "/api/vehicles" && method === "POST") return reply(201, { id: 99 });
@@ -251,12 +253,15 @@ test("on a noisy road, the recogniser's second guess in slang is the one Thozhan
   expect(errors).toEqual([]);
 });
 
-test("AI-derived lockout danger presents the same emergency action", async ({ page }) => {
-  const { errors } = await openVoice(page, "/thozhan", {
-    ai: true, aiReply: { service: "lockout", family: "car", answers: { inside: "yes" } },
-  });
+test("our own model reads what the words alone don't say, and a child inside is still an emergency", async ({ page }) => {
+  const { posts, errors } = await openVoice(page, "/thozhan", { ai: true });
   await typeToThozhan(page, "The door will not open and I cannot reach my little one");
+  // The model may say "locked out", but only the customer says whether someone is inside.
+  await expect(page.locator(".vt-tok").first()).toContainText("Locked out");
+  await expect(page.locator(".vt-call")).toHaveCount(0);
+  await typeToThozhan(page, "yes, my baby is inside");
   await expect(page.locator(".vt-call")).toHaveAttribute("href", "tel:112");
+  expect(posts.filter((post) => post.path === "/api/voice/understand")).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -385,20 +390,29 @@ test("towing: a safety tip on the highway, brand and model asked, then the form'
   expect(errors).toEqual([]);
 });
 
-test("the AI step fills in what the words alone don't say, and only with the form's own values", async ({ page }) => {
-  const { posts } = await openVoice(page, "/thozhan", {
-    ai: true,
-    aiReply: { service: "towing", family: "car", brand: "Maruti Suzuki", model: "Swift", answers: { why: "breakdown" } },
-  });
-  await typeToThozhan(page, "Vandi odala, help pannunga");
+test("sentences the word rules can't read are read by our own model on the phone, and no words are sent out for it", async ({ page }) => {
+  const { posts, errors } = await openVoice(page, "/thozhan", { ai: true });
+  await typeToThozhan(page, "en bike back wheel la suthama kaathu nikkala");
+  await expect(page.locator(".vt-tok").first()).toContainText(/puncture|tyre/i);
+  await expect(page.locator(".vt-tok").nth(1)).toContainText("Bike");
+  await expect(page.locator(".vt-rep").first()).toBeVisible();
+  await shot(page, "own-model");
+  expect(posts.filter((post) => post.path === "/api/voice/understand")).toEqual([]);
+  expect(await noSideScroll(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
 
-  await expect(page.locator(".vt-thread")).toContainText("Aiyo, kashtam dhaan.");
-  await expect(page.locator(".vt-thread .kc").filter({ hasText: /Swift/ }).first()).toBeVisible();
-  // Vehicle, its size and what happened came from the AI step: the next missing answer is whether it moves.
-  await expect(thozhan(page)).toContainText("Nagarudhaa?");
-  const sent = posts.find((entry) => entry.path === "/api/voice/understand")!.body;
-  expect(sent).toMatchObject({ text: "Vandi odala, help pannunga", families: ["bike", "car", "commercial", "ev"] });
-  expect((sent.services as Array<{ id: string }>).map((s) => s.id)).toContain("towing");
+test("without the model file Thozhan carries on with the word rules and asks", async ({ page }) => {
+  let asked = 0;
+  // The file itself, not the dev server's small module that knows its address.
+  await page.route((url) => url.pathname.endsWith("understanding.bin") && !url.search, (route) => { asked++; return route.abort(); });
+  const { errors } = await openVoice(page, "/thozhan");
+  await typeToThozhan(page, "en bike back wheel la suthama kaathu nikkala");
+  await expect(page.locator(".vt-rep").first()).toBeVisible();
+  expect(asked).toBeGreaterThan(0);
+  await page.locator(".vt-rep").filter({ hasText: /puncture|tyre/i }).first().click();
+  await expect(page.locator(".vt-tok").first()).toContainText(/puncture|tyre/i);
+  expect(errors).toEqual([]);
 });
 
 test("voice can be switched off from the server: no card, and the page sends the customer home", async ({ page }) => {
@@ -553,6 +567,7 @@ for (const { service, family, say, pick } of EVERY_SERVICE) {
 }
 
 test("it stays smooth: everything that moves is moved by the graphics chip, and nothing redraws while nobody talks", async ({ page }) => {
+  await countLight(page);
   const { errors } = await openVoice(page, "/thozhan", { heard: ["Ennoda bike puncture aayiduchu"] });
   await tapMic(page);
   await expect(page.locator(".vt-say").last()).toContainText("thaana?");
@@ -568,8 +583,11 @@ test("it stays smooth: everything that moves is moved by the graphics chip, and 
     return [...moved].filter((key) => !["transform", "opacity", "translate", "scale", "rotate"].includes(key)).map((key) => `${name}: ${key}`);
   }));
   expect(slow).toEqual([]);
-  // The wave is drawn once and slid by CSS: no canvas redrawn every frame, and no glowing edge spinning out of sight.
-  await expect(page.locator(".vt-wave canvas, canvas.vt-wave, .vt-edge")).toHaveCount(0);
+  // The red light is one picture made on the graphics chip. While nobody talks it isn't redrawn, so a waiting screen costs nothing.
+  await expect(page.locator(".vt canvas")).toHaveCount(1);
+  expect(await drawn(page)).toBeGreaterThan(20);
+  await expect(page.locator(".vt-name")).toContainText("Here for you");
+  await expect.poll(async () => { const before = await drawn(page); await page.waitForTimeout(1500); return (await drawn(page)) - before; }, { timeout: 20_000 }).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -610,26 +628,30 @@ test("a hurt person comes before the accident, and bare everyday replies are und
   expect(errors).toEqual([]);
 });
 
-test("Help Thozhan learn is off until the customer turns it on, and off again deletes what was saved", async ({ page }) => {
-  const learning = { on: false, saved: 0 };
+const notice = (page: Page) => page.locator(".vt-notice");
+const learningPosts = (posts: Array<{ path: string }>) => posts.filter((post) => post.path.includes("learning"));
+
+test("Help Thozhan learn is on until the customer turns it off: the notice says so first, and OK is kept as their yes", async ({ page }) => {
+  const learning = { on: true, chosen: false, saved: 0 };
   const { posts, errors } = await openVoice(page, "/thozhan", { learning });
-  await expect(page.locator(".vt-learn")).toHaveText("Help Thozhan learn: off");
-  await shot(page, "learn-hello");
-  await page.locator(".vt-learn").click();
-
-  const choice = page.getByRole("switch", { name: /Share what I say to Thozhan/ });
-  await expect(choice).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("button", { name: /Delete what’s saved/ })).toHaveCount(0);
+  await expect(notice(page)).toBeInViewport({ ratio: 0.99 });
+  await expect(notice(page).getByRole("button")).toHaveCount(3);
+  for (const button of await notice(page).locator("div button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await noSideScroll(page)).toBe(true);
-  await shot(page, "learn-off");
-  await choice.click();
-  await expect(choice).toHaveAttribute("aria-checked", "true");
-  expect(posts.at(-1)).toEqual({ path: "PUT /api/voice/learning", body: { on: true, policyVersion: "2026-12-22" } });
+  await shot(page, "learn-notice");
+  await notice(page).locator(".is-main").click();
+  await expect(notice(page)).toHaveCount(0);
+  await expect(page.locator(".vt-learn")).toHaveText("Help Thozhan learn: on");
+  expect(posts.at(-1)).toEqual({ path: "PUT /api/voice/learning", body: { on: true, policyVersion: "2026-12-23" } });
 
+  await page.locator(".vt-learn").click();
+  const choice = page.getByRole("switch", { name: /Share what I say to Thozhan/ });
+  await expect(choice).toHaveAttribute("aria-checked", "true");
+  expect(await noSideScroll(page)).toBe(true);
+  await shot(page, "learn-on");
   learning.saved = 3;
   await page.reload();
   await expect(choice).toContainText("3 sentences saved");
-  await shot(page, "learn-on");
   await page.getByRole("button", { name: /Delete what’s saved/ }).click();
   await expect(choice).toContainText("0 sentences saved");
   await expect(choice).toHaveAttribute("aria-checked", "true");
@@ -639,15 +661,48 @@ test("Help Thozhan learn is off until the customer turns it on, and off again de
 
   await page.getByRole("link", { name: /how we use your voice/ }).click();
   await expect(page.getByRole("heading", { name: "4. Talking to ResQNow-Thozhan" })).toBeInViewport();
-  await expect(page.getByText("Last updated: 22 December 2026")).toBeAttached();
+  await expect(page.getByText("Last updated: 23 December 2026")).toBeAttached();
   expect(await noSideScroll(page)).toBe(true);
   expect(errors).toEqual([]);
 });
 
-for (const on of [false, true]) {
-  test(`with learning ${on ? "on" : "off"}, a finished talk ${on ? "is shared without its places, then confirmed by the sent form" : "shares nothing"}`, async ({ page }) => {
-    const { posts, errors } = await openVoice(page, "/thozhan", { learning: { on, saved: 0 } });
-    await expect(page.locator(".vt-learn")).toContainText(on ? "on" : "off");
+test("Turn off on the notice counts from that tap, even when the server can't be reached", async ({ page }) => {
+  const learning = { on: true, chosen: false, saved: 0, down: true };
+  const { posts, errors } = await openVoice(page, "/settings", { learning });
+  await expect(page.getByText("Help Thozhan learn")).toBeVisible();
+  await page.goto("/thozhan");
+  await expect(notice(page)).toBeVisible();
+  await page.waitForTimeout(1600); // long enough on the screen to count as seen
+  await notice(page).locator("div button").first().click();
+  await expect(notice(page).getByRole("alert")).toBeVisible();
+  await typeToThozhan(page, "Honda Activa 6G rear tyre puncture, tubeless");
+  await expect(page.locator(".vt-rep").first()).toBeVisible();
+  await page.getByRole("button", { name: "Close ResQNow-Thozhan" }).click();
+  await page.waitForTimeout(500);
+  expect(learningPosts(posts).map((post) => post.path)).toEqual(["PUT /api/voice/learning"]);
+  learning.down = false;
+  await page.goto("/thozhan");
+  await notice(page).locator("div button").first().click();
+  await expect(page.locator(".vt-learn")).toHaveText("Help Thozhan learn: off");
+  expect(learning).toMatchObject({ on: false, chosen: true });
+  expect(errors).toEqual([]);
+});
+
+test("in an emergency there is no notice, and nothing is saved that the customer was not told about", async ({ page }) => {
+  const { posts, errors } = await openVoice(page, "/thozhan", { learning: { on: true, chosen: false, saved: 0 }, heard: ["my friend is bleeding"] });
+  await page.getByRole("button", { name: "Talk to ResQNow-Thozhan", exact: true }).last().click();
+  await expect(page.locator(".vt-call")).toHaveAttribute("href", "tel:108");
+  await expect(notice(page)).toHaveCount(0);
+  await shot(page, "learn-emergency");
+  expect(errors).toEqual([]);
+  expect(learningPosts(posts)).toEqual([]);
+});
+
+for (const [on, chosen] of [[false, true], [true, true], [true, false]]) {
+  test(`with learning ${on ? "on" : "off"}${chosen ? "" : " by default"}, a finished talk ${on ? "is shared without its places, then confirmed by the sent form" : "shares nothing"}`, async ({ page }) => {
+    const { posts, errors } = await openVoice(page, "/thozhan", { learning: { on, chosen, saved: 0 } });
+    if (chosen) await expect(page.locator(".vt-learn")).toContainText(on ? "on" : "off");
+    else { await expect(notice(page)).toBeInViewport(); await page.waitForTimeout(1600); }
     await typeToThozhan(page, "Honda Activa 6G rear tyre puncture, tubeless, no spare");
     // Whatever the form still needs is tapped, until the place and the landmark.
     for (let i = 0; i < 8; i++) {
@@ -665,7 +720,7 @@ for (const on of [false, true]) {
     if (!on) { expect(shared).toEqual([]); return; }
     await expect.poll(() => posts.filter((post) => post.path.includes("learning")).length).toBe(2);
     const [talk, sent] = posts.filter((post) => post.path.includes("learning"));
-    expect(talk).toMatchObject({ path: "POST /api/voice/learning/conversations", body: { outcome: "form", understood: { service: "flat-tire", family: "bike" } } });
+    expect(talk).toMatchObject({ path: "POST /api/voice/learning/conversations", body: { outcome: "form", policyVersion: "2026-12-23", understood: { service: "flat-tire", family: "bike" } } });
     const turns = talk.body.turns as Array<Record<string, unknown>>;
     expect(turns[0]).toMatchObject({ asked: "start", via: "typed", result: "understood", said: "Honda Activa 6G rear tyre puncture, tubeless, no spare" });
     expect(turns.at(-1)).toMatchObject({ asked: "landmark" });

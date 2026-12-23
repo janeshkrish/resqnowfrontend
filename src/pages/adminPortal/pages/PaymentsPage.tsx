@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { useAdminEvents } from "@/pages/adminExtended/monitor/adminLive";
-import { downloadFinanceCsv, getFlaggedPayments, getPaymentDiagnostics, getPaymentOverview, getRefundHistory, getToday, refundPayment, type PaymentRecord } from "../api/portalApi";
-import { clock, day, paymentMethod, percent, rupees, service } from "../format";
+import { downloadFinanceCsv, getFlaggedPayments, getPaymentDiagnostics, getPaymentOverview, getRefundHistory, getToday, refundPayment, type PaymentRecord, type RefundHistory } from "../api/portalApi";
+import { clock, day, mainPayment, paymentMethod, percent, rupees, rupeesExact, service, wasPaid } from "../format";
 import { PaymentChecks } from "../PaymentChecks";
 import { Btn, Cell, Empty, ErrorState, Icon, Kpis, Loading, Note, Panel, Pill, PillTabs, Row, SearchBox, Strip, Table, Timeline, UnderTabs, usePortalHeader, type Tone } from "../ui";
-import { shortId, type RecordId } from "@/lib/recordId";
+import { recordId, shortId, type RecordId } from "@/lib/recordId";
 
 // Every rupee in, matched to its request and its technician, with the old Payment Logs checks and refunds.
 
@@ -23,6 +23,7 @@ function whereItIs(row: PaymentRecord): { label: string; tone: Tone } {
   if (status === "cancelled") return { label: "Cancelled", tone: "" };
   if (status === "failed") return { label: "Failed", tone: "bad" };
   if (status === "refunded") return { label: "Refunded", tone: "warn" };
+  if (status === "partially_refunded") return { label: "Partly refunded", tone: "warn" };
   if (["pending", "processing", "created"].includes(status)) return isCash(row) ? { label: "Waiting for cash", tone: "warn" } : { label: "Not paid yet", tone: "warn" };
   if (truthy(row.is_settled)) return { label: "Settled to technician", tone: "ok" };
   return isCash(row) ? { label: "Cash collected · dues added", tone: "ok" } : { label: "Paid · share in wallet", tone: "ok" };
@@ -40,7 +41,8 @@ export default function PaymentsPage() {
   const overview = useQuery({ queryKey: ["portal", "payments"], queryFn: () => getPaymentOverview(200), refetchInterval: 60_000 });
   const flagged = useQuery({ queryKey: ["portal", "payments", "flagged"], queryFn: getFlaggedPayments, refetchInterval: 120_000 });
   useAdminEvents(() => void queryClient.invalidateQueries({ queryKey: ["portal", "payments"] }), 3_000, ["admin:payment_update", "admin:payment_pending", "admin:service_completed"]);
-  const openRequest = params.get("refund") || params.get("request");
+  const link = params.get("refund") || params.get("request");
+  const openRequest = recordId(link);
   const openTab = params.get("refund") ? "refund" : "checks";
 
   const flags = useMemo(() => new Map((flagged.data || []).map((row) => [String(row.payment_id), row.flag_reason])), [flagged.data]);
@@ -83,6 +85,7 @@ export default function PaymentsPage() {
           { label: "Need a look", value: look.length, note: look.length ? "see below" : "all checks pass", warn: look.length > 0, testId: "kpi-look" },
         ]} />
       ) : today.isError ? <ErrorState error={today.error} /> : <Loading height={96} />}
+      {link && !openRequest ? <Note tone="warn" icon="link_off">This link does not lead to a payment. Find it in the list below.</Note> : null}
       {look.length ? (
         <div className="mn-banner"><Icon name="warning" /><span><b>{look.length} payment{look.length === 1 ? " needs" : "s need"} a look:</b> {look.slice(0, 3).map((row) => `#${shortId(row.service_request_id)} ${!row.checks.request_paid_consistent ? "paid but not marked paid" : !row.checks.payment_method_consistent ? "method does not match" : (FLAG[flags.get(String(row.payment_id)) || ""] || "flagged").toLowerCase()}`).join(" · ")}</span>
           <Btn size="sm" onClick={() => setTab("look")}>Review</Btn></div>
@@ -125,7 +128,7 @@ export default function PaymentsPage() {
           })}
         </Table>
       )}
-      {openRequest ? <PaymentPanel key={openRequest} requestId={Number(openRequest)} initialTab={openTab} onClose={() => setParams({})} /> : null}
+      {openRequest ? <PaymentPanel key={openRequest} requestId={openRequest} initialTab={openTab} onClose={() => setParams({})} /> : null}
     </div>
   );
 }
@@ -133,13 +136,13 @@ export default function PaymentsPage() {
 function PaymentPanel({ requestId, initialTab, onClose }: { requestId: RecordId; initialTab: "checks" | "refund"; onClose: () => void }) {
   const [tab, setTab] = useState<"checks" | "refund">(initialTab);
   const diagnostics = useQuery({ queryKey: ["portal", "payment-checks", requestId], queryFn: () => getPaymentDiagnostics(requestId) });
-  const payment = diagnostics.data?.payments[0] || null;
+  const payment = diagnostics.data ? mainPayment(diagnostics.data) : null;
   const amount = num(payment?.amount);
   const online = payment && String(payment.payment_method || "").toLowerCase() === "razorpay";
   return (
     <Panel label={`Payment for request ${shortId(requestId)}`} testId="payment-panel" width={820} onClose={onClose}
       title={<>#{shortId(requestId)}{payment ? ` · ${rupees(amount)} ${paymentMethod(payment.payment_method)}` : ""}</>}
-      sub={diagnostics.data ? [service(diagnostics.data.request.service_type), diagnostics.data.request.status, payment?.created_at ? `${day(payment.created_at)} ${clock(payment.created_at)}` : null].filter(Boolean).join(" · ") : "Loading"}
+      sub={diagnostics.data ? [service(diagnostics.data.request.service_type), diagnostics.data.request.status, payment?.created_at ? `${day(payment.created_at)} ${clock(payment.created_at)}` : null].filter(Boolean).join(" · ") : diagnostics.isError ? "Could not be loaded" : "Loading"}
       actions={<Link className="ap-btn is-sm" to={`/admin/requests/${requestId}`}><Icon name="open_in_new" />Open request</Link>}
       strip={<>
         {payment ? <Strip items={[
@@ -150,32 +153,47 @@ function PaymentPanel({ requestId, initialTab, onClose }: { requestId: RecordId;
         ]} /> : null}
         <div style={{ padding: "0 20px" }}><UnderTabs<"checks" | "refund"> label="Payment" value={tab} onChange={setTab} items={[{ key: "checks", label: "Checks" }, { key: "refund", label: "Refund" }]} /></div>
       </>}>
-      {tab === "checks" ? <PaymentChecks requestId={requestId} /> : diagnostics.isLoading ? <div className="ap-pcol"><Loading height={200} /></div>
+      {tab === "checks" ? <PaymentChecks requestId={requestId} /> : diagnostics.isError ? <div className="ap-pcol"><ErrorState error={diagnostics.error} onRetry={() => void diagnostics.refetch()} /></div>
+        : !diagnostics.data ? <div className="ap-pcol"><Loading height={200} /></div>
         : !payment ? <div className="ap-pcol"><Empty icon="payments" title="No payment for this request" /></div>
-        : <Refund paymentId={payment.id} online={Boolean(online)} technicianShare={num(payment.technician_amount)} amount={amount} />}
+        : <Refund paymentId={payment.id} online={Boolean(online)} paid={wasPaid(payment.status)} technicianShare={num(payment.technician_amount)} amount={amount} />}
     </Panel>
   );
 }
 
-/** What happened to a refund. Only a finished one is called refunded. */
-export const refundTitle = (amount: string, status: string) =>
-  status === "failed" ? `${amount} refund refused by Razorpay`
-    : status === "started" ? `${amount} refund being made`
-      : status === "unconfirmed" ? `${amount} refund not confirmed: send it again to finish it`
-        : `${amount} refunded · ${status}`;
+type RefundRow = RefundHistory["refunds"][number];
+function refundLine(row: RefundRow): { tone: "" | "warn" | "bad" | "ok"; title: string; sub: string } {
+  const amount = rupeesExact(row.amount);
+  const by = row.requestedBy ? `by ${row.requestedBy}` : null;
+  if (row.status === "failed") {
+    return { tone: "bad", title: `${amount} refund did not go through`, sub: [row.metadata?.failure?.reason, "No money was sent", row.reason, by].filter(Boolean).join(" · ") };
+  }
+  const takenBack = row.technicianAdjustmentAmount ? `${rupeesExact(row.technicianAdjustmentAmount)} taken back from the technician` : null;
+  return {
+    tone: row.status === "processed" ? "ok" : "warn",
+    title: row.status === "started" ? `${amount} refund is being sent` : row.status === "pending" ? `${amount} refund accepted, the bank is working on it` : `${amount} refunded`,
+    sub: [row.reason, takenBack, by].filter(Boolean).join(" · "),
+  };
+}
 
-function Refund({ paymentId, online, technicianShare, amount }: { paymentId: RecordId; online: boolean; technicianShare: number | null; amount: number | null }) {
+function Refund({ paymentId, online, paid, technicianShare, amount }: { paymentId: RecordId; online: boolean; paid: boolean; technicianShare: number | null; amount: number | null }) {
   const queryClient = useQueryClient();
-  const history = useQuery({ queryKey: ["portal", "refunds", paymentId], queryFn: () => getRefundHistory(paymentId) });
-  const remaining = history.data?.remainingRefundable ?? amount ?? 0;
+  const history = useQuery({
+    queryKey: ["portal", "refunds", paymentId], queryFn: () => getRefundHistory(paymentId),
+    // The server asks Razorpay about an unconfirmed refund every minute.
+    refetchInterval: (query) => (query.state.data?.refunds.some((row) => row.status === "started") ? 15_000 : false),
+  });
+  const refunds = history.data?.refunds || [];
+  const sending = refunds.find((row) => row.status === "started");
+  const remaining = history.data?.remainingRefundable ?? 0;
   const [part, setPart] = useState(false);
   const [value, setValue] = useState("");
   const [reason, setReason] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // One key until the refund is made: pressing again after an error continues the same refund.
-  const [attempt, setAttempt] = useState(() => Date.now());
+  // One key per refund, kept until it is answered: pressing again after a lost connection never sends it twice.
+  const attempt = useRef<{ amount: number; key: string } | null>(null);
   useEffect(() => { setValue(String(remaining || "")); }, [remaining]);
   const refundAmount = part ? Number(value) : remaining;
   const valid = Number.isFinite(refundAmount) && refundAmount > 0 && refundAmount <= remaining + 0.001 && reason.trim().length > 0;
@@ -183,44 +201,52 @@ function Refund({ paymentId, online, technicianShare, amount }: { paymentId: Rec
   const send = async () => {
     setBusy(true);
     setError("");
+    if (attempt.current?.amount !== refundAmount) attempt.current = { amount: refundAmount, key: `portal-${paymentId}-${refundAmount}-${Date.now()}` };
     try {
-      await refundPayment(paymentId, { refundAmount, reason: reason.trim(), idempotencyKey: `portal-${paymentId}-${refundAmount}-${attempt}` });
-      toast.success(`${rupees(refundAmount)} refund started`);
-      setAttempt(Date.now());
+      const result = await refundPayment(paymentId, { refundAmount, reason: reason.trim(), idempotencyKey: attempt.current.key });
+      attempt.current = null;
+      if (result.status === "started") toast.warning(`${rupeesExact(refundAmount)} refund is being sent. Razorpay has not confirmed it yet.`);
+      else toast.success(result.status === "pending" ? `${rupeesExact(refundAmount)} refund accepted, the bank is working on it` : `${rupeesExact(refundAmount)} refunded`);
       setConfirming(false);
       setReason("");
-      await queryClient.invalidateQueries({ queryKey: ["portal"] });
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The refund did not go through.");
-      void history.refetch();
+      setError((failure as { answered?: boolean })?.answered === false
+        ? "The server did not answer, so this refund may or may not have been sent. Look at \"Refunds so far\". If it is not there, press the button again: the same refund is never sent twice."
+        : failure instanceof Error ? failure.message : "The refund did not go through.");
     } finally {
+      // Also after a failure: the refund may be there, and the next one must start from what is left.
+      await queryClient.invalidateQueries({ queryKey: ["portal"] });
       setBusy(false);
     }
   };
+  if (history.isError) return <div className="ap-pcol" data-testid="refund"><ErrorState error={history.error} onRetry={() => void history.refetch()} /></div>;
   return (
     <div className="ap-pcols" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }} data-testid="refund">
       <div className="ap-pcol">
         <p className="ap-cap">Refunds so far</p>
-        {history.isLoading ? <Loading height={80} /> : history.data?.refunds.length ? (
-          <Timeline items={history.data.refunds.map((row) => ({ time: day(row.createdAt), tone: row.status === "failed" ? "bad" : "warn", title: refundTitle(rupees(row.amount), row.status), sub: [row.reason, row.technicianAdjustmentAmount ? `${rupees(row.technicianAdjustmentAmount)} taken back from the technician` : null, row.requestedBy ? `by ${row.requestedBy}` : null].filter(Boolean).join(" · ") }))} />
-        ) : <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None</p>}
-        {history.data ? <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>Paid {rupees(history.data.totalAmount)} · refunded {rupees(history.data.refundedAmount)} · {rupees(history.data.remainingRefundable)} can still be refunded</p> : null}
+        {!history.data ? <Loading height={80} /> : refunds.length ? <Timeline items={refunds.map((row) => ({ time: day(row.createdAt), ...refundLine(row) }))} />
+          : <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None</p>}
+        {history.data ? <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>Paid {rupeesExact(history.data.totalAmount)} · refunded {rupeesExact(history.data.refundedAmount)} · {rupeesExact(remaining)} can still be refunded</p> : null}
       </div>
       <div className="ap-pcol">
         <p className="ap-cap">Refund</p>
-        {!online ? <Note tone="warn" icon="info">Only online (Razorpay) payments can be refunded here. For cash jobs, settle it with the customer and note it on the request.</Note> : remaining <= 0 ? <Note icon="task_alt">Fully refunded.</Note> : (
+        {!online ? <Note tone="warn" icon="info">Only online (Razorpay) payments can be refunded here. For cash jobs, settle it with the customer and note it on the request.</Note>
+          : !paid ? <Note tone="warn" icon="info">This online payment was not completed, so there is nothing to refund.</Note>
+          : !history.data ? <Loading height={160} />
+          : sending ? <Note tone="warn" icon="schedule">Razorpay has not confirmed the {rupeesExact(sending.amount)} refund yet. ResQNow keeps checking and finishes it by itself. Do not send it again; another refund of this payment is possible after that.</Note>
+          : remaining <= 0 ? <Note icon="task_alt">Fully refunded.</Note> : (
           <>
             <div className="ap-seg" role="radiogroup" aria-label="How much">
-              <button type="button" role="radio" aria-checked={!part} className={!part ? "is-on" : undefined} onClick={() => setPart(false)}>Full · {rupees(remaining)}</button>
-              <button type="button" role="radio" aria-checked={part} className={part ? "is-on" : undefined} onClick={() => setPart(true)}>Part</button>
+              <button type="button" role="radio" aria-checked={!part} className={!part ? "is-on" : undefined} disabled={busy} onClick={() => setPart(false)}>Full · {rupeesExact(remaining)}</button>
+              <button type="button" role="radio" aria-checked={part} className={part ? "is-on" : undefined} disabled={busy} onClick={() => setPart(true)}>Part</button>
             </div>
-            {part ? <div className="ap-field"><label htmlFor="refund-amount">Amount (₹)</label><input id="refund-amount" inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value.replace(/[^\d.]/g, ""))} /><small>Up to {rupees(remaining)}</small></div> : null}
-            <div className="ap-field"><label htmlFor="refund-reason">Reason</label><input id="refund-reason" value={reason} placeholder="For example: the service did not fix the problem" onChange={(event) => setReason(event.target.value)} /></div>
-            <Note icon="schedule">The money goes back through Razorpay to the customer's account in about 5 to 7 working days.{takeBack ? ` ${rupees(takeBack)} of the technician's share is taken back from their wallet.` : ""}</Note>
+            {part ? <div className="ap-field"><label htmlFor="refund-amount">Amount (₹)</label><input id="refund-amount" inputMode="decimal" value={value} disabled={busy} onChange={(event) => setValue(event.target.value.replace(/[^\d.]/g, ""))} /><small>Up to {rupeesExact(remaining)}</small></div> : null}
+            <div className="ap-field"><label htmlFor="refund-reason">Reason</label><input id="refund-reason" value={reason} disabled={busy} placeholder="For example: the service did not fix the problem" onChange={(event) => setReason(event.target.value)} /></div>
+            <Note icon="schedule">The money goes back through Razorpay to the customer's account in about 5 to 7 working days.{takeBack ? ` About ${rupees(takeBack)} of the technician's share is taken back from their wallet.` : ""}</Note>
             {error ? <Note tone="bad" icon="error">{error}</Note> : null}
             <div className="ap-row" style={{ justifyContent: "flex-end", gap: 8 }}>
-              {confirming ? <><Btn onClick={() => setConfirming(false)}>Cancel</Btn><Btn variant="hot" icon="currency_rupee" disabled={!valid || busy} onClick={() => void send()}>{busy ? "Refunding…" : `Yes, refund ${rupees(refundAmount)}`}</Btn></>
-                : <Btn variant="dark" icon="currency_rupee" disabled={!valid} onClick={() => setConfirming(true)}>Refund {Number.isFinite(refundAmount) ? rupees(refundAmount) : ""}</Btn>}
+              {confirming ? <><Btn disabled={busy} onClick={() => setConfirming(false)}>Cancel</Btn><Btn variant="hot" icon="currency_rupee" disabled={!valid || busy} onClick={() => void send()}>{busy ? "Refunding…" : `Yes, refund ${rupeesExact(refundAmount)}`}</Btn></>
+                : <Btn variant="dark" icon="currency_rupee" disabled={!valid} onClick={() => setConfirming(true)}>Refund {Number.isFinite(refundAmount) ? rupeesExact(refundAmount) : ""}</Btn>}
             </div>
           </>
         )}

@@ -1,11 +1,14 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Capacitor } from "@capacitor/core";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
+import LearnNotice from "@/components/voice/LearnNotice";
 import Thozhan from "@/components/voice/Thozhan";
-import VoiceWave from "@/components/voice/VoiceWave";
+import type { Moment, Point } from "@/components/voice/thozhanMotion";
 import { SERVICE_SPECS, serviceSpecFor, type ServiceKey } from "@/config/requestQuestions";
+import { useThozhanMotion } from "@/hooks/useThozhanMotion";
+import { ThozhanVisitContext } from "@/hooks/useThozhanVisit";
 import { useVoiceThozhan, type Turn } from "@/hooks/useVoiceThozhan";
 import { GARAGE_QUERY_KEY, listVehicles } from "@/lib/garage";
 import { hasAnswer, shownQuestions } from "@/lib/requestForm";
@@ -13,8 +16,9 @@ import { displayName, hasVehicle } from "@/lib/vehicleChoice";
 import { vehicleClassInfo, type VehicleFamily } from "@/lib/vehicleClasses";
 import { cn } from "@/lib/utils";
 import { useLearning, useVoiceStatus } from "@/hooks/useVoiceEnabled";
+import type { VoiceStatus } from "@/lib/voice/api";
 import { wakeEnabledForStatus } from "@/lib/voice/availability";
-import { answerChips, contextOf, FAMILIES, FAMILY_TITLES, isMulti, questionOf, repliesFor, type VoiceDraft } from "@/lib/voice/engine";
+import { answerChips, contextOf, FAMILIES, FAMILY_TITLES, isMulti, questionOf, repliesFor, type Reply, type Via, type VoiceDraft } from "@/lib/voice/engine";
 import { LINES, NOD, UI } from "@/lib/voice/lexicon";
 import { segments, vehicleArt } from "@/lib/voice/talk";
 
@@ -55,10 +59,42 @@ function tokensFor(draft: VoiceDraft, stepKind: string | undefined, stepId: stri
   ];
 }
 
+/** What the customer said, tapped or typed; `live` while they are still saying it. One bubble from first word to last. */
+function Yours({ text, keys, via, old = false }: { text: string; keys: string[]; via: Via | "live"; old?: boolean }) {
+  const [icon, label] = via === "live" ? ["mic", "You · listening"] : via === "typed" ? ["keyboard", "You typed"] : via === "tap" ? ["touch_app", "You tapped"] : ["graphic_eq", "You said"];
+  return (
+    <div className={cn("vt-you", old && "is-old", via === "tap" && "is-tap", via === "live" && "is-live")}>
+      <small><MaterialSymbol name={icon} />{label}</small>
+      <p>{text.split(/\s+/).map((word, i) => {
+        const clean = word.toLowerCase().replace(/[^\w஀-௿'-]/g, "");
+        const key = keys.some((k) => k && clean.length > 2 && (k.includes(clean) || clean.includes(k)));
+        return <Fragment key={i}>{i ? " " : null}<span className={cn("uw", key && "is-key")}>{word}</span></Fragment>;
+      })}{via === "live" ? <span className="vt-caret" /> : null}</p>
+    </div>
+  );
+}
+
 export default function VoiceThozhanPage() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
   const status = useVoiceStatus();
+  const { from, leaving } = useContext(ThozhanVisitContext);
+  /** "Start again" begins a new conversation on the same screen. */
+  const [run, setRun] = useState(0);
+
+  if (status.data && !status.data.enabled) return <Navigate to="/" replace />;
+  if (!status.data) return (
+    <div className={cn("vt", leaving && "is-leaving")}><div className="vt-ground" /><div className="vt-frame">
+      <p role="status">{status.isError || status.isPaused ? "Voice settings are unavailable. Try again or use the request form." : "Checking voice availability…"}</p>
+      <button type="button" className="vt-chip" onClick={() => void status.refetch()} disabled={status.isFetching}>Retry</button>
+      <button type="button" className="vt-chip" onClick={() => navigate("/")}>Go to services</button>
+    </div></div>
+  );
+  return <Conversation key={run} voice={status.data} calledFrom={run ? null : from} leaving={leaving} onRestart={() => setRun((n) => n + 1)} />;
+}
+
+function Conversation({ voice, calledFrom, leaving, onRestart }: { voice: VoiceStatus; calledFrom: Point | null; leaving: boolean; onRestart: () => void }) {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const garageQuery = useQuery({ queryKey: GARAGE_QUERY_KEY, queryFn: listVehicles, staleTime: 60_000 });
   const preset = useMemo(() => {
     const service = params.get("service");
@@ -68,12 +104,15 @@ export default function VoiceThozhanPage() {
       family: family && (FAMILIES as string[]).includes(family) ? (family as VehicleFamily) : null,
     };
   }, [params]);
-  const learning = useLearning(status.data?.enabled === true);
+  const learning = useLearning(true);
+  const learn = learning.data;
+  // On by default, but nothing is saved until the notice has been on the screen; "Turn off" counts from the tap itself.
+  const [noticeSeen, setNoticeSeen] = useState(false);
+  const [refused, setRefused] = useState(false);
   const vt = useVoiceThozhan({
-    learning: learning.data?.on === true,
+    learning: learn?.on === true && !refused && (learn.chosen || noticeSeen),
     garage: garageQuery.data ?? [],
-    ai: Boolean(status.data?.ai),
-    naturalVoice: Boolean(status.data?.voice),
+    naturalVoice: Boolean(voice.voice),
     preset,
     onHandoff: (path) => navigate(path, { replace: true }),
   });
@@ -82,7 +121,7 @@ export default function VoiceThozhanPage() {
   const stopCapture = vt.stopCapture;
 
   const woke = params.get("wake") === "1";
-  const wakeAllowed = wakeEnabledForStatus(status.data);
+  const wakeAllowed = wakeEnabledForStatus(voice);
   const startListening = useRef(vt.startHandsFree);
   startListening.current = vt.startHandsFree;
   useEffect(() => {
@@ -92,32 +131,61 @@ export default function VoiceThozhanPage() {
     return () => { cancelled = true; };
   }, [woke, wakeAllowed]);
   useEffect(() => {
-    if (status.data?.recognition === false || (woke && !wakeAllowed)) stopCapture();
-  }, [status.data?.recognition, wakeAllowed, stopCapture, woke]);
+    if (voice.recognition === false || (woke && !wakeAllowed)) stopCapture();
+  }, [voice.recognition, wakeAllowed, stopCapture, woke]);
   useEffect(() => {
     if (vt.reviewText) { setTyped(vt.reviewText); setTyping(true); }
   }, [vt.reviewText]);
 
-  if (status.data && !status.data.enabled) return <Navigate to="/" replace />;
-  if (!status.data) return (
-    <div className="vt"><div className="vt-frame">
-      <p role="status">{status.isError || status.isPaused ? "Voice settings are unavailable. Try again or use the request form." : "Checking voice availability…"}</p>
-      <button type="button" className="vt-chip" onClick={() => void status.refetch()} disabled={status.isFetching}>Retry</button>
-      <button type="button" className="vt-chip" onClick={() => navigate("/")}>Go to services</button>
-    </div></div>
-  );
+  const leave = vt.leave;
+  useEffect(() => { if (leaving) leave(); }, [leaving, leave]);
 
   const { draft, turns, phase, step, lang, langPref, picks, place } = vt;
   const listening = vt.status === "listening";
   const thinking = vt.status === "thinking";
   const talking = vt.status === "talking";
-  const mood = listening ? "listen" : thinking ? "think" : vt.mood;
+  const opening = vt.status === "starting";
+  // The conversation begins with the first word heard, not once the sentence is over.
+  const speaking = listening && Boolean(vt.live);
+  const hello = phase === "hello" && !speaking;
+
+  // Someone is hurt, or it's an emergency: he stays concerned, whatever is tapped.
+  const serious = draft.service === "sos" || turns.some((turn) => turn.who === "thozhan" && turn.call);
+  const moment: Moment = leaving ? "away" : phase === "handing" ? "send" : speaking ? "say" : listening || opening ? "open" : thinking ? "think" : talking ? "tell" : "rest";
+  const [from] = useState(calledFrom);
+  const { root, light, pop, stage, nudge, ringFrom } = useThozhanMotion({ from, moment, small: !hello });
+  const [glad, setGlad] = useState(false);
+  const gladTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(gladTimer.current), []);
+  const smile = useCallback(() => {
+    nudge();
+    setGlad(true);
+    clearTimeout(gladTimer.current);
+    gladTimer.current = setTimeout(() => setGlad(false), 850);
+  }, [nudge]);
+  useEffect(() => { if (vt.nod) nudge(); }, [vt.nod, nudge]);
+  const felt = stage === "wake" ? "asleep" : stage === "greet" || glad ? "happy" : listening || opening ? "listen" : thinking ? "think" : vt.mood;
+  const mood = serious && felt === "happy" ? "concern" : felt;
+
+  // The hello leaves in place while the conversation comes in under it, so nothing jumps.
+  const helloBox = useRef<HTMLDivElement>(null);
+  const helloWas = useRef({ top: 0, height: 0 });
+  const [helloGone, setHelloGone] = useState(!hello);
+  useLayoutEffect(() => { if (hello && helloBox.current) helloWas.current = { top: helloBox.current.offsetTop, height: helloBox.current.offsetHeight }; });
+  useEffect(() => {
+    if (hello) { setHelloGone(false); return; }
+    const timer = setTimeout(() => setHelloGone(true), 280);
+    return () => clearTimeout(timer);
+  }, [hello]);
+
   const replies = step && phase === "convo" && !listening && !thinking && !vt.busy ? repliesFor(step, draft, garageQuery.data ?? [], UI, lang) : [];
   const multi = step ? isMulti(step, draft) : false;
   const optionalMulti = multi && step?.kind === "question" && Boolean(questionOf(draft.service, step.id)?.optional);
-  const tokens = tokensFor(draft, step?.kind, step?.kind === "question" ? step.id : undefined, place?.title ?? null);
+  const known = tokensFor(draft, step?.kind, step?.kind === "question" ? step.id : undefined, place?.title ?? null);
+  // A tile fills the moment its word is heard; it is ticked once Thozhan has the whole sentence.
+  const tokens = vt.glimpse ? tokensFor(vt.glimpse.draft, step?.kind, step?.kind === "question" ? step.id : undefined, place?.title ?? null).map((token, i) => ({ ...token, done: token.done && known[i].done })) : known;
   const doneCount = tokens.filter((t) => t.done).length;
-  const showTyping = typing || status.data.recognition === false || vt.trouble === "blocked" || vt.trouble === "nomic" || vt.trouble === "unsupported" || vt.trouble === "offline";
+  const showTyping = typing || voice.recognition === false || vt.trouble === "blocked" || vt.trouble === "nomic" || vt.trouble === "unsupported" || vt.trouble === "offline";
   const lastThozhan = turns.reduce((last, t, i) => (t.who === "thozhan" ? i : last), -1);
   const lastLength = lastThozhan >= 0 ? segments((turns[lastThozhan] as Extract<Turn, { who: "thozhan" }>).line, lang).length : 0;
   const after = lastLength * 0.075 + 0.35;
@@ -148,12 +216,57 @@ export default function VoiceThozhanPage() {
     void vt.handleInput(text, "typed");
   };
 
-  const helloWords = LINES.hello[lang].split(/\s+/);
+  const answer = (reply: Reply) => {
+    if (!reply.danger && !multi) smile();
+    vt.choose(reply.v, reply.label);
+  };
+  /** He can always be tapped. When nobody is talking it also starts the microphone; the microphone button stops it. */
+  const poke = () => {
+    smile();
+    if (listening || opening || vt.busy || phase === "handing" || voice.recognition === false) return;
+    setTyping(false);
+    void vt.toggleMic();
+  };
+  const ringOnTap = (event: MouseEvent<HTMLDivElement>) => {
+    const tapped = (event.target as Element).closest?.("button, a");
+    if (tapped && root.current?.contains(tapped)) ringFrom(tapped);
+  };
+
+  // Never in an emergency: then nobody should read about anything else, and nothing is saved unless they saw it before.
+  const notice = learn?.available && learn.on && !learn.chosen && !serious
+    ? <LearnNotice lang={lang} onSeen={() => setNoticeSeen(true)} onRefuse={() => setRefused(true)} /> : null;
+
+  // The customer's bubbles are numbered among themselves: the one being spoken keeps its place when the sentence ends.
+  let yours = 0;
+  const thread: ReactNode[] = turns.map((turn, index) => {
+    const old = index < turns.length - 3;
+    if (turn.who === "you") return <Yours key={`you-${yours++}`} text={turn.text} keys={turn.keys} via={turn.via} old={old} />;
+    const fresh = index === lastThozhan;
+    return (
+      <div key={turn.id} style={{ display: "contents" }}>
+        <p className={cn("vt-say", old && "is-old")}>
+          {segments(turn.line, lang).map((seg, k) => (
+            <Fragment key={k}>{k ? " " : null}{seg.chip ? (
+              <span className="kwrap"><span className="kc" style={{ animationDelay: fresh ? `${k * 0.075}s` : "0s" }}>
+                {seg.art ? <img src={seg.art} alt="" /> : <MaterialSymbol name={seg.icon || "build"} />}{seg.text}
+              </span>{seg.after}</span>
+            ) : (
+              <span className="kw" style={{ animationDelay: fresh ? `${k * 0.075}s` : "0s" }}><span>{seg.text}</span></span>
+            )}</Fragment>
+          ))}
+        </p>
+        {turn.call ? <a className="vt-call" href={`tel:${turn.call}`}><MaterialSymbol name="call" />Call {turn.call}</a> : null}
+      </div>
+    );
+  });
+  if (speaking) thread.push(<Yours key={`you-${yours}`} text={vt.live} keys={vt.glimpse?.keys ?? []} via="live" />);
 
   return (
-    <div className={cn("vt", listening && "is-listening", phase !== "hello" && "is-talking-phase", phase === "handing" && "is-handing")} data-testid="voice-thozhan">
+    <div ref={root} className={cn("vt", from && "is-called", stage === "open" ? "is-open" : "is-up", listening && "is-listening", !hello && "is-talking-phase", phase === "handing" && "is-handing", leaving && "is-leaving")} data-testid="voice-thozhan" onClickCapture={ringOnTap}>
+      <div className="vt-ground" />
+      <div ref={light} className="vt-light" aria-hidden="true" />
+      {from && stage !== "open" ? <span className="vt-heard" style={{ left: from[0], top: from[1] }} aria-hidden="true"><MaterialSymbol name="mic" />Hey ResQNow</span> : null}
       <div className="vt-frame">
-        <div className="vt-glow" aria-hidden="true" />
 
         <header className="vt-top">
           <div className="vt-bar vt-glass">
@@ -175,76 +288,36 @@ export default function VoiceThozhanPage() {
         </header>
 
         <div className="vt-charbox">
-          <button type="button" className="vt-charbtn" disabled={vt.busy || status.data.recognition === false} onClick={() => { setTyping(false); void vt.toggleMic(); }} aria-label={listening ? "Stop listening" : "Talk to ResQNow-Thozhan"}>
-            <Thozhan size={160} mood={mood} talking={talking} burst={vt.burst} full />
+          <button type="button" className="vt-charbtn" onClick={poke} aria-label={listening || opening ? "ResQNow-Thozhan is listening" : "Talk to ResQNow-Thozhan"}>
+            <span ref={pop} className="vt-pop"><Thozhan size={160} mood={mood} talking={talking} burst={vt.burst && !serious} full /></span>
           </button>
           {vt.nod && listening ? <span className="vt-nod" key={vt.nod}>{NOD[vt.nod][lang]}</span> : null}
         </div>
 
-        {phase === "hello" ? (
-          <div className="vt-hello">
+        {hello || !helloGone ? (
+          <div ref={helloBox} className={cn("vt-hello", !hello && "is-leaving")} style={hello ? undefined : helloWas.current} aria-hidden={!hello || undefined}>
             <p className="vt-hi">
-              {helloWords.map((word, i) => (
-                <Fragment key={i}>{i ? " " : null}<span className="kw" style={{ display: "inline-block", overflow: "hidden", verticalAlign: "top", animationDelay: `${0.25 + i * 0.08}s` }}>
-                  <span className={cn(/ResQNow/.test(word) && "is-name")} style={{ display: "inline-block", animation: "vtRise .7s cubic-bezier(.2,.8,.2,1) both", animationDelay: "inherit" }}>{word}</span>
-                </span></Fragment>
-              ))}
+              {LINES.hello[lang].split(/\s+/).map((word, i) => <Fragment key={i}>{i ? " " : null}<span className={cn(/ResQNow/.test(word) && "is-name")}>{word}</span></Fragment>)}
             </p>
             <p className="vt-hi-sub">{LINES.helloSub[lang]}</p>
             <span className="vt-trust"><MaterialSymbol name="verified_user" />Verified technicians · pay only after the work</span>
-            {learning.data?.available ? (
-              <button type="button" className="vt-learn" onClick={() => navigate("/settings?tab=learning")}>Help Thozhan learn: <b>{learning.data.on ? "on" : "off"}</b></button>
-            ) : null}
+            {notice ?? (learn?.available ? (
+              <button type="button" className="vt-learn" onClick={() => navigate("/settings?tab=learning")}>Help Thozhan learn: <b>{learn.on ? "on" : "off"}</b></button>
+            ) : null)}
             <div className="vt-try">
               <small>Try saying</small>
-              {SAMPLES.map((sample, i) => (
-                <button key={sample.text} type="button" style={{ animationDelay: `${0.8 + i * 0.08}s` }} onClick={() => void vt.handleInput(sample.text, "typed")}>
+              {SAMPLES.map((sample) => (
+                <button key={sample.text} type="button" onClick={() => void vt.handleInput(sample.text, "typed")}>
                   <MaterialSymbol name="graphic_eq" /><span>{sample.text}</span><em>{sample.tag}</em>
                 </button>
               ))}
             </div>
           </div>
-        ) : (
+        ) : null}
+        {hello ? null : (
           <div className="vt-thread" aria-live="polite">
-            {turns.map((turn, index) => {
-              const old = index < turns.length - 3;
-              if (turn.who === "you") {
-                const keys = turn.keys;
-                return (
-                  <div key={turn.id} className={cn("vt-you", old && "is-old", turn.via === "tap" && "is-tap")}>
-                    <small><MaterialSymbol name={turn.via === "typed" ? "keyboard" : turn.via === "tap" ? "touch_app" : "graphic_eq"} />{turn.via === "typed" ? "You typed" : turn.via === "tap" ? "You tapped" : "You said"}</small>
-                    <p>{turn.text.split(/\s+/).map((word, i) => {
-                      const clean = word.toLowerCase().replace(/[^\w஀-௿'-]/g, "");
-                      const key = keys.some((k) => k && clean.length > 2 && (k.includes(clean) || clean.includes(k)));
-                      return <Fragment key={i}>{i ? " " : null}<span className={cn("uw", key && "is-key")}>{word}</span></Fragment>;
-                    })}</p>
-                  </div>
-                );
-              }
-              const fresh = index === lastThozhan;
-              return (
-                <div key={turn.id} style={{ display: "contents" }}>
-                  <p className={cn("vt-say", old && "is-old")}>
-                    {segments(turn.line, lang).map((seg, k) => (
-                      <Fragment key={k}>{k ? " " : null}{seg.chip ? (
-                        <span className="kwrap"><span className="kc" style={{ animationDelay: fresh ? `${k * 0.075}s` : "0s" }}>
-                          {seg.art ? <img src={seg.art} alt="" /> : <MaterialSymbol name={seg.icon || "build"} />}{seg.text}
-                        </span>{seg.after}</span>
-                      ) : (
-                        <span className="kw" style={{ animationDelay: fresh ? `${k * 0.075}s` : "0s" }}><span>{seg.text}</span></span>
-                      )}</Fragment>
-                    ))}
-                  </p>
-                  {turn.call ? <a className="vt-call" href={`tel:${turn.call}`}><MaterialSymbol name="call" />Call {turn.call}</a> : null}
-                </div>
-              );
-            })}
-            {listening && vt.live ? (
-              <div className="vt-you is-live">
-                <small><MaterialSymbol name="mic" />You · listening</small>
-                <p>{vt.live.split(/\s+/).map((word, i) => <Fragment key={i}>{i ? " " : null}<span className="uw">{word}</span></Fragment>)}<span className="vt-caret" /></p>
-              </div>
-            ) : null}
+            {notice}
+            {thread}
             {thinking ? <div className="vt-typing" aria-label="ResQNow-Thozhan is thinking"><i /><i /><i /></div> : null}
             {step?.kind === "location" && place && !thinking ? (
               <div className="vt-place" style={{ animationDelay: `${after}s` }}>
@@ -260,7 +333,7 @@ export default function VoiceThozhanPage() {
                     <button key={reply.v} type="button"
                       className={cn("vt-rep", reply.main && "is-main", reply.art && "has-art", reply.danger && "is-danger", multi && picks.includes(reply.v) && "is-on")}
                       style={{ animationDelay: `${after + 0.1 + i * 0.05}s` }}
-                      onClick={() => vt.choose(reply.v, reply.label)}>
+                      onClick={() => answer(reply)}>
                       {reply.art ? <img src={reply.art} alt="" /> : null}{reply.label}
                     </button>
                   ))}
@@ -277,7 +350,7 @@ export default function VoiceThozhanPage() {
           </div>
         )}
 
-        {phase !== "hello" ? (
+        {!hello ? (
           <div className="vt-strip vt-glass" aria-label="What ResQNow-Thozhan has so far">
             <span className="vt-strip-bar" style={{ transform: `scaleX(${doneCount / 4})` }} />
             <ul className="vt-toks">
@@ -296,7 +369,6 @@ export default function VoiceThozhanPage() {
         ) : null}
 
         <div className="vt-dock">
-          <VoiceWave who={listening ? "you" : talking ? "thozhan" : null} />
           {showTyping ? (
             <>
               {vt.trouble ? <p className="vt-cap is-top" role="status">{caption}</p> : null}
@@ -314,7 +386,7 @@ export default function VoiceThozhanPage() {
                   aria-label={listening ? "Stop listening" : "Talk to ResQNow-Thozhan"}>
                   {listening ? <span className="vt-stop" /> : <MaterialSymbol name="mic" />}
                 </button>
-                <button type="button" className="vt-side" onClick={() => navigate(0)} aria-label="Start again"><MaterialSymbol name="replay" /><span>Start again</span></button>
+                <button type="button" className="vt-side" onClick={onRestart} aria-label="Start again"><MaterialSymbol name="replay" /><span>Start again</span></button>
               </nav>
             </>
           )}

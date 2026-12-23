@@ -270,4 +270,11 @@ export const UI = {
   switchYes: L("Switch to towing", "Towing-ku maathunga", "டோயிங்கிற்கு மாற்று"),
   switchNo: L("Change my answer", "Answer maathanum", "பதிலை மாற்று"),
   typeHere: L("Type to ResQNow-Thozhan", "Thozhan-kku type pannunga", "தோழனிடம் எழுதுங்கள்"),
+  // The notice of "Help Thozhan learn". When its meaning changes, change LEARNING_POLICY_VERSION (learning.ts) too.
+  learnTitle: L("Thozhan learns from your words", "Unga vaarthaigala vechu Thozhan kathukkum", "உங்கள் வார்த்தைகளில் இருந்து தோழன் கற்றுக்கொள்கிறது"),
+  learnSay: L("We save what you say as text. Names and numbers are taken out automatically. Under 18? Please turn it off.", "Neenga solradha text-ah save pannuvom. Peru, number ellaam thaanaa eduthuduvom. 18 vayasukku keezha-na, off pannunga.", "நீங்கள் சொல்வதை எழுத்தாகச் சேமிப்போம். பெயர், எண்களைத் தானாக நீக்கிவிடுவோம். 18 வயதுக்குக் கீழ் என்றால் ஆஃப் செய்யுங்கள்."),
+  learnMore: L("Read more", "Innum padikka", "மேலும் படிக்க"),
+  learnOk: L("OK", "Sari", "சரி"),
+  learnOff: L("Turn off", "Off pannunga", "ஆஃப் செய்"),
+  learnFailed: L("That didn’t work. Please try again.", "Adhu aagala. Marubadiyum try pannunga.", "அது வேலை செய்யவில்லை. மீண்டும் முயற்சி செய்யுங்கள்."),
 };

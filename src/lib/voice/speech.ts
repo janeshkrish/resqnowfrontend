@@ -5,6 +5,7 @@
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { fetchVoiceAudio } from "./api";
+import { followClip, voiceEnds, voiceStarts } from "./level";
 import type { Lang } from "./lexicon";
 
 type NativeVoice = {
@@ -348,6 +349,7 @@ async function playNatural(text: string, lang: Lang, generation: number): Promis
       const stop = () => { audio.pause(); finish(true); };
       stopPlayer = stop;
       audio.src = url;
+      void followClip(clip, () => audio.currentTime);
       audio.play().then(() => { started = true; }, () => finish(false));
     });
   } finally {
@@ -362,6 +364,12 @@ async function playNatural(text: string, lang: Lang, generation: number): Promis
 export async function speak(text: string, lang: Lang): Promise<void> {
   if (!text) return;
   const generation = speechGeneration;
+  voiceStarts();
+  try { await sayAloud(text, lang, generation); }
+  finally { if (generation === speechGeneration) voiceEnds(); }
+}
+
+async function sayAloud(text: string, lang: Lang, generation: number): Promise<void> {
   if (canPlay() && (await playNatural(text, lang, generation))) return;
   if (generation !== speechGeneration) return;
   if (isNative()) {
@@ -409,6 +417,7 @@ export async function speak(text: string, lang: Lang): Promise<void> {
 
 export function silence() {
   speechGeneration++;
+  voiceEnds();
   stopPlayer?.();
   stopDeviceSpeech?.();
   if (isNative()) { void NativeVoice.silence().catch(() => {}); return; }

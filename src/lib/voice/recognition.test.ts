@@ -34,7 +34,7 @@ describe("customer speech capture", () => {
   });
   it("keeps interrupted partial speech available for correction without updating the request", async () => {
     vi.stubGlobal("SpeechRecognition", Recognizer);
-    const hook = renderHook(() => useVoiceThozhan({ garage: [], ai: false, onHandoff: vi.fn() }));
+    const hook = renderHook(() => useVoiceThozhan({ garage: [], onHandoff: vi.fn() }));
     await act(async () => { await hook.result.current.toggleMic(); });
     await act(async () => {
       const rec = Recognizer.active;
@@ -49,7 +49,7 @@ describe("customer speech capture", () => {
   });
   it.each([0, 0.3])("keeps an uncertain final transcript (%s) editable and leaves the request empty", async confidence => {
     vi.stubGlobal("SpeechRecognition", Recognizer);
-    const hook = renderHook(() => useVoiceThozhan({ garage: [], ai: false, onHandoff: vi.fn() }));
+    const hook = renderHook(() => useVoiceThozhan({ garage: [], onHandoff: vi.fn() }));
     await act(async () => { await hook.result.current.toggleMic(); });
     await act(async () => {
       Recognizer.active.onresult?.({ results: [{ isFinal: true, 0: { transcript: "my car needs towing", confidence } }] });
@@ -62,7 +62,7 @@ describe("customer speech capture", () => {
   it("reopens the mic for a hands-free follow-up only after its prompt finishes", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("SpeechRecognition", Recognizer);
-    const hook = renderHook(() => useVoiceThozhan({ garage: [], ai: false, onHandoff: vi.fn() }));
+    const hook = renderHook(() => useVoiceThozhan({ garage: [], onHandoff: vi.fn() }));
     await act(async () => { hook.result.current.startHandsFree(); });
     const first = Recognizer.active;
     await act(async () => {
@@ -90,7 +90,7 @@ describe("customer speech capture", () => {
   });
   it("on a noisy road, books what the customer meant even when it was the recogniser's second guess", async () => {
     vi.stubGlobal("SpeechRecognition", Recognizer);
-    const hook = renderHook(() => useVoiceThozhan({ garage: [], ai: false, onHandoff: vi.fn() }));
+    const hook = renderHook(() => useVoiceThozhan({ garage: [], onHandoff: vi.fn() }));
     await act(async () => { await hook.result.current.toggleMic(); });
     await act(async () => {
       Recognizer.active.onresult?.({ results: [{ isFinal: true, length: 2, 0: { transcript: "my bike has a pension", confidence: 0.7 }, 1: { transcript: "my bike has a puncture" } }] });
@@ -102,7 +102,7 @@ describe("customer speech capture", () => {
   });
   it("uses a persisted Tamil recognition preference before the first utterance", async () => {
     localStorage.setItem("resqnow_thozhan_language", "ta");
-    const hook = renderHook(() => useVoiceThozhan({ garage: [], ai: false, onHandoff: vi.fn() }));
+    const hook = renderHook(() => useVoiceThozhan({ garage: [], onHandoff: vi.fn() }));
     expect(hook.result.current.lang).toBe("ta");
     hook.unmount();
   });

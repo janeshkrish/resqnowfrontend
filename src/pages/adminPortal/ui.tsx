@@ -35,7 +35,7 @@ export function Kpis({ items, cols }: { items: KpiItem[]; cols?: number }) {
       {items.map((item, index) => (
         <div key={index} className={cn("ap-kpi", item.warn && "is-warn")} data-testid={item.testId}>
           <span>{item.label}</span>
-          <b>{item.value}{item.unit ? <small>{item.unit}</small> : null}</b>
+          <b title={typeof item.value === "string" && item.value.length > 12 ? item.value : undefined}>{item.value}{item.unit ? <small>{item.unit}</small> : null}</b>
           {item.note != null ? <small className={item.tone === "up" ? "is-up" : item.tone === "down" ? "is-down" : undefined}>{item.note}</small> : null}
         </div>
       ))}

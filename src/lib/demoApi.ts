@@ -5,7 +5,7 @@ import {
   SERVICE_REQUEST_PLATFORM_FEE_PERCENT,
   SERVICE_REQUEST_RAZORPAY_FEE,
 } from "@/utils/serviceRequestPayment";
-import { getTechnicianToken, getUserProfile, getUserToken, setUserProfile } from "./api";
+import { getTechnicianToken, getUserProfile, getUserToken, setUserProfile, type AnyRecord } from "./api";
 
 const isBrowser = typeof window !== "undefined";
 const runtimeOrigin = () => (isBrowser ? window.location.origin : "");
@@ -13,8 +13,6 @@ const runtimeOrigin = () => (isBrowser ? window.location.origin : "");
 const DEMO_USER_TOKEN = "demo-user-token";
 const DEMO_TECH_TOKEN = "demo-tech-token";
 const DEMO_ADMIN_TOKEN = "demo-admin-token";
-
-type AnyRecord = Record<string, any>;
 
 const nowIso = () => new Date().toISOString();
 const json = (payload: unknown, status = 200) =>

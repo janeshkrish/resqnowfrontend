@@ -230,6 +230,11 @@ describe("every map on TomTom's map", () => {
     expect(lastMap().addControl).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps its pins below the buttons and panels a screen lays over the map", async () => {
+    await ready(render(<TomTomMapSurface ariaLabel="Tracking" markers={[]} polylines={[]} circles={[]} />));
+    expect(screen.getByRole("application", { name: "Tracking" }).parentElement).toHaveClass("isolate");
+  });
+
   it("follows a moving technician with the tilt the screen asks for", async () => {
     const follow = { mode: "follow" as const, center: { lat: 11, lng: 77 }, zoom: 17, bearing: 40, pitch: 45, revision: 1 };
     await ready(render(<TomTomMapSurface ariaLabel="Navigation" markers={[]} polylines={[]} circles={[]} camera={follow} />));

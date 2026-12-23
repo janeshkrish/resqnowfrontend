@@ -89,7 +89,7 @@ async function openTracking(page: Page, initial: TrackedRequest = request(), map
     /** Holds back quotes for one way of paying. */
     quoteGate: { cash: Promise.resolve(), upi: Promise.resolve() } as Record<string, Promise<void>>,
   };
-  const seen = { cancels: [] as Array<Record<string, unknown>>, fetches: 0, quotes: 0, cash: [] as Array<Record<string, unknown>>, orders: [] as Array<Record<string, unknown>>, errors: [] as string[] };
+  const seen = { cancels: [] as Array<Record<string, unknown>>, fetches: 0, quotes: 0, cash: [] as Array<Record<string, unknown>>, orders: [] as Array<Record<string, unknown>>, reviews: [] as Array<Record<string, unknown>>, errors: [] as string[] };
   page.on("pageerror", (error) => seen.errors.push(error.message));
 
   // A signed-in customer: the test token only ever reaches the mocked API below.
@@ -137,6 +137,10 @@ async function openTracking(page: Page, initial: TrackedRequest = request(), map
       const intent = { version: 1, intentId: "intent-1", technicianId: "tech-1", amountPaise: 11000 - off * 100, currency: "INR" };
       state.request = { ...state.request, payment_method: "cash", cash_payment_intent: intent };
       return reply(200, { success: true, pendingReceipt: true, cash_intent: intent });
+    }
+    if (url.pathname === "/api/users/reviews" && method === "POST") {
+      seen.reviews.push(json());
+      return reply(201, { success: true });
     }
     if (url.pathname === "/api/payments/create-order" && method === "POST") {
       seen.orders.push(json());
@@ -740,7 +744,7 @@ test.describe("after the work", () => {
   });
 
   test("asks for a rating once paid, and goes home", async ({ page }) => {
-    await openTracking(page, request({ status: "paid", payment_status: "completed" }));
+    const { seen } = await openTracking(page, request({ status: "paid", payment_status: "completed" }));
     await expect(page.getByTestId("tracking-big")).toHaveText("How was Arun?");
     await expect(card(page).locator(".lt-say")).toHaveText("Payment received · ₹110.00");
     // This screen needs an answer: it stays one size and has nothing to drag.
@@ -761,6 +765,8 @@ test.describe("after the work", () => {
     await rating.getByRole("button", { name: "Send rating" }).click();
     await expect(page.getByText("Thank you for your feedback")).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
+    expect(seen.reviews).toHaveLength(1);
+    expect(seen.reviews[0]).toMatchObject({ rating: 4, comment: "Quick and careful" });
   });
 });
 
@@ -860,6 +866,27 @@ test.describe("the map", () => {
 
       await page.getByTestId("live-tracking-recenter").click();
       await expect.poll(async () => (await frames(page)).at(-1)).toEqual(BOTH_ENDS);
+    });
+
+    test("a pin under the Recentre button does not take its tap", async ({ page }) => {
+      await openTracking(page);
+      await showing(page);
+      await dragHandle(page, 150);
+      await expect(sheet(page)).toHaveAttribute("data-size", "collapsed");
+      const onTop = await page.getByTestId("live-tracking-recenter").evaluate((button) => {
+        const spot = button.getBoundingClientRect();
+        const [x, y] = [spot.x + spot.width / 2, spot.y + spot.height / 2];
+        // Every pin is put exactly under the button, then the browser is asked what a tap there would hit.
+        const pins = [...document.querySelectorAll<HTMLElement>(".rq-tt-marker")];
+        for (const pin of pins) {
+          const at = pin.getBoundingClientRect();
+          pin.style.translate = `${x - at.x - at.width / 2}px ${y - at.y - at.height / 2}px`;
+        }
+        const covered = pins.filter((pin) => { const at = pin.getBoundingClientRect(); return at.left < x && at.right > x && at.top < y && at.bottom > y; });
+        return { pinsUnderIt: covered.length, isButton: button.contains(document.elementFromPoint(x, y)) };
+      });
+      expect(onTop.pinsUnderIt).toBeGreaterThan(0);
+      expect(onTop.isButton).toBe(true);
     });
 
     test("follows the technician in map view, stops when the customer touches the map, and resumes on Recentre", async ({ page }) => {

@@ -13,7 +13,7 @@ const DEFAULT_API_BASE_URL = DEVELOPMENT_API_BASE_URL;
 export const FRONTEND_ONLY_MODE = configuration.frontendOnlyMode;
 export const API_BASE_URL = configuration.apiBaseUrl;
 
-type AnyRecord = Record<string, any>;
+export type AnyRecord = Record<string, any>;
 
 const parseJsonBody = (raw: string) => {
   if (!raw) return {};

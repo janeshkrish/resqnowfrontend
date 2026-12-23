@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { SUPPORT_PHONE } from "@/lib/support";
 import { LoadingLine } from "./LoadingLine";
+import { keepWait, waitBegan } from "./oneWait";
 import { shapeForPath, type PageShape } from "./pageShape";
 import { useOnline } from "./useOnline";
 
@@ -48,18 +49,20 @@ function Shape({ shape }: { shape: PageShape }) {
 
 /** A page on its way: its shape, the line above it and, if it takes too long, plain words and a way out. */
 export default function PageLoading({ shape, label = "Loading" }: { shape?: PageShape; label?: string }) {
-  const [late, setLate] = useState(false);
+  const [waited] = useState(() => Date.now() - waitBegan());
+  const [late, setLate] = useState(waited >= LATE_AFTER_MS);
   const online = useOnline();
   const kind = shape ?? shapeForPath(window.location.pathname);
 
+  useEffect(keepWait, []);
   useEffect(() => {
-    const timer = window.setTimeout(() => setLate(true), LATE_AFTER_MS);
+    const timer = window.setTimeout(() => setLate(true), Math.max(0, LATE_AFTER_MS - waited));
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [waited]);
 
   return (
     <>
-      <div className={`rq-opening is-${kind}`} role="status" aria-label={label} aria-busy="true" data-testid="page-loading">
+      <div className={`rq-opening is-${kind}`} style={{ "--waited": `${waited}ms` } as CSSProperties} role="status" aria-label={label} aria-busy="true" data-testid="page-loading">
         <LoadingLine />
         <div aria-hidden="true"><Shape shape={kind} /></div>
       </div>

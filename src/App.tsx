@@ -15,6 +15,7 @@ import { SocketProvider } from "@/contexts/SocketContext";
 import { TechnicianJobProvider } from "@/contexts/TechnicianJobContext";
 import { FCMWrapper } from "@/components/FCMWrapper";
 import TechnicianProtectedRoute from "@/components/routing/TechnicianProtectedRoute";
+import { useIsLeaving } from "@/components/routing/useIsLeaving";
 import { APP_NAVIGATE_EVENT } from "@/lib/appNavigation";
 import { lazyWithReload } from "@/lib/lazyWithReload";
 import { tripTokenFromPath } from "@/lib/fleetTrips";
@@ -94,8 +95,9 @@ const JobDeepLink = lazyWithReload(() => import("./pages/technician/JobDeepLink"
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated, loading } = useAuth();
   const location = window.location.pathname;
+  const leaving = useIsLeaving();
 
-  if (loading) {
+  if (loading || (!isAuthenticated && leaving)) {
     return <PageLoading />;
   }
 

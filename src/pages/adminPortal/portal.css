@@ -95,7 +95,7 @@
 .ap-kpis{display:grid;gap:12px}
 .ap-kpi{display:flex;flex-direction:column;gap:2px;min-width:0;padding:13px 16px;border:1px solid var(--hair);border-radius:16px;background:#FFFFFF}
 .ap-kpi>span{display:flex;align-items:center;gap:5px;color:var(--sub);font-size:12.5px;line-height:16px;font-weight:700;white-space:nowrap}
-.ap-kpi>b{color:var(--ink);font-size:24px;line-height:30px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ap-kpi>b{overflow:hidden;color:var(--ink);font-size:24px;line-height:30px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;text-overflow:ellipsis}
 .ap-kpi>b small{margin-left:4px;color:var(--faint);font-size:13px;font-weight:700;letter-spacing:0}
 .ap-kpi>small{overflow:hidden;color:var(--faint);font-size:12px;line-height:16px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
 .ap-kpi>small.is-up{color:var(--okd);font-weight:700}

@@ -51,7 +51,7 @@ const HeroSection = () => {
       </motion.div>
 
       <div className="container relative mx-auto max-w-7xl px-8 z-10">
-        <div className="grid grid-cols-12 gap-12 items-center">
+        <div className="grid grid-cols-12 gap-y-12 lg:gap-x-12 items-center">
           <div className="col-span-12 lg:col-span-7">
             <Reveal>
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 mb-8 shadow-sm">
@@ -150,7 +150,7 @@ const ProblemSection = () => (
   <section className="py-32 bg-white relative overflow-hidden">
     <div className="container mx-auto max-w-7xl px-8">
       <Reveal>
-        <div className="grid grid-cols-12 gap-12 lg:gap-20 mb-24">
+        <div className="grid grid-cols-12 gap-y-12 lg:gap-20 mb-24">
           <div className="col-span-12 lg:col-span-5">
             <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-red-600 mb-6 flex items-center gap-3">
               <span className="w-8 h-px bg-red-600"></span>
@@ -199,7 +199,7 @@ const ProblemSection = () => (
 const LiveTrackingSection = () => (
   <section className="py-32 bg-slate-50 border-y border-slate-200/50">
     <div className="container mx-auto max-w-7xl px-8">
-      <div className="grid grid-cols-12 gap-16 lg:gap-24 items-center">
+      <div className="grid grid-cols-12 gap-y-16 lg:gap-24 items-center">
         <div className="col-span-12 lg:col-span-6 order-2 lg:order-1">
           <Reveal>
             <div className="bg-white rounded-[2rem] border border-slate-200/50 p-10 lg:p-12 shadow-xl relative overflow-hidden">

@@ -255,7 +255,8 @@ export default function PageVisitPage() {
             label="Page visits"
             testId="page-visits-table"
             cols={COLS}
-            minWidth={1050}
+            minWidth={1120}
+            wide
             head={[
               "Time",
               "Visitor & Identity",

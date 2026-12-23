@@ -15,6 +15,7 @@ import { SocketProvider } from "@/contexts/SocketContext";
 import { TechnicianJobProvider } from "@/contexts/TechnicianJobContext";
 import { FCMWrapper } from "@/components/FCMWrapper";
 import TechnicianProtectedRoute from "@/components/routing/TechnicianProtectedRoute";
+import { useIsLeaving } from "@/components/routing/useIsLeaving";
 import { APP_NAVIGATE_EVENT } from "@/lib/appNavigation";
 import { lazyWithReload } from "@/lib/lazyWithReload";
 import { tripTokenFromPath } from "@/lib/fleetTrips";
@@ -28,8 +29,6 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Suspense, useEffect } from "react";
 import { setupGlobalErrorHandlers } from "./lib/globalErrors"; // install once at startup
 import { adminPortalRoutes } from "./pages/adminPortal/adminPortalRoutes";
-import AppLayout from "./components/AppLayout";
-import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -38,6 +37,16 @@ type AppNavigateEventDetail = { path?: string; replace?: boolean; state?: unknow
 
 const routeFallback = <PageLoading />;
 
+// The customer's screens. Technicians and the office do not load them (LOAD-017); for a customer they start loading
+// right away, not only once the page is drawn.
+const loadAppLayout = () => import("./components/AppLayout");
+const loadHome = () => import("./pages/Index");
+if (!/^\/(technician|admin|d)(\/|$)/.test(window.location.pathname)) {
+  void loadAppLayout().catch(() => {}); // the page itself reports it and tries again
+  if (window.location.pathname === "/") void loadHome().catch(() => {});
+}
+const AppLayout = lazyWithReload(loadAppLayout);
+const Index = lazyWithReload(loadHome);
 const Login = lazyWithReload(() => import("./pages/Login"));
 const PasswordRecovery = lazyWithReload(() => import('./pages/PasswordRecovery'));
 const Register = lazyWithReload(() => import("./pages/Register"));
@@ -87,8 +96,9 @@ const JobDeepLink = lazyWithReload(() => import("./pages/technician/JobDeepLink"
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated, loading } = useAuth();
   const location = window.location.pathname;
+  const leaving = useIsLeaving();
 
-  if (loading) {
+  if (loading || (!isAuthenticated && leaving)) {
     return <PageLoading />;
   }
 

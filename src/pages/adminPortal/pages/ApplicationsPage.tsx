@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import type { PricingRow, PricingTemplate as SignupTemplate } from "@/components/technician/DynamicPricingStep";
@@ -8,7 +8,7 @@ import { apiUrl } from "@/lib/api";
 import { recordId, type RecordId } from "@/lib/recordId";
 import { useAdminEvents } from "@/pages/adminExtended/monitor/adminLive";
 import { filterSignupPricing, getSelectedSignupVehicleTypes, getSignupPricingError, SIGNUP_SERVICES, SIGNUP_VEHICLES } from "@/utils/technicianSignupPricing";
-import { approveTechnician, getPriceMedians, getPricingTemplate, getTechnicianApprovalAudit, getTechnicianServicePricing, listAllTechniciansRaw, listJoinRequests, rejectTechnician } from "../api/portalApi";
+import { applicationStatus, approveTechnician, getPriceMedians, getPricingTemplate, getTechnicianApprovalAudit, getTechnicianProfile, getTechnicianServicePricing, listApplications, listJoinRequests, rejectTechnician, type ApplicationStatus } from "../api/portalApi";
 import { JoinRequestDetail, JoinRequestItem } from "../JoinRequest";
 import { ago, dateLong, dayAndTime, initials, rupees } from "../format";
 import { Btn, Dialog, Empty, ErrorState, Icon, Loading, Note, Pill, usePortalHeader } from "../ui";
@@ -17,14 +17,19 @@ import { Btn, Dialog, Empty, ErrorState, Icon, Loading, Note, Pill, usePortalHea
 // request from the sign-up page (a name and a number to call) and the full form, which makes a technician.
 
 type Applicant = Record<string, unknown> & { id: RecordId; name: string; status?: string; verification_status?: string; created_at?: string | null };
-type Filter = "pending" | "approved" | "rejected";
+type Filter = ApplicationStatus;
 const json = <T,>(value: unknown, fallback: T): T => {
   if (value == null || value === "") return fallback;
   if (typeof value === "object") return value as T;
   try { return JSON.parse(String(value)) as T; } catch { return fallback; }
 };
 const text = (value: unknown) => (value == null ? "" : String(value).trim());
-const statusOf = (row: Applicant): Filter => (row.verification_status === "verified" ? "approved" : row.verification_status === "rejected" ? "rejected" : "pending");
+const statusOf = (row: Applicant): Filter => applicationStatus(row);
+const readApplicants = (rows: Record<string, unknown>[]) => rows.flatMap((row) => {
+  const id = recordId(row?.id);
+  return id === null ? [] : [{ ...row, id } as Applicant];
+});
+const asForm = (row: Applicant) => ({ kind: "form" as const, id: row.id, filter: statusOf(row), at: Date.parse(row.created_at || "") || 0, row });
 /** Which tab a short request stands in. */
 const JOIN_FILTER = { waiting: "pending", selected: "approved", rejected: "rejected" } as const;
 const servicesOf = (row: Applicant) => json<string[]>(row.specialties, []).map((id) => SIGNUP_SERVICES.find((item) => item.id === id)?.label || id);
@@ -38,25 +43,41 @@ export default function ApplicationsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("pending");
-  const all = useQuery({ queryKey: ["portal", "applications"], queryFn: listAllTechniciansRaw, refetchInterval: 60_000 });
+  const all = useInfiniteQuery({
+    queryKey: ["portal", "applications", filter],
+    queryFn: ({ pageParam }) => listApplications(filter, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (page) => page.next,
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData, // keeps the counts in place while another tab loads
+  });
   const joining = useQuery({ queryKey: ["portal", "join-requests"], queryFn: listJoinRequests, refetchInterval: 60_000 });
   useAdminEvents(() => {
     void queryClient.invalidateQueries({ queryKey: ["portal", "applications"] });
     void queryClient.invalidateQueries({ queryKey: ["portal", "join-requests"] });
   }, 2_000, APPLICATION_EVENTS);
-  const rows = useMemo(() => (Array.isArray(all.data) ? all.data as Applicant[] : []).flatMap((row) => {
-    const id = recordId(row?.id);
-    return id === null ? [] : [{ ...row, id }];
-  }), [all.data]);
-  const counts = { pending: 0, approved: 0, rejected: 0 } as Record<Filter, number>;
-  const people = useMemo(() => [
-    ...rows.map((row) => ({ kind: "form" as const, id: row.id, filter: statusOf(row), at: Date.parse(row.created_at || "") || 0, row })),
-    ...(joining.data || []).map((row) => ({ kind: "join" as const, id: row.id, filter: JOIN_FILTER[row.status], at: Date.parse(row.askedAt || "") || 0, row })),
-  ], [rows, joining.data]);
-  people.forEach((person) => { counts[person.filter] += 1; });
-  const shown = people.filter((person) => person.filter === filter).sort((a, b) => (filter === "pending" ? a.at - b.at : b.at - a.at)).slice(0, 100);
+  const people = useMemo(() => {
+    // Somebody who joins while the pages load can move a form onto the next page; it still shows once.
+    const forms = new Map(readApplicants((all.data?.pages ?? []).flatMap((page) => page.items)).map((row) => [row.id, row]));
+    return [
+      ...[...forms.values()].map(asForm),
+      ...(joining.data || []).map((row) => ({ kind: "join" as const, id: row.id, filter: JOIN_FILTER[row.status], at: Date.parse(row.askedAt || "") || 0, row })),
+    ];
+  }, [all.data, joining.data]);
+  const counts: Record<Filter, number> = { pending: 0, approved: 0, rejected: 0, ...all.data?.pages[0]?.counts };
+  people.forEach((person) => { if (person.kind === "join") counts[person.filter] += 1; });
+  const shown = people.filter((person) => person.filter === filter).sort((a, b) => (filter === "pending" ? a.at - b.at : b.at - a.at));
   const selectedId = params.technicianId ? recordId(params.technicianId) : shown[0]?.id ?? null;
-  const selected = people.find((person) => person.id === selectedId) || null;
+  const listed = people.find((person) => person.id === selectedId) || null;
+  // Opened by its address while it is not on the loaded pages: read by itself.
+  const alone = useQuery({
+    queryKey: ["portal", "applications", "one", selectedId],
+    queryFn: () => getTechnicianProfile(selectedId as RecordId),
+    enabled: selectedId !== null && !listed && Boolean(all.data) && !all.isPlaceholderData && !joining.isLoading,
+    retry: false,
+  });
+  const read = !listed && alone.data ? readApplicants([alone.data])[0] : undefined;
+  const selected = listed ?? (read ? asForm(read) : null);
   const nextId = shown.find((person) => person.id !== selected?.id)?.id ?? null;
   const open = (id: RecordId | null) => navigate(id ? `/admin/applications/${id}` : "/admin/applications");
   useEffect(() => {
@@ -64,7 +85,7 @@ export default function ApplicationsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- follow the opened application's status once it loads
   }, [selected?.id]);
 
-  if (all.isError) return <ErrorState error={all.error} onRetry={() => void all.refetch()} />;
+  if (all.isError && !all.data) return <ErrorState error={all.error} onRetry={() => void all.refetch()} />;
   if (!all.data) return <Loading height={420} label="Loading applications" />;
   return (
     <div className="pp-split" data-testid="applications-page">
@@ -79,12 +100,16 @@ export default function ApplicationsPage() {
           </span>
         </div>
         {joining.isError ? <Note tone="bad" icon="error">Could not load the call requests from the sign-up page. <button type="button" className="ap-link" onClick={() => void joining.refetch()}>Try again</button></Note> : null}
-        {shown.length === 0 ? <Empty icon="how_to_reg" title={filter === "pending" ? "Nobody is waiting" : "None yet"} sub={filter === "pending" ? "New sign-ups from the app show up here." : undefined} /> : shown.map((person) => person.kind === "form"
+        {all.isPlaceholderData ? <Loading height={200} label="Loading applications" /> : shown.length === 0 ? <Empty icon="how_to_reg" title={filter === "pending" ? "Nobody is waiting" : "None yet"} sub={filter === "pending" ? "New sign-ups from the app show up here." : undefined} /> : shown.map((person) => person.kind === "form"
           ? <ListItem key={person.id} row={person.row} on={person.id === selected?.id} onOpen={() => open(person.id)} />
           : <JoinRequestItem key={person.id} row={person.row} on={person.id === selected?.id} onOpen={() => open(person.id)} />)}
+        {all.hasNextPage && !all.isPlaceholderData ? (
+          <Btn disabled={all.isFetchingNextPage} onClick={() => void all.fetchNextPage()}>{all.isFetchingNextPage ? "Loading…" : all.isFetchNextPageError ? "Could not load more. Try again" : "Show more"}</Btn>
+        ) : null}
       </div>
       {selected?.kind === "form" ? <Detail key={selected.id} row={selected.row} onDone={open} nextId={nextId} />
-        : selected ? <JoinRequestDetail key={selected.id} row={selected.row} onApproved={() => { setFilter("approved"); open(selected.id); }} onRejected={() => open(nextId)} /> : <Empty icon="inbox" title="Pick an application" />}
+        : selected ? <JoinRequestDetail key={selected.id} row={selected.row} onApproved={() => { setFilter("approved"); open(selected.id); }} onRejected={() => open(nextId)} />
+          : alone.isFetching ? <Loading height={420} label="Loading the application" /> : <Empty icon="inbox" title={params.technicianId && alone.isError ? "This application could not be found" : "Pick an application"} />}
     </div>
   );
 }

@@ -97,22 +97,22 @@ const Contact = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2 group">
                   <Label htmlFor="name" className="text-xs font-bold uppercase tracking-wider text-slate-500 group-focus-within:text-red-600 transition-colors">Full Name</Label>
-                  <Input id="name" name="name" placeholder="John Doe" required className="h-14 px-4 bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-blue-500 focus-visible:border-red-500 transition-all shadow-inner text-base" />
+                  <Input id="name" name="name" maxLength={120} placeholder="John Doe" required className="h-14 px-4 bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-blue-500 focus-visible:border-red-500 transition-all shadow-inner text-base" />
                 </div>
                 <div className="space-y-2 group">
                   <Label htmlFor="email" className="text-xs font-bold uppercase tracking-wider text-slate-500 group-focus-within:text-red-600 transition-colors">Email Address</Label>
-                  <Input id="email" name="email" type="email" placeholder="john@example.com" required className="h-14 px-4 bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-blue-500 focus-visible:border-red-500 transition-all shadow-inner text-base" />
+                  <Input id="email" name="email" type="email" maxLength={255} placeholder="john@example.com" required className="h-14 px-4 bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-blue-500 focus-visible:border-red-500 transition-all shadow-inner text-base" />
                 </div>
               </div>
 
               <div className="space-y-2 group">
                 <Label htmlFor="subject" className="text-xs font-bold uppercase tracking-wider text-slate-500 group-focus-within:text-red-600 transition-colors">Subject</Label>
-                <Input id="subject" name="subject" placeholder="How can we help?" required className="h-14 px-4 bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-blue-500 focus-visible:border-red-500 transition-all shadow-inner text-base" />
+                <Input id="subject" name="subject" maxLength={200} placeholder="How can we help?" required className="h-14 px-4 bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-blue-500 focus-visible:border-red-500 transition-all shadow-inner text-base" />
               </div>
 
               <div className="space-y-2 group">
                 <Label htmlFor="message" className="text-xs font-bold uppercase tracking-wider text-slate-500 group-focus-within:text-red-600 transition-colors">Message</Label>
-                <Textarea id="message" name="message" rows={5} placeholder="Tell us more about your inquiry..." required className="p-4 bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-blue-500 focus-visible:border-red-500 transition-all shadow-inner resize-none text-base" />
+                <Textarea id="message" name="message" maxLength={5000} rows={5} placeholder="Tell us more about your inquiry..." required className="p-4 bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-blue-500 focus-visible:border-red-500 transition-all shadow-inner resize-none text-base" />
               </div>
 
               <div className="pt-4 flex items-center justify-between">

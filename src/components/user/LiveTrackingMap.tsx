@@ -296,17 +296,19 @@ const LiveTrackingMap: React.FC<LiveTrackingMapProps> = ({
   );
   const displayedTechLocation = playback.position;
 
+  const displayedLat = displayedTechLocation?.lat;
+  const displayedLng = displayedTechLocation?.lng;
   useEffect(() => {
-    if (!displayedTechLocation) return;
+    if (displayedLat == null || displayedLng == null) return;
     logLiveTrackingDiagnostic('[RT-PLAYBACK]', 'playback_frame', {
-      lat: displayedTechLocation.lat,
-      lng: displayedTechLocation.lng,
+      lat: displayedLat,
+      lng: displayedLng,
       bearing: playback.bearing ?? null,
       freshness: playback.freshness,
       isPredicting: playback.isPredicting,
       isRepositioning: playback.isRepositioning,
     });
-  }, [displayedTechLocation?.lat, displayedTechLocation?.lng, playback.bearing, playback.freshness]);
+  }, [displayedLat, displayedLng, playback.bearing, playback.freshness, playback.isPredicting, playback.isRepositioning]);
   const [routePath, setRoutePath] = useState<Array<[number, number]>>([]);
   const [autoFrame, setAutoFrame] = useState(true);
   const [initialCameraRevision, setInitialCameraRevision] = useState(0);

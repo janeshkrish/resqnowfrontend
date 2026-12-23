@@ -1,5 +1,5 @@
 import { buildLegacySignupPricingConfig, filterSignupPricing, getSignupPricingError } from "./technicianSignupPricing";
-import { technicianSchema, technicianSignupSchema } from "@/services/technicianAuthService";
+import { technicianSchema, technicianSignupSchema } from "@/services/technicianSignupSchema";
 import type { PricingTemplate, PricingRow } from "@/components/technician/DynamicPricingStep";
 import { describe, expect, it } from "vitest";
 

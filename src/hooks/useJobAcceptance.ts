@@ -108,7 +108,8 @@ export function useJobAcceptance(onAccepted: (job: AcceptedJob, recovered: boole
     const check = () => { void checkAcceptance(); };
     const visible = () => { if (document.visibilityState === 'visible') check(); };
     check();
-    const timer = window.setInterval(check, 5_000);
+    // Only until the server says who got the job, and only while the app is on screen.
+    const timer = window.setInterval(visible, 5_000);
     window.addEventListener('online', check);
     window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', visible);

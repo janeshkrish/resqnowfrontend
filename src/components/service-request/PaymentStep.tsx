@@ -136,8 +136,9 @@ const PaymentStep = ({ servicePrice, onPaymentConfirm }: PaymentStepProps) => {
           }
         };
 
-        // @ts-ignore - Razorpay will be loaded dynamically
-        const rzp = new window.Razorpay(options);
+        // Razorpay's script is loaded when it is needed.
+        const Razorpay = (window as unknown as { Razorpay: new (options: unknown) => { open: () => void } }).Razorpay;
+        const rzp = new Razorpay(options);
         rzp.open();
         setShowPaymentSummary(false);
       } catch (error) {

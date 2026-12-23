@@ -202,9 +202,12 @@ test.describe("Waiting", () => {
     await expect(waiting(page)).toHaveClass(/is-tracking/);
     await expect(waiting(page)).toHaveAttribute("aria-busy", "true");
     const line = waiting(page).locator("> .rq-line");
-    const box = (await line.boundingBox())!;
-    expect(box).toMatchObject({ x: 0, y: 0, height: 3 });
-    expect(Math.round(box.width)).toBe(await page.evaluate(() => document.documentElement.clientWidth));
+    // The page's code and then the login each show this screen, so it may be exchanged while we measure.
+    await expect(async () => {
+      const box = await line.boundingBox();
+      expect(box).toMatchObject({ x: 0, y: 0, height: 3 });
+      expect(Math.round(box!.width)).toBe(await page.evaluate(() => document.documentElement.clientWidth));
+    }).toPass({ timeout: 5000 });
     await shot(page, "waiting-tracking");
 
     // It used to vanish after 0.8 s and leave an empty page.

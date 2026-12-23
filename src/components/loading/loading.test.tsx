@@ -1,9 +1,12 @@
 import { act, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BusyLabel, LoadingLine } from "./LoadingLine";
 import PageLoading from "./PageLoading";
 import { shapeForPath } from "./pageShape";
 
+// Each test begins long after the one before it, so that none carries on another's wait.
+let day = Date.now();
+beforeEach(() => { day += 86_400_000; vi.useFakeTimers({ now: day, toFake: ["Date"] }); });
 afterEach(() => vi.useRealTimers());
 
 describe("BusyLabel", () => {
@@ -48,6 +51,23 @@ describe("PageLoading", () => {
     expect(screen.getByTestId("page-late")).toHaveTextContent("Taking longer than usual");
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("counts one wait when one step of opening a page follows another", () => {
+    vi.useFakeTimers();
+    const code = render(<PageLoading shape="list" />);
+    act(() => vi.advanceTimersByTime(5000));
+    code.unmount();
+    const data = render(<PageLoading shape="list" />);
+    expect(screen.getByRole("status").style.getPropertyValue("--waited")).toBe("5000ms");
+    act(() => vi.advanceTimersByTime(3100));
+    expect(screen.getByTestId("page-late")).toBeInTheDocument();
+    data.unmount();
+    // A wait that comes later is a new one.
+    act(() => vi.advanceTimersByTime(2000));
+    render(<PageLoading shape="list" />);
+    expect(screen.getByRole("status").style.getPropertyValue("--waited")).toBe("0ms");
+    expect(screen.queryByTestId("page-late")).toBeNull();
   });
 
   it("offers the call first in words when the phone has no internet", () => {

@@ -122,6 +122,49 @@ describe("the new-request card", () => {
     expect(onReject).toHaveBeenCalledWith("6101");
   });
 
+  it("counts down the time the server gave the offer, and ends just before the server does", () => {
+    vi.useFakeTimers();
+    const { onAccept, card } = show(job({ offerId: 81, expiresIn: 25 }));
+    expect(within(card).getByRole("timer")).toHaveTextContent("24 sec");
+    act(() => { vi.advanceTimersByTime(23_000); });
+    expect(within(card).getByRole("timer")).toHaveTextContent("1 sec");
+    fireEvent.keyDown(within(card).getByRole("button", { name: "Slide to accept" }), { key: "Enter" });
+    expect(onAccept).toHaveBeenCalledWith("6101", "81");
+  });
+
+  it("time running out closes the card without turning the job down", () => {
+    vi.useFakeTimers();
+    const onExpire = vi.fn();
+    const { onReject } = show(job({ expiresIn: 25 }), { onExpire });
+    act(() => { vi.advanceTimersByTime(24_000); });
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(onExpire).toHaveBeenCalledWith("6101");
+    expect(onReject).not.toHaveBeenCalled();
+  });
+
+  it("an offer read late shows only what is left, and the clock keeps running while the phone sleeps", () => {
+    vi.useFakeTimers();
+    const late = job({ expiresIn: 9 });
+    const { card } = show(late);
+    expect(within(card).getByRole("timer")).toHaveTextContent("8 sec");
+    vi.setSystemTime(Date.now() + 5000);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(within(card).getByRole("timer")).toHaveTextContent("2 sec");
+  });
+
+  it("a new offer after one that ran out is not turned down at once", () => {
+    vi.useFakeTimers();
+    const onReject = vi.fn();
+    const card = (request: JobRequest, isOpen = true) => <TechnicianJobModal job={request} isOpen={isOpen} onAccept={vi.fn()} onReject={onReject} />;
+    const view = render(card(job()));
+    act(() => { vi.advanceTimersByTime(30_000); });
+    expect(onReject).toHaveBeenCalledTimes(1);
+    view.rerender(card(job(), false));
+    view.rerender(card(job({ requestId: "6102", offerId: 90 })));
+    expect(onReject).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("timer")).toHaveTextContent("30 sec");
+  });
+
   it("says the offer is closed once another technician has taken it", () => {
     const { onDismissUnavailable, onAccept, card } = show(job(), { isUnavailable: true, unavailableMessage: "This job has already been taken by another technician." });
     expect(card).toHaveTextContent("Offer closed");

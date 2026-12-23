@@ -1,6 +1,7 @@
 import { serviceArt, serviceName } from "@/lib/services";
 
 import { ago as agoShort } from "@/pages/adminExtended/monitor/monitorFormat";
+import type { PaymentDiagnostics } from "./api/portalApi";
 
 export { clock, dayAndTime, initials, minutesLabel, money, runningFor } from "@/pages/adminExtended/monitor/monitorFormat";
 
@@ -128,3 +129,8 @@ export const DISPATCH_REASON: Record<string, string> = {
   ev_brand_required: "The request has no car brand", ev_connector_mismatch: "Doesn't have this connector", ev_brand_mismatch: "Doesn't charge this brand",
 };
 export const dispatchReason = (code: string) => DISPATCH_REASON[code] || code.replace(/_/g, " ");
+
+/** Money came in for this payment, even if some or all of it was refunded since. */
+export const wasPaid = (status: unknown) => ["paid", "completed", "partially_refunded", "refunded"].includes(String(status || "").toLowerCase());
+/** The payment that was paid, or else the newest: every checkout that was opened and left behind is a row too. */
+export const mainPayment = (data: PaymentDiagnostics) => data.payments.find((row) => wasPaid(row.status)) || data.payments[0] || null;

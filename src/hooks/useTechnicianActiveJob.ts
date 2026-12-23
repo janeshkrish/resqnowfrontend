@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, readJsonSafely } from "@/lib/api";
 import { useSocket } from "@/contexts/SocketContext";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { normalizeTechnicianStatus } from "@/utils/technicianStatus";
 import { resolveServiceRequestPaymentDetails } from "@/utils/serviceRequestPayment";
 
@@ -170,7 +171,7 @@ type NormalizedTechnicianJob = NonNullable<ReturnType<typeof normalizeJob>>;
 export const useTechnicianActiveJob = (technicianId?: string, autoRefreshMs = 15000) => {
   const [activeJob, setActiveJob] = useState<NormalizedTechnicianJob | null>(null);
   const [dues, setDues] = useState(0);
-  const { socket } = useSocket();
+  const { socket, isConnected } = useSocket();
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -218,18 +219,15 @@ export const useTechnicianActiveJob = (technicianId?: string, autoRefreshMs = 15
     }
   }, [technicianId]);
 
-  useEffect(() => {
-    if (!technicianId) return;
-    const runRefresh = async () => {
-      await Promise.allSettled([refreshActiveJob(), refreshDues()]);
-    };
+  const refreshAll = useCallback(() => {
+    void Promise.allSettled([refreshActiveJob(), refreshDues()]);
+  }, [refreshActiveJob, refreshDues]);
 
-    void runRefresh();
-    const id = setInterval(() => {
-      void runRefresh();
-    }, autoRefreshMs);
-    return () => clearInterval(id);
-  }, [technicianId, autoRefreshMs, refreshActiveJob, refreshDues]);
+  useEffect(() => {
+    if (technicianId) refreshAll();
+  }, [technicianId, refreshAll]);
+
+  useLiveRefresh(refreshAll, { enabled: Boolean(technicianId), live: isConnected, everyMs: autoRefreshMs, liveMs: 60_000 });
 
   useEffect(() => {
     if (!socket || !technicianId) return;

@@ -169,6 +169,7 @@ export default function VehiclePicker({ family, choice, garage, onChange, showCl
               <MaterialSymbol name="edit" />
               <input
                 type="text"
+                maxLength={80}
                 value={choice.manualName ?? ""}
                 onChange={(event) => onChange(manualChoice(event.target.value, family === "ev" ? choice.vehicleBrand : ""))}
                 placeholder={`Type your ${word}’s name, e.g. ${family === "bike" ? "Yamaha RX 100" : "Opel Astra"}`}
@@ -267,6 +268,7 @@ export default function VehiclePicker({ family, choice, garage, onChange, showCl
                   <MaterialSymbol name="search" />
                   <input
                     type="search"
+                    maxLength={80}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder={family === "bike" ? "e.g. Splendor, RX 100, Activa" : family === "commercial" ? "e.g. Ace, Dost, 407" : family === "ev" ? "e.g. Nexon EV, Ather, Chetak" : "e.g. Swift, Esteem, Defender"}

@@ -242,7 +242,7 @@ export function toFuelView(f: FuelStation, prices: FuelPrice[] | undefined): Fue
 }
 
 export const techRow = (t: TechnicianView): RowView => ({
-  id: t.id, name: t.name, meta: `★ ${t.rating} · ${t.sub}`, value: `${t.etaMinutes} min`, valueSub: t.km, hot: true,
+  id: t.id, name: t.name, meta: `${t.rating === "New" ? "New" : `★ ${t.rating}`} · ${t.sub}`, value: `${t.etaMinutes} min`, valueSub: t.km, hot: true,
   logo: null, photo: t.photo, initials: t.initials, round: true,
 });
 

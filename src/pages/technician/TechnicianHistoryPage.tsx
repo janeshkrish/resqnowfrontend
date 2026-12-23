@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { LoadMore } from "@/components/LoadMore";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { TechPage } from "@/components/technician/app/TechUi";
 import { useSocket } from "@/contexts/SocketContext";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { apiFetch } from "@/lib/api";
+import { PAGE_SIZE, fetchJobPage, joinPages, type Show } from "@/lib/bookingPages";
 import { serviceArt } from "@/lib/services";
 import { techDayLabel, techRupees, techServiceName, techTime, useTechText } from "@/lib/technicianLanguage";
 import type { TechTextKey } from "@/lib/technicianText";
@@ -25,9 +30,17 @@ type JobHistoryItem = {
 };
 
 type Filter = "all" | "completed" | "cancelled";
+const SHOWN: Record<Filter, Show | undefined> = { all: undefined, completed: "done", cancelled: "cancelled" };
 
-const isDone = (job: JobHistoryItem) => ["completed", "paid"].includes(String(job.status || "").toLowerCase());
-const isCancelled = (job: JobHistoryItem) => String(job.status || "").toLowerCase() === "cancelled";
+const earned = (job: JobHistoryItem) => job.technicianEstimatedEarning ?? job.technician_estimated_earning ?? job.amount;
+
+/** The technician's open jobs, for the counts at the top. The smallest page: it always holds every open job. */
+async function fetchOpenJobs(signal?: AbortSignal): Promise<DashboardOrderRecord[]> {
+    const response = await apiFetch("/api/technicians/requests?limit=1", { technician: true, signal });
+    if (!response.ok) throw new Error(`Requests failed (${response.status})`);
+    const jobs = await response.json();
+    return Array.isArray(jobs) ? jobs : [];
+}
 
 // How a job's state reads at the end of its row. Any other state shows as the server names it.
 const STATE_LOOK: Record<string, { label: TechTextKey; icon: string; tone: string }> = {
@@ -40,57 +53,29 @@ const STATE_LOOK: Record<string, { label: TechTextKey; icon: string; tone: strin
 
 const TechnicianHistoryPage = () => {
     const { technician, token } = useTechnicianAuth();
-    const { socket } = useSocket();
+    const { socket, isConnected } = useSocket();
     const { lang, t } = useTechText();
-    const [jobHistory, setJobHistory] = useState<JobHistoryItem[]>([]);
-    // The technician's open requests, for the counts at the top (the same list Home reads).
-    const [requests, setRequests] = useState<DashboardOrderRecord[]>([]);
-    const [loading, setLoading] = useState(true);
-
+    const queryClient = useQueryClient();
     const [filter, setFilter] = useState<Filter>("all");
 
-    const fetchHistory = useCallback(async () => {
-        if (!technician || !token) return;
-        try {
-            const [res, requestsRes] = await Promise.all([
-                apiFetch(`/api/technicians/jobs/history`, { technician: true }),
-                apiFetch("/api/technicians/requests", { technician: true }).catch(() => null),
-            ]);
-            if (res.ok) {
-                const historyData = await res.json();
-                if (Array.isArray(historyData)) {
-                    setJobHistory(historyData.map((job: JobHistoryItem) => ({ ...job, amount: job.technicianEstimatedEarning ?? job.technician_estimated_earning ?? job.amount })));
-                }
-            } else {
-                console.error("Failed to fetch history:", res.status);
-            }
-            if (requestsRes?.ok) {
-                const requestData = await requestsRes.json();
-                if (Array.isArray(requestData)) setRequests(requestData);
-            }
-        } catch (error) {
-            console.error("Error fetching history:", error);
-        } finally {
-            setLoading(false);
-        }
-    }, [technician, token]);
+    const signedIn = Boolean(technician && token);
+    const jobsKey = ["technician-jobs", technician?.id];
+    const history = useInfiniteQuery({
+        queryKey: [...jobsKey, "history", filter],
+        queryFn: ({ pageParam, signal }) => fetchJobPage<JobHistoryItem>({ limit: PAGE_SIZE, show: SHOWN[filter], before: pageParam }, signal),
+        initialPageParam: null as string | null,
+        getNextPageParam: (page) => page.next,
+        enabled: signedIn,
+        placeholderData: keepPreviousData, // keeps the counts in place while another part of the list loads
+    });
+    const openJobs = useQuery({ queryKey: [...jobsKey, "open"], queryFn: ({ signal }) => fetchOpenJobs(signal), enabled: signedIn });
 
-    useEffect(() => {
-        if (technician && token) {
-            fetchHistory();
-        }
-    }, [technician, token, fetchHistory]);
-
-    useEffect(() => {
-        if (!technician || !token) return;
-        const id = setInterval(fetchHistory, 20000);
-        return () => clearInterval(id);
-    }, [technician, token, fetchHistory]);
+    const refresh = useLatestCallback(() => void queryClient.invalidateQueries({ queryKey: jobsKey }));
+    useLiveRefresh(refresh, { enabled: signedIn, live: isConnected, everyMs: 20_000, liveMs: 120_000 });
 
     useEffect(() => {
         if (!socket || !technician?.id) return;
-        const refresh = () => fetchHistory();
-        const handleStatusUpdate = (payload: any) => {
+        const handleStatusUpdate = (payload: { status?: string } | null) => {
             const status = String(payload?.status || "").toLowerCase();
             if (!status || ["paid", "completed", "cancelled", "payment_pending"].includes(status)) {
                 refresh();
@@ -104,25 +89,20 @@ const TechnicianHistoryPage = () => {
             socket.off("job:status_update", handleStatusUpdate);
             socket.off("dashboard:stats_update", refresh);
         };
-    }, [socket, technician?.id, fetchHistory]);
+    }, [socket, technician?.id, refresh]);
 
-    const filteredJobs = jobHistory.filter((job) => {
-        if (filter === "all") return true;
-        if (filter === "completed") return isDone(job);
-        if (filter === "cancelled") return isCancelled(job);
-        return true;
-    });
-
-    const now = buildOrderOverviewCounts(requests);
+    const jobs = joinPages(history.data?.pages);
+    const counts = history.data?.pages[0]?.counts;
+    const now = buildOrderOverviewCounts(openJobs.data ?? []);
     const filters: Array<{ key: Filter; label: TechTextKey; count: number }> = [
-        { key: "all", label: "jobs.filterAll", count: jobHistory.length },
-        { key: "completed", label: "jobs.filterDone", count: jobHistory.filter(isDone).length },
-        { key: "cancelled", label: "jobs.filterCancelled", count: jobHistory.filter(isCancelled).length },
+        { key: "all", label: "jobs.filterAll", count: counts?.all ?? 0 },
+        { key: "completed", label: "jobs.filterDone", count: counts?.done ?? 0 },
+        { key: "cancelled", label: "jobs.filterCancelled", count: counts?.cancelled ?? 0 },
     ];
 
-    // The list arrives newest first; jobs on the same day share a heading.
+    // Newest first; jobs on the same day share a heading.
     const days: Array<{ label: string; jobs: JobHistoryItem[] }> = [];
-    filteredJobs.forEach((job) => {
+    jobs.forEach((job) => {
         const label = techDayLabel(lang, job.created_at);
         const last = days[days.length - 1];
         if (last && last.label === label) last.jobs.push(job);
@@ -158,9 +138,14 @@ const TechnicianHistoryPage = () => {
                 ))}
             </div>
 
-            {loading ? (
+            {history.isError && !jobs.length ? (
+                <div className="tp-list" style={{ marginTop: 14 }}>
+                    <p className="tp-empty" role="alert">{t("jobs.failed")}</p>
+                    <button type="button" className="tp-big is-plain tp-press" onClick={() => void history.refetch()}>{t("common.loadAgain")}</button>
+                </div>
+            ) : history.isPending || history.isPlaceholderData ? (
                 <p className="tp-empty" role="status">{t("common.loading")}</p>
-            ) : filteredJobs.length === 0 ? (
+            ) : jobs.length === 0 ? (
                 <div className="tp-list" style={{ marginTop: 14 }}><p className="tp-empty">{t("jobs.none")}</p></div>
             ) : (
                 days.map((day, index) => (
@@ -173,6 +158,7 @@ const TechnicianHistoryPage = () => {
                                 const art = serviceArt(job.service_type);
                                 const kind = String(job.vehicle_type || "");
                                 const vehicle = [kind ? kind[0].toUpperCase() + kind.slice(1) : "", job.vehicle_model].filter(Boolean).join(" · ");
+                                const amount = earned(job);
                                 return (
                                     <div key={job.id} className="tp-row is-tall" data-testid="job-row" data-status={status}>
                                         <span className="tp-thumb" aria-hidden="true">
@@ -184,7 +170,7 @@ const TechnicianHistoryPage = () => {
                                             {job.address ? <span>{job.address}</span> : null}
                                         </span>
                                         <span className="tp-end is-in">
-                                            {job.amount ? <b>{techRupees(job.amount)}</b> : null}
+                                            {amount ? <b>{techRupees(amount)}</b> : null}
                                             <span className={cn("tp-state", look?.tone ?? "is-wait")}>
                                                 {look ? <MaterialSymbol name={look.icon} /> : null}
                                                 {look ? t(look.label) : job.status}
@@ -197,6 +183,9 @@ const TechnicianHistoryPage = () => {
                     </section>
                 ))
             )}
+            {history.hasNextPage && !history.isPlaceholderData ? (
+                <LoadMore className="tp-big is-plain tp-press" label={t(history.isFetchNextPageError ? "common.loadAgain" : "jobs.more")} loadingLabel={t("common.loading")} loading={history.isFetchingNextPage} auto={!history.isFetchNextPageError} onMore={() => void history.fetchNextPage()} />
+            ) : null}
         </TechPage>
     );
 };

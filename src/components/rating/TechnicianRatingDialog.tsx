@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
-import { apiFetch } from "@/lib/api";
-import { recordId } from "@/lib/recordId";
+import { sendReview } from "@/lib/reviews";
 import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 
@@ -53,30 +52,7 @@ const TechnicianRatingDialog = ({
 
     try {
       setIsSubmitting(true);
-      const normalizedTechnicianId = recordId(technicianId);
-      const normalizedRequestId = recordId(requestId);
-      if (normalizedTechnicianId === null) {
-        throw new Error("Invalid technician selected for rating.");
-      }
-      if (normalizedRequestId === null) {
-        throw new Error("Invalid service request for rating.");
-      }
-
-      const res = await apiFetch("/api/users/reviews", {
-        method: "POST",
-        body: JSON.stringify({
-          technician_id: normalizedTechnicianId,
-          rating,
-          comment,
-          request_id: normalizedRequestId,
-        }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(body?.error || body?.message || "Failed to submit review");
-      }
-
-      toast.success(body?.message || "Thank you for your feedback!");
+      toast.success(await sendReview({ technicianId, requestId, rating, comment }));
       onOpenChange(false);
       onSuccess?.();
     } catch (error) {

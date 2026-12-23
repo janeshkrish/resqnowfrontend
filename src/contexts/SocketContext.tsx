@@ -39,14 +39,12 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const technicianPortal = isTechnicianPortalPath(pathname);
   const socketRole = technicianPortal ? 'technician' : 'user';
   const socketAuthenticated = technicianPortal ? isTechAuth : isUserAuth;
-  const socketIdentity = technicianPortal ? technician : user;
+  const socketIdentityId = (technicianPortal ? technician : user)?.id;
 
   useEffect(() => {
+    // The previous connection was closed by this effect's own clean-up.
     if (FRONTEND_ONLY_MODE) {
-      if (socket) {
-        socket.disconnect();
-        setSocket(null);
-      }
+      setSocket(null);
       setIsConnected(false);
       return;
     }
@@ -55,11 +53,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // portal currently being viewed; a customer route must never authenticate
     // as a technician just because that token also exists in local storage.
     if (!socketAuthenticated) {
-      if (socket) {
-        socket.disconnect();
-        setSocket(null);
-        setIsConnected(false);
-      }
+      setSocket(null);
+      setIsConnected(false);
       return;
     }
 
@@ -82,7 +77,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
     logLiveTrackingDiagnostic(diagnosticPrefix, 'socket_connecting', {
       role: socketRole,
-      portal: technicianPortal ? 'technician' : 'customer',
+      portal: socketRole === 'technician' ? 'technician' : 'customer',
     });
 
     let disconnectedAt: number | null = null;
@@ -98,16 +93,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       disconnectedAt = null;
 
       // Join appropriate rooms
-      if (socketRole === 'technician' && technician) {
-        socketInstance.emit('join_technician_room', technician.id, (ack: { ok?: boolean; code?: string }) => {
+      if (socketIdentityId != null) {
+        const joinEvent = socketRole === 'technician' ? 'join_technician_room' : 'join_user_room';
+        socketInstance.emit(joinEvent, socketIdentityId, (ack: { ok?: boolean; code?: string }) => {
           logLiveTrackingDiagnostic(diagnosticPrefix, 'room_join', {
-            role: socketRole, roomIdentityId: technician.id, ok: Boolean(ack?.ok), code: ack?.code ?? null,
-          });
-        });
-      } else if (socketRole === 'user' && user) {
-        socketInstance.emit('join_user_room', user.id, (ack: { ok?: boolean; code?: string }) => {
-          logLiveTrackingDiagnostic(diagnosticPrefix, 'room_join', {
-            role: socketRole, roomIdentityId: user.id, ok: Boolean(ack?.ok), code: ack?.code ?? null,
+            role: socketRole, roomIdentityId: socketIdentityId, ok: Boolean(ack?.ok), code: ack?.code ?? null,
           });
         });
       }
@@ -132,7 +122,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => {
       socketInstance.disconnect();
     };
-  }, [socketAuthenticated, socketIdentity?.id, socketRole]);
+  }, [socketAuthenticated, socketIdentityId, socketRole]);
 
   return (
     <SocketContext.Provider value={{ socket, isConnected }}>

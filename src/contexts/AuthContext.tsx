@@ -102,6 +102,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return profile;
   }, [clearCustomerSession]);
 
+  // Answers still on their way when the app closes this provider are ignored.
+  const ignorePendingAnswers = useCallback(() => {
+    sessionVersion.current++;
+    profileRequest.current++;
+  }, []);
+
   useEffect(() => {
     let active = true;
     const initAuth = async () => {
@@ -110,8 +116,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       finally { if (active) setLoading(false); }
     };
     void initAuth();
-    return () => { active = false; sessionVersion.current++; profileRequest.current++; };
-  }, [refreshUser]);
+    return () => { active = false; ignorePendingAnswers(); };
+  }, [refreshUser, ignorePendingAnswers]);
 
   useEffect(() => {
     const refresh = () => {
@@ -225,7 +231,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || "Failed to send OTP.");
+        throw new Error(data.error || data.message || "Failed to send OTP.");
       }
       return { message: data.message };
     } catch (error: any) {

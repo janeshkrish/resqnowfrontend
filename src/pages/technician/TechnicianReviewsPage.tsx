@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { TechBack, TechPage, TechStars } from "@/components/technician/app/TechUi";
 import { useSocket } from "@/contexts/SocketContext";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { apiFetch } from "@/lib/api";
 import { techDayLabel, techServiceName, useTechText } from "@/lib/technicianLanguage";
 import type { TechTextKey } from "@/lib/technicianText";
@@ -19,7 +20,7 @@ const LAST_STATE: Record<string, TechTextKey> = {
 
 const TechnicianReviewsPage = () => {
     const { technician, token } = useTechnicianAuth();
-    const { socket } = useSocket();
+    const { socket, isConnected } = useSocket();
     const { lang, t } = useTechText();
     const [reviews, setReviews] = useState<any[]>([]);
     // The technician's requests, for how often they reached on time (the same list Home reads).
@@ -56,11 +57,7 @@ const TechnicianReviewsPage = () => {
         }
     }, [technician, token, fetchReviews]);
 
-    useEffect(() => {
-        if (!technician || !token) return;
-        const id = setInterval(fetchReviews, 30000);
-        return () => clearInterval(id);
-    }, [technician, token, fetchReviews]);
+    useLiveRefresh(fetchReviews, { enabled: Boolean(technician && token), live: isConnected, everyMs: 30_000, liveMs: 120_000 });
 
     useEffect(() => {
         if (!socket || !technician?.id) return;
@@ -76,16 +73,12 @@ const TechnicianReviewsPage = () => {
             });
         };
 
-        const refresh = () => fetchReviews();
-
         socket.on("technician:new_review", handleNewReview);
-        socket.on("connect", refresh);
 
         return () => {
             socket.off("technician:new_review", handleNewReview);
-            socket.off("connect", refresh);
         };
-    }, [socket, technician?.id, fetchReviews]);
+    }, [socket, technician?.id]);
 
     // Calculate generic aggregate rating if not provided by backend
     const averageRating = reviews.length > 0

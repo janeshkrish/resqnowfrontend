@@ -7,9 +7,11 @@ import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import { toast } from "@/components/ui/sonner";
 import PageLoading from "@/components/loading/PageLoading";
+import { RequestUnavailable } from "@/components/user/tracking/RequestUnavailable";
 import { useNearbySearchTechnicians } from "@/hooks/useNearbySearchTechnicians";
 import { useRealtimeServiceRequest } from "@/hooks/useRealtimeServiceRequest";
 import { apiFetch } from "@/lib/api";
+import { sendReview } from "@/lib/reviews";
 import { readCashReceiptIntent, type CashReceiptIntent } from "@/lib/cashReceipt";
 import { PaymentSummaryDialog, type PaymentCouponOffer } from "@/components/payments/PaymentSummaryDialog";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
@@ -288,7 +290,7 @@ const RequestTracking = () => {
     []
   );
 
-  const { request, technician, isLoading, isConnected, trackingFreshness, refresh } = useRealtimeServiceRequest(
+  const { request, technician, isLoading, loadError, isConnected, trackingFreshness, refresh } = useRealtimeServiceRequest(
     requestId,
     realtimeOptions
   );
@@ -1193,9 +1195,13 @@ const RequestTracking = () => {
     rating:
       phase === "rate"
         ? {
-            onSubmit: () => {
-              toast.success("Thank you for your feedback");
-              navigate("/");
+            onSubmit: async (stars: number, comment: string) => {
+              try {
+                toast.success(await sendReview({ technicianId: technician?.id, requestId: request?.id ?? requestId, rating: stars, comment }));
+                navigate("/");
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Your rating was not sent. Please try again.");
+              }
             },
           }
         : null,
@@ -1289,9 +1295,7 @@ const RequestTracking = () => {
 
   if (!request) {
     return withRequestSent(
-      <div className="p-8 text-center">
-        Request not found <Button onClick={() => navigate("/")}>Home</Button>
-      </div>,
+      <RequestUnavailable reason={loadError === "failed" ? "failed" : "not_found"} onRetry={refresh} />,
     );
   }
 

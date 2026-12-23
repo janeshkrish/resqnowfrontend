@@ -237,7 +237,26 @@ export const updateTechnicianProfile = async (id: RecordId, payload: Record<stri
 export const approveTechnician = async (id: RecordId, reason: string) => (await rootApi.patch(`/technicians/${id}/approve`, { reason })).data;
 export const rejectTechnician = async (id: RecordId, reason: string) => (await rootApi.patch(`/technicians/${id}/reject`, { reason })).data;
 export const listPendingTechnicians = async () => (await rootApi.get<unknown>("/technicians/pending")).data;
-export const listAllTechniciansRaw = async () => (await rootApi.get<unknown>("/technicians/list")).data;
+
+export type ApplicationStatus = "pending" | "approved" | "rejected";
+export type ApplicationPage = { items: Record<string, unknown>[]; counts: Record<ApplicationStatus, number>; next: number | null };
+export const APPLICATIONS_PER_PAGE = 50;
+export const applicationStatus = (row: Record<string, unknown>): ApplicationStatus =>
+  row.verification_status === "verified" ? "approved" : row.verification_status === "rejected" ? "rejected" : "pending";
+
+/** One page of the full sign-up forms: those who wait, longest waiting first; the others newest first. */
+export async function listApplications(status: ApplicationStatus, page: number): Promise<ApplicationPage> {
+  const limit = APPLICATIONS_PER_PAGE;
+  const { data } = await rootApi.get<unknown>("/technicians/list", { params: { status, limit, page } });
+  if (Array.isArray(data)) {
+    // A server from before the pages answers with everyone.
+    const rows = data as Record<string, unknown>[];
+    const count = (key: ApplicationStatus) => rows.filter((row) => applicationStatus(row) === key).length;
+    return { items: rows.filter((row) => applicationStatus(row) === status), counts: { pending: count("pending"), approved: count("approved"), rejected: count("rejected") }, next: null };
+  }
+  const answer = data as { items: Record<string, unknown>[]; total: number; counts: ApplicationPage["counts"] };
+  return { items: answer.items, counts: answer.counts, next: page * limit < answer.total ? page + 1 : null };
+}
 
 export type PricingTemplate = {
   services: { id: RecordId; service_name: string; service_slug?: string }[];
@@ -337,8 +356,8 @@ export const settleOnePayment = async (transactionId: RecordId, body: { external
 export const downloadPayoutCsv = async () => (await adminApi.get<Blob>("/finance/payout-queue/export", { responseType: "blob" })).data;
 
 // --- Complaints (the admin complaint log) ---
-export type Complaint = { id: RecordId; title: string; description: string | null; severity: string; status: string; assigned_admin_id: string | null; created_by: string | null; created_at: string | null; updated_at: string | null; updates_count?: number };
-export type ComplaintUpdate = { id: RecordId; update_type: string; note_text: string | null; metadata: Record<string, unknown> | null; created_by: string | null; created_at: string | null };
+export type Complaint = { id: RecordId; title: string; description: string | null; severity: string; status: string; assigned_admin_id: string | null; assigned_admin_email?: string | null; created_by: string | null; created_by_email?: string | null; created_at: string | null; updated_at: string | null; updates_count?: number };
+export type ComplaintUpdate = { id: RecordId; update_type: string; note_text: string | null; metadata: Record<string, unknown> | null; created_by: string | null; created_by_email?: string | null; created_at: string | null };
 export const listComplaints = async (status?: string) =>
   (await rootApi.get<{ complaints: Complaint[]; pagination: { total: number } }>("/admin-extended/complaints", { params: { status: status || undefined, limit: 200 } })).data;
 export const getComplaint = async (id: RecordId) => (await rootApi.get<{ complaint: Complaint; updates: ComplaintUpdate[] }>(`/admin-extended/complaints/${id}`)).data;

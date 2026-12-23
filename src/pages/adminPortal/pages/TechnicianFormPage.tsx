@@ -9,7 +9,7 @@ import { apiFetch, apiUrl } from "@/lib/api";
 import { recordId, type RecordId } from "@/lib/recordId";
 import { isBusiness, placeDetail, useShopSearch } from "@/lib/mapProvider/useShopSearch";
 import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
-import { technicianSchema, technicianWithShopPinSchema } from "@/services/technicianAuthService";
+import { technicianSchema, technicianWithShopPinSchema } from "@/services/technicianSignupSchema";
 import { buildTechnicianSignupPayload } from "@/utils/technicianSignupPayload";
 import { filterSignupPricing, getSelectedSignupVehicleTypes, getSignupPricingError, SIGNUP_EV_CONNECTORS, SIGNUP_SERVICES, SIGNUP_SUBTYPES, SIGNUP_VEHICLES, signupCsvTokens, type SignupVehicle } from "@/utils/technicianSignupPricing";
 import { createTechnician, getPriceMedians, getPricingTemplate, getTechnicianProfile, getTechnicianServicePricing, updateTechnicianProfile } from "../api/portalApi";

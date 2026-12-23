@@ -89,7 +89,7 @@ async function openTracking(page: Page, initial: TrackedRequest = request(), map
     /** Holds back quotes for one way of paying. */
     quoteGate: { cash: Promise.resolve(), upi: Promise.resolve() } as Record<string, Promise<void>>,
   };
-  const seen = { cancels: [] as Array<Record<string, unknown>>, fetches: 0, quotes: 0, cash: [] as Array<Record<string, unknown>>, orders: [] as Array<Record<string, unknown>>, errors: [] as string[] };
+  const seen = { cancels: [] as Array<Record<string, unknown>>, fetches: 0, quotes: 0, cash: [] as Array<Record<string, unknown>>, orders: [] as Array<Record<string, unknown>>, reviews: [] as Array<Record<string, unknown>>, errors: [] as string[] };
   page.on("pageerror", (error) => seen.errors.push(error.message));
 
   // A signed-in customer: the test token only ever reaches the mocked API below.
@@ -137,6 +137,10 @@ async function openTracking(page: Page, initial: TrackedRequest = request(), map
       const intent = { version: 1, intentId: "intent-1", technicianId: "tech-1", amountPaise: 11000 - off * 100, currency: "INR" };
       state.request = { ...state.request, payment_method: "cash", cash_payment_intent: intent };
       return reply(200, { success: true, pendingReceipt: true, cash_intent: intent });
+    }
+    if (url.pathname === "/api/users/reviews" && method === "POST") {
+      seen.reviews.push(json());
+      return reply(201, { success: true });
     }
     if (url.pathname === "/api/payments/create-order" && method === "POST") {
       seen.orders.push(json());
@@ -740,7 +744,7 @@ test.describe("after the work", () => {
   });
 
   test("asks for a rating once paid, and goes home", async ({ page }) => {
-    await openTracking(page, request({ status: "paid", payment_status: "completed" }));
+    const { seen } = await openTracking(page, request({ status: "paid", payment_status: "completed" }));
     await expect(page.getByTestId("tracking-big")).toHaveText("How was Arun?");
     await expect(card(page).locator(".lt-say")).toHaveText("Payment received · ₹110.00");
     // This screen needs an answer: it stays one size and has nothing to drag.
@@ -761,6 +765,8 @@ test.describe("after the work", () => {
     await rating.getByRole("button", { name: "Send rating" }).click();
     await expect(page.getByText("Thank you for your feedback")).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
+    expect(seen.reviews).toHaveLength(1);
+    expect(seen.reviews[0]).toMatchObject({ rating: 4, comment: "Quick and careful" });
   });
 });
 

@@ -28,20 +28,24 @@ const findRequestId = async (typed: string): Promise<RecordId> => {
   if (id == null) throw new Error("No request has that number. Check it, or leave it empty.");
   return id;
 };
-const who = (value: string | null | undefined) => (value ? value.split("@")[0] : "Nobody yet");
+/** The name part of the admin's email address; an id alone says nothing to a person. */
+const who = (email: string | null | undefined, id?: string | null) => (email ? email.split("@")[0] : id ? "another admin" : "Nobody yet");
+type Me = { id: string | null; email: string };
+const isMine = (row: Complaint, me: Me) =>
+  Boolean(row.assigned_admin_id) && (row.assigned_admin_id === me.id || row.assigned_admin_email?.toLowerCase() === me.email.toLowerCase());
 
 export default function ComplaintsPage() {
   usePortalHeader("Complaints", "Problems from customers and technicians, and who is looking after each one.");
   const params = useParams();
   const navigate = useNavigate();
   const { adminUser } = useAdminAuth();
-  const me = adminUser?.email || "admin";
+  const me: Me = { id: adminUser?.id || null, email: adminUser?.email || "" };
   const [filter, setFilter] = useState<Filter>("open");
   const [adding, setAdding] = useState(false);
   const list = useQuery({ queryKey: ["portal", "complaints"], queryFn: () => listComplaints(), refetchInterval: 60_000 });
   const all = list.data?.complaints || [];
   const open = all.filter((row) => row.status !== "resolved");
-  const shown = (filter === "resolved" ? all.filter((row) => row.status === "resolved") : filter === "mine" ? open.filter((row) => row.assigned_admin_id === me) : open)
+  const shown = (filter === "resolved" ? all.filter((row) => row.status === "resolved") : filter === "mine" ? open.filter((row) => isMine(row, me)) : open)
     .sort((a, b) => (filter === "resolved" ? Date.parse(b.updated_at || "") - Date.parse(a.updated_at || "") : Date.parse(a.created_at || "") - Date.parse(b.created_at || "")));
   const selectedId = params.complaintId ? recordId(params.complaintId) : shown[0]?.id ?? null;
   if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
@@ -51,7 +55,7 @@ export default function ComplaintsPage() {
       <div className="sp-list">
         <div className="ap-row">
           <span className="ap-seg" role="radiogroup" aria-label="Complaints">
-            {([["open", `Open · ${open.length}`], ["mine", `Mine · ${open.filter((row) => row.assigned_admin_id === me).length}`], ["resolved", "Resolved"]] as [Filter, string][]).map(([key, label]) => (
+            {([["open", `Open · ${open.length}`], ["mine", `Mine · ${open.filter((row) => isMine(row, me)).length}`], ["resolved", "Resolved"]] as [Filter, string][]).map(([key, label]) => (
               <button key={key} type="button" role="radio" aria-checked={filter === key} className={filter === key ? "is-on" : undefined} onClick={() => { setFilter(key); navigate("/admin/complaints"); }}>{label}</button>
             ))}
           </span>
@@ -65,7 +69,7 @@ export default function ComplaintsPage() {
             <button key={row.id} type="button" className={`sp-li${row.id === selectedId ? " is-on" : ""}`} aria-label={row.title} onClick={() => navigate(`/admin/complaints/${row.id}`)}>
               <div className="sp-li-top"><Pill tone={tone}>{label}</Pill><b>{row.title}</b></div>
               <span>{row.description ? shortenIds(row.description).slice(0, 90) : `C-${shortId(row.id)}`}</span>
-              <div className="sp-li-bot"><span className={old ? "is-warn" : undefined}>{ago(row.created_at)}</span><span>{who(row.assigned_admin_id)}</span></div>
+              <div className="sp-li-bot"><span className={old ? "is-warn" : undefined}>{ago(row.created_at)}</span><span>{who(row.assigned_admin_email, row.assigned_admin_id)}</span></div>
             </button>
           );
         })}
@@ -76,7 +80,7 @@ export default function ComplaintsPage() {
   );
 }
 
-function Detail({ id, me }: { id: RecordId; me: string }) {
+function Detail({ id, me }: { id: RecordId; me: Me }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["portal", "complaint", id], queryFn: () => getComplaint(id) });
   const [note, setNote] = useState("");
@@ -119,19 +123,19 @@ function Detail({ id, me }: { id: RecordId; me: string }) {
       <div className="sp-dh">
         <div>
           <h2 className="pj">{complaint.title} <Pill tone={tone}>{label}</Pill>{resolved ? <Pill tone="ok">Resolved</Pill> : null}</h2>
-          <span>C-{shortId(complaint.id)} · logged by {who(complaint.created_by)} · {dayAndTime(complaint.created_at)}</span>
+          <span>C-{shortId(complaint.id)} · logged by {who(complaint.created_by_email, complaint.created_by)} · {dayAndTime(complaint.created_at)}</span>
         </div>
         {!resolved ? (
           handing ? (
             <span className="ap-row" style={{ gap: 6 }}>
-              <input className="ap-in" style={{ width: 170 }} aria-label="Hand to" placeholder="Name or email" value={handTo} onChange={(event) => setHandTo(event.target.value)} />
+              <input className="ap-in" style={{ width: 170 }} aria-label="Hand to" placeholder="Their email address" value={handTo} onChange={(event) => setHandTo(event.target.value)} />
               <Btn size="sm" variant="dark" disabled={!handTo.trim() || busy != null} onClick={() => void run("assign", () => assignComplaintTo(id, handTo.trim(), `Handed to ${handTo.trim()}`), `Handed to ${handTo.trim()}`).then((ok) => { if (ok) { setHanding(false); setHandTo(""); } })}>Hand over</Btn>
               <Btn size="sm" onClick={() => setHanding(false)}>Cancel</Btn>
             </span>
           ) : (
             <span className="ap-row" style={{ gap: 6 }}>
-              <span className="ap-faint" style={{ fontSize: 12.5, fontWeight: 700 }}>{complaint.assigned_admin_id ? `With ${who(complaint.assigned_admin_id)}` : "Nobody has it yet"}</span>
-              {complaint.assigned_admin_id !== me ? <Btn size="sm" icon="person" disabled={busy != null} onClick={() => void run("take", () => assignComplaintTo(id, me, "Taken"), "It's yours now")}>Take it</Btn> : null}
+              <span className="ap-faint" style={{ fontSize: 12.5, fontWeight: 700 }}>{complaint.assigned_admin_id ? `With ${who(complaint.assigned_admin_email, complaint.assigned_admin_id)}` : "Nobody has it yet"}</span>
+              {!isMine(complaint, me) ? <Btn size="sm" icon="person" disabled={busy != null} onClick={() => void run("take", () => assignComplaintTo(id, me.id || me.email, "Taken"), "It's yours now")}>Take it</Btn> : null}
               <Btn size="sm" icon="swap_horiz" onClick={() => setHanding(true)}>Hand over</Btn>
             </span>
           )
@@ -144,8 +148,8 @@ function Detail({ id, me }: { id: RecordId; me: string }) {
           <p className="ap-cap">What has happened</p>
           <Timeline items={updates.map((update) => ({
             time: `${day(update.created_at)} ${clock(update.created_at)}`, tone: update.update_type === "resolve" ? "ok" : update.update_type === "create" ? "" : "note",
-            title: update.update_type === "create" ? `Logged by ${who(update.created_by)}` : update.update_type === "assign" ? `${update.note_text || "Handed over"}` : update.update_type === "resolve" ? `Resolved by ${who(update.created_by)}` : `Note by ${who(update.created_by)}`,
-            sub: update.update_type === "create" || update.update_type === "assign" ? (update.update_type === "assign" ? `to ${who(String(update.metadata?.assignedAdminId || ""))}` : "") : update.note_text || "",
+            title: update.update_type === "create" ? `Logged by ${who(update.created_by_email, update.created_by)}` : update.update_type === "assign" ? `${update.note_text || "Handed over"}` : update.update_type === "resolve" ? `Resolved by ${who(update.created_by_email, update.created_by)}` : `Note by ${who(update.created_by_email, update.created_by)}`,
+            sub: update.update_type === "create" || update.update_type === "assign" ? (update.update_type === "assign" ? `to ${who(String(update.metadata?.assignedAdminEmail || ""), String(update.metadata?.assignedAdminId || ""))}` : "") : update.note_text || "",
           }))} />
           {!resolved ? (
             <div className="sp-reply">

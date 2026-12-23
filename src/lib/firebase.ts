@@ -1,49 +1,24 @@
-import { getApp, getApps, initializeApp } from "firebase/app";
-import {
-  deleteToken,
-  getMessaging,
-  getToken,
-  isSupported,
-  onMessage,
-  type MessagePayload,
-  type Messaging,
-} from "firebase/messaging";
+import type { MessagePayload, Messaging } from "firebase/messaging";
+
 import { navigateWithinApp } from "@/lib/appNavigation";
+import { firebaseConfig, hasFirebaseConfig } from "@/lib/firebaseConfig";
+
+// Firebase itself is loaded when messages are first asked for, not with every page.
+const loadMessaging = () => import("firebase/messaging");
 
 const FCM_SW_SCOPE = "/firebase-cloud-messaging-push-scope";
 const FCM_SW_PATH = "/firebase-messaging-sw.js";
 
-const firebaseConfig = {
-  apiKey: String(import.meta.env.VITE_FIREBASE_API_KEY || "").trim(),
-  authDomain: String(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "").trim(),
-  projectId: String(import.meta.env.VITE_FIREBASE_PROJECT_ID || "").trim(),
-  storageBucket: String(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "").trim(),
-  messagingSenderId: String(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "").trim(),
-  appId: String(import.meta.env.VITE_FIREBASE_APP_ID || "").trim(),
-};
-
-const hasFirebaseAppConfig = [
-  firebaseConfig.apiKey,
-  firebaseConfig.projectId,
-  firebaseConfig.appId,
-].every((value) => Boolean(value));
-
-const hasFirebaseAuthConfig = hasFirebaseAppConfig && Boolean(firebaseConfig.authDomain);
-const hasFirebaseConfig = hasFirebaseAppConfig && Boolean(firebaseConfig.messagingSenderId);
-
-function createFirebaseApp() {
-  if (!hasFirebaseAppConfig) return null;
-  return getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-}
-
 async function getMessagingInstance(): Promise<Messaging | null> {
   if (typeof window === "undefined" || !hasFirebaseConfig) return null;
-  const supported = await isSupported().catch(() => false);
-  if (!supported) return null;
+  // Not loaded (no internet, for one): the same as a browser without messages.
+  const loaded = await Promise.all([loadMessaging(), import("@/lib/firebaseApp")]).catch(() => null);
+  if (!loaded) return null;
+  const [{ getMessaging, isSupported }, { createFirebaseApp }] = loaded;
+  if (!(await isSupported().catch(() => false))) return null;
 
   const app = createFirebaseApp();
-  if (!app) return null;
-  return getMessaging(app);
+  return app ? getMessaging(app) : null;
 }
 
 function buildMessagingServiceWorkerUrl() {
@@ -85,6 +60,7 @@ export async function requestForToken() {
   if (!serviceWorkerRegistration) return null;
 
   try {
+    const { getToken } = await loadMessaging();
     const token = await getToken(messaging, {
       vapidKey,
       serviceWorkerRegistration,
@@ -104,6 +80,7 @@ export async function deleteFcmToken(): Promise<boolean> {
   try {
     const messaging = await getMessagingInstance();
     if (!messaging) return false;
+    const { deleteToken } = await loadMessaging();
     return await deleteToken(messaging);
   } catch {
     return false;
@@ -148,7 +125,6 @@ export async function subscribeToForegroundMessages(
 ) {
   const messaging = await getMessagingInstance();
   if (!messaging) return () => { };
+  const { onMessage } = await loadMessaging();
   return onMessage(messaging, onPayload);
 }
-
-export { createFirebaseApp, hasFirebaseConfig, hasFirebaseAuthConfig };

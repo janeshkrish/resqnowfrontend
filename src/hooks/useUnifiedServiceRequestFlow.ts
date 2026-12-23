@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useGeolocation } from "@/hooks/useGeolocation";
+import { indianMobile } from "@/lib/profileChecks";
 import { ServiceRequestFormData } from "@/components/service-request/types";
 import { apiFetch } from "@/lib/api";
 import { searchLocations } from "@/lib/geo";
@@ -438,7 +439,7 @@ export function useUnifiedServiceRequestFlow({
       const email = String(formData.email || "").trim();
       return !!(
         String(formData.name || "").trim() &&
-        /^\d{10}$/.test(String(formData.phone || "")) &&
+        Boolean(indianMobile(String(formData.phone || ""))) &&
         (!email || emailRegex.test(email))
       );
     }
@@ -639,7 +640,12 @@ export function useUnifiedServiceRequestFlow({
     }
   };
 
+  const formDataRef = useRef(formData);
+  useEffect(() => { formDataRef.current = formData; });
+
+  // Asks for a new fare only when one of the fields below changes, with the newest form for the rest.
   useEffect(() => {
+    const formData = formDataRef.current;
     if (!requiresDropLocation) {
       activeTowingEstimateInputKeyRef.current = null;
       settledTowingEstimateInputKeyRef.current = null;

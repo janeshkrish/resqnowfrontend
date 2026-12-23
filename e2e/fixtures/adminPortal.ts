@@ -397,6 +397,16 @@ export async function fakeAdminSocket(page: Page) {
   return { send: (event: string, data: unknown) => sockets.forEach((ws) => ws.send(`42${JSON.stringify([event, data])}`)) };
 }
 
+// The server keeps who did something as an id, and sends their email address next to it. In these tests the signed-in
+// admin's id is "admin"; for the others the id is their address.
+const emailOf = (id: unknown) => (id === "admin" ? "ops@resqnow.test" : id || null);
+const withEmails = (row: Record<string, unknown>) => ({
+  ...row,
+  ...("assigned_admin_id" in row && { assigned_admin_email: emailOf(row.assigned_admin_id) }),
+  created_by_email: emailOf(row.created_by),
+  ...(row.metadata ? { metadata: { ...(row.metadata as object), assignedAdminEmail: emailOf((row.metadata as { assignedAdminId?: string }).assignedAdminId) } } : {}),
+});
+
 type Handler = (args: { path: string; url: URL; method: string; body: unknown; reply: (status: number, body: unknown) => Promise<void>; w: PortalWorld; route: Route }) => Promise<void> | void | Promise<boolean> | boolean;
 
 /** Opens an admin page with the pretend back end. `extra` answers anything a test adds; return true when handled. */
@@ -477,7 +487,15 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
     if (p === "/api/upload" && method === "POST") return reply(200, { url: "/uploads/technicians/shop-front.jpg" });
     if (p === "/api/technicians/create" && method === "POST") return reply(201, { id: "77", status: (body as { status?: string })?.status || "pending" });
     if (p === "/api/technicians/42/profile" && method === "PUT") return reply(200, { success: true, id: "42" });
-    if (p === "/api/technicians/list") return reply(200, w.applicants);
+    if (p === "/api/technicians/list") {
+      const query = url.searchParams;
+      const stage = (row: { status?: unknown }) => (["approved", "rejected"].includes(String(row.status)) ? String(row.status) : "pending");
+      const rows = w.applicants.filter((row) => stage(row) === query.get("status"));
+      const limit = Number(query.get("limit"));
+      const page = Number(query.get("page"));
+      const count = (key: string) => w.applicants.filter((row) => stage(row) === key).length;
+      return reply(200, { items: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, counts: { pending: count("pending"), approved: count("approved"), rejected: count("rejected") } });
+    }
     if (p === "/api/admin/portal/join-requests") return reply(200, { rows: w.joinRequests });
     if (/^\/api\/admin\/portal\/join-requests\/[^/]+\/decision$/.test(p) && method === "POST") {
       const id = p.split("/")[5];
@@ -557,7 +575,7 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
         cancellations: { total: 129, reasons: [{ reason: "Found help nearby", count: 41 }, { reason: "Took too long to find one", count: 33 }, { reason: "Technician cancelled", count: 14 }] },
       });
     }
-    if (p === "/api/admin-extended/complaints" && method === "GET") return reply(200, { complaints: w.complaints, pagination: { limit: 200, offset: 0, total: w.complaints.length } });
+    if (p === "/api/admin-extended/complaints" && method === "GET") return reply(200, { complaints: w.complaints.map(withEmails), pagination: { limit: 200, offset: 0, total: w.complaints.length } });
     if (p === "/api/admin-extended/complaints" && method === "POST") {
       const input = body as { title: string; description?: string; severity: string };
       w.complaints = [{ id: 1050, title: input.title, description: input.description || null, severity: input.severity, status: "open", assigned_admin_id: null, created_by: "ops@resqnow.test", created_at: iso(0), updated_at: iso(0) }, ...w.complaints];
@@ -566,7 +584,8 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
     }
     if (/^\/api\/admin-extended\/complaints\/\d+$/.test(p)) {
       const id = Number(p.split("/").pop());
-      return reply(200, { complaint: w.complaints.find((row) => row.id === id), updates: w.complaintUpdates[id] || [] });
+      const complaint = w.complaints.find((row) => row.id === id);
+      return reply(200, { complaint: complaint && withEmails(complaint), updates: (w.complaintUpdates[id] || []).map(withEmails) });
     }
     if (/^\/api\/admin-extended\/complaints\/\d+\/(assign|resolve|internal-note)$/.test(p) && method === "POST") {
       const id = Number(p.split("/")[4]);

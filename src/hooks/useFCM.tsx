@@ -98,7 +98,7 @@ export const useFCM = ({ isUserAuthenticated, isTechnicianAuthenticated }: UseFc
     if (!shouldEnableFcm || typeof window === "undefined") return;
 
     let cancelled = false;
-    let listeners: Array<() => void> = [];
+    const listeners: Array<() => void> = [];
 
     const removeNativeListener = async (handle: PluginListenerHandle) => {
       try {

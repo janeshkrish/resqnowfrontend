@@ -22,7 +22,7 @@ test("work a complaint: take it, add a note, then resolve it", async ({ page }, 
 
   await complaint.getByRole("button", { name: "Take it" }).click();
   await expect(complaint).toContainText("With ops");
-  expect(w.calls.find((call) => call.path === "/api/admin-extended/complaints/1042/assign")?.body).toMatchObject({ assignedAdminId: "ops@resqnow.test" });
+  expect(w.calls.find((call) => call.path === "/api/admin-extended/complaints/1042/assign")?.body).toMatchObject({ assignedAdminId: "admin" });
   await complaint.getByRole("textbox", { name: "Internal note" }).fill("Called the technician: says the tube was torn.");
   await complaint.getByRole("button", { name: "Add internal note" }).click();
   await expect(complaint).toContainText("Called the technician: says the tube was torn.");

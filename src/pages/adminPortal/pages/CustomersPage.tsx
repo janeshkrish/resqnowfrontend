@@ -1,4 +1,5 @@
 import { shortId } from "@/lib/recordId";
+import { csvCell } from "@/lib/csv";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -15,10 +16,6 @@ const AREA_COLS = "minmax(0,1.3fr) 104px 128px 150px 122px 130px 188px";
 const UNKNOWN = "unknown";
 type View = "people" | "areas";
 
-const csvCell = (value: unknown) => {
-  const text = value == null ? "" : String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 function download(name: string, head: string[], rows: unknown[][]) {
   const lines = [head.join(",")].concat(rows.map((row) => row.map(csvCell).join(",")));
   const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));

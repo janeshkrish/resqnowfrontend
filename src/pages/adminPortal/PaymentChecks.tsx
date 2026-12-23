@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { getPaymentDiagnostics, type PaymentDiagnostics } from "./api/portalApi";
-import { clock, day, paymentMethod, rupees } from "./format";
+import { clock, day, mainPayment, paymentMethod, rupees } from "./format";
 import { Btn, ErrorState, Icon, KV, Loading, Pill } from "./ui";
 import { shortId, type RecordId } from "@/lib/recordId";
 
@@ -11,11 +11,6 @@ import { shortId, type RecordId } from "@/lib/recordId";
 type Check = { key: string; title: string; sub: string; state: "ok" | "bad" | "na"; code?: string };
 const num = (value: unknown) => (value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
 const truthy = (value: unknown) => value === true || value === 1 || value === "1" || value === "true";
-
-/** Money came in for this payment, even if some or all of it was refunded since. */
-export const wasPaid = (status: unknown) => ["paid", "completed", "partially_refunded", "refunded"].includes(String(status || "").toLowerCase());
-/** The payment that was paid, or else the newest: every checkout that was opened and left behind is a row too. */
-export const mainPayment = (data: PaymentDiagnostics) => data.payments.find((row) => wasPaid(row.status)) || data.payments[0] || null;
 
 export function paymentChecks(data: PaymentDiagnostics): Check[] {
   const request = data.request;

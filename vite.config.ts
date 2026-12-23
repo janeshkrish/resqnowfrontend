@@ -40,6 +40,16 @@ export default defineConfig(({ mode, command }) => {
     build: {
       outDir: "dist",
       manifest: true,
+      rollupOptions: {
+        output: {
+          // The office's own screens stand apart, so that nobody else's phone downloads them (globIgnores below).
+          chunkFileNames: ({ moduleIds }) => {
+            const own = moduleIds.filter((id) => id.includes("/src/"));
+            const office = own.length > 0 && own.every((id) => /\/src\/pages\/admin(Portal|Extended)?\//.test(id));
+            return office ? "assets/office/[name]-[hash].js" : "assets/[name]-[hash].js";
+          },
+        },
+      },
     },
     server: {
       host: "::",
@@ -104,7 +114,8 @@ export default defineConfig(({ mode, command }) => {
           skipWaiting: true,
           // "Hey ResQNow" (about 15 MB) is fetched only by customers who turn it on, never precached for everyone.
           // mapEngine is the map library: only a page that shows a map fetches it (the app has it inside the APK).
-          globIgnores: ["**/firebase-messaging-sw.js", "**/hey-resqnow/**", "**/mapEngine-*", "**/maplibre-gl-worker-*"],
+          // The office's screens and the demo's data are fetched by those who open them.
+          globIgnores: ["**/firebase-messaging-sw.js", "**/hey-resqnow/**", "**/mapEngine-*", "**/maplibre-gl-worker-*", "**/assets/office/**", "**/assets/portal-*", "**/demoApi-*"],
           navigateFallback: "/index.html",
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [

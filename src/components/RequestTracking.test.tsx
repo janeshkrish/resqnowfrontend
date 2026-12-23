@@ -716,6 +716,37 @@ describe("RequestTracking live metrics", () => {
     expect(screen.queryByRole("button", { name: "Open details" })).not.toBeInTheDocument();
   });
 
+  describe("rating the technician at the end", () => {
+    const technicianId = "11111111-1111-4111-8111-111111111111";
+    const bookingId = "22222222-2222-4222-8222-222222222222";
+    const rate = async (answer: Response) => {
+      trackingHarness.request = { ...trackingHarness.request, id: bookingId, status: "paid", payment_status: "completed" };
+      trackingHarness.technician = { ...trackingHarness.technician, id: technicianId };
+      await renderTracking();
+      paymentHarness.apiFetch.mockReset().mockResolvedValue(answer);
+      paymentHarness.success.mockClear();
+      paymentHarness.error.mockClear();
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "4 stars" })); });
+      fireEvent.change(screen.getByPlaceholderText("Tell us how it went"), { target: { value: "Quick and kind" } });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send rating" })); });
+    };
+
+    it("saves the stars and the comment before saying thank you", async () => {
+      await rate(Response.json({ message: "Thank you!" }));
+      const [path, options] = paymentHarness.apiFetch.mock.calls[0];
+      expect(path).toBe("/api/users/reviews");
+      expect(JSON.parse(options.body)).toEqual({ technician_id: technicianId, request_id: bookingId, rating: 4, comment: "Quick and kind" });
+      await waitFor(() => expect(paymentHarness.success).toHaveBeenCalledWith("Thank you!"));
+    });
+
+    it("says so when it was not saved, and keeps what was written", async () => {
+      await rate(Response.json({ error: "You have already rated this booking." }, { status: 409 }));
+      await waitFor(() => expect(paymentHarness.error).toHaveBeenCalledWith("You have already rated this booking."));
+      expect(paymentHarness.success).not.toHaveBeenCalled();
+      expect(screen.getByPlaceholderText("Tell us how it went")).toHaveValue("Quick and kind");
+    });
+  });
+
   it("puts the card beside the map with its details open on a wide screen", async () => {
     await renderTracking();
 

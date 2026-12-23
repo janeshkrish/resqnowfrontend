@@ -384,8 +384,9 @@ describe("useRealtimeServiceRequest technician route metrics", () => {
       });
     });
 
+    // With the live connection the recovery poll comes every half minute.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(30_000);
     });
 
     expect(apiFetch).toHaveBeenCalledTimes(2);

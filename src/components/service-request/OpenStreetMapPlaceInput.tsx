@@ -4,6 +4,7 @@ import { AlertCircle, Loader2, MapPin, RotateCw, Search } from "lucide-react";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
 import { cn } from "@/lib/utils";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { LocationSearchResult, searchLocations } from "@/lib/geo";
 
 type OpenStreetMapPlaceInputProps = {
@@ -39,7 +40,7 @@ export default function OpenStreetMapPlaceInput({
 
   const cacheKey = useMemo(() => query.toLowerCase(), [query]);
 
-  const runSearch = async (useCache = true) => {
+  const runSearch = useLatestCallback(async (useCache = true) => {
     if (disabled || query.length < 2) {
       setResults([]);
       setError(null);
@@ -69,14 +70,14 @@ export default function OpenStreetMapPlaceInput({
     } finally {
       setIsLoading(false);
     }
-  };
+  });
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void runSearch(true);
     }, 320);
     return () => window.clearTimeout(timer);
-  }, [cacheKey, disabled]);
+  }, [cacheKey, disabled, runSearch]);
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {

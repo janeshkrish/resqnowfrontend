@@ -1,160 +1,111 @@
-
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Progress } from "@/components/ui/progress";
-import { Button } from "@/components/ui/button";
-import { LoadingLine } from "@/components/loading/LoadingLine";
-import { ArrowRight, MapPin, AlertTriangle } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "sonner";
-import { reverseGeocode } from "@/lib/geo";
+import { AlertTriangle, ArrowRight, MapPin, Phone } from "lucide-react";
 
+import { LoadingLine } from "@/components/loading/LoadingLine";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { reverseGeocode } from "@/lib/geo";
+import { SUPPORT_PHONE } from "@/lib/support";
+
+// Someone on this page may be in danger, so it says only what is true: nothing has been sent yet.
+// Calling comes first; it works without the form and without internet.
 const Emergency = () => {
   const [isLoadingLocation, setIsLoadingLocation] = useState(true);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [currentLocation, setCurrentLocation] = useState<string | null>(null);
-  const [progress, setProgress] = useState(10);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    // Auto-detect location when component mounts
-    detectLocation();
-
-    // Simulate progress
-    const interval = setInterval(() => {
-      setProgress((prevProgress) => {
-        const newProgress = prevProgress + 10;
-        if (newProgress >= 100) {
-          clearInterval(interval);
-        }
-        return newProgress > 100 ? 100 : newProgress;
-      });
-    }, 500);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  const detectLocation = () => {
+  const detectLocation = useCallback(() => {
     setIsLoadingLocation(true);
     setLocationError(null);
 
     if (!navigator.geolocation) {
-      setLocationError("Geolocation is not supported by your browser");
+      setLocationError("This phone or browser can't share its location. You can enter it in the next step.");
       setIsLoadingLocation(false);
       return;
     }
 
     navigator.geolocation.getCurrentPosition(
-      async (position) => {
+      async ({ coords }) => {
         try {
-          const { latitude, longitude } = position.coords;
-          const data = await reverseGeocode(latitude, longitude);
-          const address = data.address || "Unknown location";
-
-          setCurrentLocation(address);
-          toast.success("Location detected", {
-            description: "We've found your location in Tamil Nadu automatically.",
-          });
-        } catch (error) {
-          console.error("Error getting location:", error);
-          setLocationError("Could not determine your exact address. Please enter it manually.");
-          setCurrentLocation(`Lat: ${position.coords.latitude}, Long: ${position.coords.longitude}`);
+          const { address } = await reverseGeocode(coords.latitude, coords.longitude);
+          setCurrentLocation(address || `Lat: ${coords.latitude}, Long: ${coords.longitude}`);
+        } catch {
+          setCurrentLocation(`Lat: ${coords.latitude}, Long: ${coords.longitude}`);
         } finally {
           setIsLoadingLocation(false);
         }
       },
       (error) => {
-        console.error("Geolocation error:", error);
         setLocationError(
           error.code === 1
-            ? "Location access denied. Please enable location services."
-            : "Could not get your location. Please try again or enter it manually."
+            ? "Location is switched off for ResQNow. Allow it, or enter your location in the next step."
+            : "We could not find your location. Try again, or enter it in the next step."
         );
         setIsLoadingLocation(false);
-      }
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 }
     );
-  };
+  }, []);
 
-  const handleContinue = () => {
-    navigate(`/request-service/emergency`, {
-      state: {
-        location: currentLocation,
-        isEmergency: true
-      }
-    });
-  };
+  useEffect(() => { detectLocation(); }, [detectLocation]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-red-50 to-white py-12">
-      <div className="container max-w-md mx-auto px-4">
-        <div className="bg-card dark:bg-slate-900 rounded-xl shadow-lg overflow-hidden border border-red-100">
+    <div className="min-h-screen bg-gradient-to-b from-red-50 to-white py-12 dark:from-slate-950 dark:to-slate-950">
+      <div className="container mx-auto max-w-md px-4">
+        <div className="overflow-hidden rounded-xl border border-red-100 bg-card shadow-lg dark:border-slate-800 dark:bg-slate-900">
           <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
-            <h1 className="text-2xl font-bold mb-2">Emergency Assistance</h1>
-            <p className="opacity-90">We're locating you to send help anywhere in Tamil Nadu</p>
+            <h1 className="mb-2 text-2xl font-bold">Emergency help</h1>
+            <p role="status" className="font-semibold">Your request is not sent yet.</p>
           </div>
 
-          <div className="p-6 space-y-6">
-            <div className="space-y-2">
-              <div className="flex justify-between">
-                <span className="text-sm font-medium">Processing your emergency request</span>
-                <span className="text-sm font-medium">{progress}%</span>
-              </div>
-              <Progress value={progress} className="h-2" />
+          <div className="space-y-6 p-6">
+            <div className="space-y-3">
+              <Button asChild className="h-14 w-full bg-red-600 text-base hover:bg-red-700">
+                <a href={`tel:${SUPPORT_PHONE}`}><Phone className="mr-2 h-5 w-5" aria-hidden="true" />Call ResQNow</a>
+              </Button>
+              <Button asChild variant="outline" className="h-14 w-full border-red-600 text-base text-red-700 dark:text-red-300">
+                <a href="tel:112"><Phone className="mr-2 h-5 w-5" aria-hidden="true" />Someone is hurt: call 112</a>
+              </Button>
             </div>
 
-            <div className="space-y-4">
-              <div className="border border-border rounded-lg p-4">
-                <h2 className="font-semibold flex items-center gap-2 mb-3">
-                  <MapPin className="h-5 w-5 text-red-600" />
-                  Your Location in Tamil Nadu
-                </h2>
-
-                {isLoadingLocation ? (
-                  <div className="space-y-2">
-                    <Skeleton className="h-5 w-full" />
-                    <Skeleton className="h-5 w-3/4" />
-                    <div className="flex items-center gap-2 text-muted-foreground/80 text-sm mt-3">
-                      <LoadingLine inline />
-                      Detecting your location...
-                    </div>
-                  </div>
-                ) : locationError ? (
-                  <Alert variant="destructive" className="mb-4">
+            <div className="rounded-lg border border-border p-4">
+              <h2 className="mb-3 flex items-center gap-2 font-semibold">
+                <MapPin className="h-5 w-5 text-red-600" aria-hidden="true" />
+                Your location
+              </h2>
+              {isLoadingLocation ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <LoadingLine inline />
+                  Finding your location…
+                </div>
+              ) : locationError ? (
+                <>
+                  <Alert variant="destructive">
                     <AlertTriangle className="h-4 w-4" />
                     <AlertDescription>{locationError}</AlertDescription>
                   </Alert>
-                ) : (
-                  <div className="bg-green-50 p-3 rounded border border-green-100 text-green-800">
-                    <p className="text-sm">{currentLocation}</p>
-                  </div>
-                )}
+                  <Button onClick={detectLocation} variant="outline" size="sm" className="mt-3">Try again</Button>
+                </>
+              ) : (
+                <p className="text-sm">{currentLocation}</p>
+              )}
+            </div>
 
-                {locationError && (
-                  <Button
-                    onClick={detectLocation}
-                    variant="outline"
-                    size="sm"
-                    className="mt-3 text-xs"
-                  >
-                    Try Again
-                  </Button>
-                )}
-              </div>
-
-              <Button
-                onClick={handleContinue}
-                className="w-full bg-red-600 hover:bg-red-700"
-                disabled={isLoadingLocation && !currentLocation && !locationError}
-              >
-                Continue to Emergency Service
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-
-              <p className="text-xs text-center text-muted-foreground/80 mt-2">
-                Our emergency team will contact you immediately.
-                Standard service charges apply (₹).
+            <div>
+              <p className="mb-3 text-sm text-muted-foreground">
+                Or book a technician in the app. Answer a few questions and press Send; then we look for the nearest technician.
               </p>
+              <Button
+                onClick={() => navigate("/request-service/emergency", { state: { location: currentLocation, isEmergency: true } })}
+                variant="secondary"
+                className="w-full"
+              >
+                Book a technician
+                <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+              </Button>
+              <p className="mt-2 text-center text-xs text-muted-foreground">Standard service charges apply (₹).</p>
             </div>
           </div>
         </div>

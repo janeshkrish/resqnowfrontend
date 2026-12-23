@@ -5,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
+import { profileProblem } from "@/lib/profileChecks";
 import RecoveryEmailSettings from '@/components/RecoveryEmailSettings';
 import { AppAnalyticsConsent } from '@/components/AppAnalyticsConsent';
 import { AppUpdatePanel } from '@/components/AppUpdatePanel';
@@ -14,7 +15,8 @@ import { useLearning, useWakeEnabled } from "@/hooks/useVoiceEnabled";
 import { usePricingConfig } from "@/hooks/usePricingConfig";
 import { apiFetch } from "@/lib/api";
 import { GARAGE_QUERY_KEY, listVehicles } from "@/lib/garage";
-import { MONTHS, MY_REQUESTS_KEY, fetchMyRequests, requestTime, type MyRequest } from "@/lib/myRequests";
+import { fetchRequestPage, fetchRequestsSince, type BookingCounts } from "@/lib/bookingPages";
+import { MONTHS, MY_REQUESTS_KEY, requestTime, type MyRequest } from "@/lib/myRequests";
 import { cn } from "@/lib/utils";
 import { LEARNING_KEY, chooseLearning, forgetLearning, type LearningStatus } from "@/lib/voice/learning";
 import { onWakeWordChange, setWakeWord, wakeWordOn } from "@/lib/voice/wake";
@@ -99,6 +101,8 @@ function Switch({ name, say, on, disabled, onFlip }: { name: string; say: string
   );
 }
 
+const NO_REQUESTS: BookingCounts = { all: 0, past: 0, done: 0, cancelled: 0 };
+
 /** A page inside Account: back, then its heading. */
 function Inner({ title, sub, onBack, children }: { title: string; sub: string; onBack: () => void; children: ReactNode }) {
   return (
@@ -113,11 +117,8 @@ function Inner({ title, sub, onBack, children }: { title: string; sub: string; o
 }
 
 /** How many requests the customer has made, and how they went: the counts and six-month chart Account has always had. */
-function Numbers({ requests }: { requests: MyRequest[] }) {
-  const state = (request: MyRequest) => String(request.status || "").toLowerCase();
-  const total = requests.length;
-  const completed = requests.filter((request) => ["completed", "paid"].includes(state(request))).length;
-  const cancelled = requests.filter((request) => ["cancelled", "rejected"].includes(state(request))).length;
+function Numbers({ counts, requests }: { counts: BookingCounts; requests: MyRequest[] }) {
+  const { all: total, done: completed, cancelled } = counts;
   const now = new Date();
   const months = Array.from({ length: 6 }, (_, index) => {
     const month = new Date(now.getFullYear(), now.getMonth() - (5 - index), 1);
@@ -229,11 +230,24 @@ const SettingsPage = () => {
   const me = useQuery({ queryKey: accountKey, queryFn: fetchAccount, enabled: Boolean(session?.id), staleTime: 30_000 });
   const user = session && me.data ? { ...session, ...me.data, id: session.id } : session;
   const garage = useQuery({ queryKey: GARAGE_QUERY_KEY, queryFn: listVehicles, enabled: Boolean(user?.id) });
-  const requests = useQuery({ queryKey: MY_REQUESTS_KEY, queryFn: ({ signal }) => fetchMyRequests(signal), enabled: Boolean(user?.id), staleTime: 60_000 });
+  // How many requests there are comes with any page; the requests themselves are only read for the six-month chart.
+  const requestCounts = useQuery({
+    queryKey: [...MY_REQUESTS_KEY, "counts", user?.id],
+    queryFn: async ({ signal }) => (await fetchRequestPage({ limit: 1 }, signal)).counts ?? NO_REQUESTS,
+    enabled: Boolean(user?.id),
+    staleTime: 60_000,
+  });
+  const sixMonths = useQuery({
+    queryKey: [...MY_REQUESTS_KEY, "six-months", user?.id],
+    queryFn: ({ signal }) => fetchRequestsSince(new Date(new Date().getFullYear(), new Date().getMonth() - 5, 1), signal),
+    enabled: Boolean(user?.id) && view === "numbers",
+    staleTime: 60_000,
+  });
 
   // Sheets: one detail being changed, how to reach support, and the question before logging out.
   const [editing, setEditing] = useState<Field | null>(null);
   const [draft, setDraft] = useState("");
+  const [draftProblem, setDraftProblem] = useState("");
   const [saving, setSaving] = useState(false);
   const [support, setSupport] = useState<null | { title: string; sub: string }>(null);
   const [leaving, setLeaving] = useState(false);
@@ -250,18 +264,22 @@ const SettingsPage = () => {
   const startEdit = (field: Field) => {
     const current = field === "birthday" ? (user?.birthday ? new Date(user.birthday).toISOString().split("T")[0] : "") : String(user?.[field] ?? "");
     setDraft(current);
+    setDraftProblem("");
     setEditing(field);
   };
   const saveEdit = async () => {
     if (!editing) return;
+    const problem = profileProblem(editing, draft);
+    setDraftProblem(problem);
+    if (problem) return;
     try {
       setSaving(true);
       await updateProfile({ [editing]: draft.trim() });
       queryClient.setQueryData<Partial<Profile>>(accountKey, (old) => ({ ...old, [editing]: draft.trim() }));
       void queryClient.invalidateQueries({ queryKey: accountKey });
       setEditing(null);
-    } catch {
-      // updateProfile has already said what went wrong.
+    } catch (error) {
+      setDraftProblem(error instanceof Error ? error.message : "That was not saved. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -342,10 +360,10 @@ const SettingsPage = () => {
       </Inner>
     );
   } else if (view === "numbers") {
-    const total = requests.data?.length ?? 0;
+    const total = requestCounts.data?.all ?? 0;
     body = (
-      <Inner title="Your requests" sub={requests.isPending ? "Counting your requests…" : `${total} ${total === 1 ? "request" : "requests"} so far.`} onBack={back}>
-        <Numbers requests={requests.data ?? []} />
+      <Inner title="Your requests" sub={requestCounts.isPending ? "Counting your requests…" : `${total} ${total === 1 ? "request" : "requests"} so far.`} onBack={back}>
+        <Numbers counts={requestCounts.data ?? NO_REQUESTS} requests={sixMonths.data ?? []} />
       </Inner>
     );
   } else if (view === "alerts") {
@@ -457,7 +475,7 @@ const SettingsPage = () => {
     );
   } else {
     const vehicles = garage.data?.length;
-    const made = requests.data?.length;
+    const made = requestCounts.data?.all;
     body = (
       <>
         <div className="rq-ac-id">
@@ -570,10 +588,14 @@ const SettingsPage = () => {
               value={draft}
               placeholder={editing === "phone" ? "e.g. 9876543210" : undefined}
               aria-label={EDIT[editing].title}
-              onChange={(event) => setDraft(event.target.value)}
+              aria-invalid={Boolean(draftProblem)}
+              aria-describedby={draftProblem ? "rq-ac-problem" : undefined}
+              maxLength={editing === "name" ? 120 : editing === "phone" ? 20 : undefined}
+              onChange={(event) => { setDraft(event.target.value); setDraftProblem(""); }}
             />
           </label>
         ) : null}
+        {draftProblem ? <p id="rq-ac-problem" role="alert" className="rqf-error" style={{ margin: "-6px 0 12px" }}>{draftProblem}</p> : null}
         <button type="button" className="rq-btn rq-btn-block rq-press" disabled={saving || (editing !== "phone" && !draft.trim())} onClick={() => void saveEdit()}>{saving ? "Saving…" : "Save"}</button>
         <button type="button" className="rq-btn rq-btn-soft rq-btn-block rq-press" onClick={() => setEditing(null)}>Cancel</button>
       </Sheet>

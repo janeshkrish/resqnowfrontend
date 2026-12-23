@@ -4,7 +4,6 @@ import { Button } from "./ui/button";
 import { ArrowRight, Menu, PhoneCall, ShieldCheck, X } from "lucide-react";
 import UserMenu from "./UserMenu";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
-import { motion, AnimatePresence } from "framer-motion";
 
 const Header = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -77,24 +76,10 @@ const Header = () => {
               >
                 {item.label}
                 {active && (
-                  <motion.div
-                    layoutId="activeNavIndicator"
-                    className="absolute -bottom-1 left-0 right-0 h-[3px] rounded-full bg-[#E53935] overflow-hidden shadow-[0_2px_8px_rgba(229,57,53,0.4)]"
-                    transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                  >
+                  <div className="absolute -bottom-1 left-0 right-0 h-[3px] rounded-full bg-[#E53935] overflow-hidden shadow-[0_2px_8px_rgba(229,57,53,0.4)]">
                     {/* High-speed tracking blip running across the line */}
-                    <motion.div
-                      className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white to-transparent opacity-80"
-                      initial={{ x: "-100%" }}
-                      animate={{ x: "200%" }}
-                      transition={{ 
-                        duration: 1.5, 
-                        repeat: Infinity, 
-                        ease: "linear",
-                        repeatDelay: 0.2
-                      }}
-                    />
-                  </motion.div>
+                    <div className="rq-nav-blip absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white to-transparent opacity-80" />
+                  </div>
                 )}
               </a>
             );
@@ -146,76 +131,71 @@ const Header = () => {
       </div>
 
       {/* Mobile Menu */}
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="xl:hidden absolute top-[90px] left-4 right-4 rounded-3xl bg-white/95 backdrop-blur-xl border border-white/50 shadow-[0_8px_32px_rgba(0,0,0,0.12)] overflow-hidden"
-          >
-            <div className="container py-6 px-4 flex flex-col gap-2">
-              {navItems.map((item) => (
-                <a
-                  key={item.label}
-                  href={item.to}
-                  className={`font-bold py-4 px-4 text-base rounded-xl transition-colors ${
-                    isActive(item.activePath)
-                      ? "text-red-700 bg-red-50/80"
-                      : "text-slate-600 hover:bg-slate-50"
-                  }`}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  {item.label}
-                </a>
-              ))}
-              
-              <Link
-                  to={partnerRoute}
-                  className={`font-bold py-4 px-4 text-base rounded-xl transition-colors ${
-                    isActive("/technician")
-                      ? "text-red-700 bg-red-50/80"
-                      : "text-slate-600 hover:bg-slate-50"
-                  }`}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  Partner With Us
-              </Link>
-              <Link
-                  to="/contact"
-                  className={`font-bold py-4 px-4 text-base rounded-xl transition-colors ${
-                    isActive("/contact")
-                      ? "text-red-700 bg-red-50/80"
-                      : "text-slate-600 hover:bg-slate-50"
-                  }`}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  Contact Sales
-              </Link>
+      {mobileMenuOpen && (
+        <div
+          className="animate-in fade-in slide-in-from-top-2 duration-200 xl:hidden absolute top-[90px] left-4 right-4 rounded-3xl bg-white/95 backdrop-blur-xl border border-white/50 shadow-[0_8px_32px_rgba(0,0,0,0.12)] overflow-hidden"
+        >
+          <div className="container py-6 px-4 flex flex-col gap-2">
+            {navItems.map((item) => (
+              <a
+                key={item.label}
+                href={item.to}
+                className={`font-bold py-4 px-4 text-base rounded-xl transition-colors ${
+                  isActive(item.activePath)
+                    ? "text-red-700 bg-red-50/80"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                {item.label}
+              </a>
+            ))}
+            
+            <Link
+                to={partnerRoute}
+                className={`font-bold py-4 px-4 text-base rounded-xl transition-colors ${
+                  isActive("/technician")
+                    ? "text-red-700 bg-red-50/80"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Partner With Us
+            </Link>
+            <Link
+                to="/contact"
+                className={`font-bold py-4 px-4 text-base rounded-xl transition-colors ${
+                  isActive("/contact")
+                    ? "text-red-700 bg-red-50/80"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Contact Sales
+            </Link>
 
-              <div className="py-4 px-4 border-t border-slate-100 mt-2">
-                <UserMenu />
-              </div>
-
-              {!isLiveMapPage && (
-                <Button
-                  size="xl"
-                  className="bg-red-600 hover:bg-red-700 text-white w-full mt-2 rounded-xl shadow-lg shadow-red-600/20 font-bold"
-                  asChild
-                >
-                  <Link
-                    to="/request-service/emergency"
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    <PhoneCall className="mr-3 h-5 w-5" />
-                    Emergency SOS
-                  </Link>
-                </Button>
-              )}
+            <div className="py-4 px-4 border-t border-slate-100 mt-2">
+              <UserMenu />
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+
+            {!isLiveMapPage && (
+              <Button
+                size="xl"
+                className="bg-red-600 hover:bg-red-700 text-white w-full mt-2 rounded-xl shadow-lg shadow-red-600/20 font-bold"
+                asChild
+              >
+                <Link
+                  to="/request-service/emergency"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <PhoneCall className="mr-3 h-5 w-5" />
+                  Emergency SOS
+                </Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 };

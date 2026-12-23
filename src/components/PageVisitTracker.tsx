@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useLatestCallback } from '@/hooks/useLatestCallback';
 import { useLocation } from 'react-router-dom';
 import { apiUrl } from '@/lib/api';
 import { classifyTrafficSource } from '@/utils/trafficSource';
@@ -71,7 +72,9 @@ export function resolveLoggedInVisitor() {
         };
       }
     }
-  } catch {}
+  } catch {
+    // Unreadable saved data: count the visit without a name.
+  }
   return null;
 }
 
@@ -126,7 +129,7 @@ export function PageVisitTracker() {
     }
   };
 
-  const finalizeCurrentVisit = (page: PageState, forcedTimeSpent?: number) => {
+  const finalizeCurrentVisit = useLatestCallback((page: PageState, forcedTimeSpent?: number) => {
     try {
       const now = Date.now();
       const timeSpentSeconds =
@@ -152,7 +155,7 @@ export function PageVisitTracker() {
     } catch {
       // Fail silently
     }
-  };
+  });
 
   useEffect(() => {
     const rawPath = `${location.pathname}${location.search || ''}`;
@@ -205,7 +208,7 @@ export function PageVisitTracker() {
       user_phone: visitor?.userPhone,
       user_role: visitor?.userRole,
     });
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, finalizeCurrentVisit]);
 
   useEffect(() => {
     const handleLeave = () => {
@@ -234,7 +237,7 @@ export function PageVisitTracker() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       handleLeave();
     };
-  }, []);
+  }, [finalizeCurrentVisit]);
 
   return null;
 }

@@ -15,7 +15,7 @@ export const renderStars = (rating: number) => {
   return (
     <div className="flex items-center">
       <Star className="h-3.5 w-3.5 text-amber-500 fill-amber-500" />
-      <span className="ml-1 text-sm font-bold text-foreground">{rating}</span>
+      <span className="ml-1 text-sm font-bold text-foreground">{rating > 0 ? rating : "New"}</span>
     </div>
   );
 };

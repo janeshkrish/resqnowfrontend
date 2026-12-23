@@ -4,8 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { useRealtimeServiceRequest } from "@/hooks/useRealtimeServiceRequest";
-import { apiFetch } from "@/lib/api";
+import { useRequestEvents } from "@/hooks/useRequestEvents";
 import { activeStage, pickActiveRequest, type ActiveStage, type RequestSummary } from "@/lib/activeRequest";
+import { fetchRequestPage } from "@/lib/bookingPages";
 import { firstName, freshnessText, vehicleArt } from "@/lib/customerTracking";
 import { approachDistance, homeTrackingHeadline, phaseForStage, tripProgress } from "@/lib/homeTrip";
 import { lazyWithReload } from "@/lib/lazyWithReload";
@@ -25,13 +26,6 @@ const mapPoint = (lat: unknown, lng: unknown) => {
   const point = { lat: Number(lat), lng: Number(lng) };
   return Number.isFinite(point.lat) && Number.isFinite(point.lng) ? point : null;
 };
-
-async function fetchMyRequests(signal?: AbortSignal): Promise<RequestSummary[]> {
-  const response = await apiFetch("/api/service-requests", { signal });
-  if (!response.ok) throw new Error(`Requests failed (${response.status})`);
-  const data = await response.json();
-  return Array.isArray(data) ? data : [];
-}
 
 /** Seconds since the work started, counted while it is going on. */
 function useWorkSeconds(startedAt: string | null | undefined, counting: boolean) {
@@ -243,11 +237,14 @@ function ActiveRequestTracker({ summary, requestId }: { summary: RequestSummary 
 /** Shown at the top of home while the customer has a request in progress. */
 export default function ActiveRequestCard() {
   const { isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
+  const { live } = useRequestEvents(() => void queryClient.invalidateQueries({ queryKey: ["home", "my-requests"] }));
   const { data } = useQuery({
     queryKey: ["home", "my-requests"],
-    queryFn: ({ signal }) => fetchMyRequests(signal),
+    // The smallest page: it always holds every request that is still open.
+    queryFn: async ({ signal }): Promise<RequestSummary[]> => (await fetchRequestPage({ limit: 1 }, signal)).items,
     enabled: isAuthenticated,
-    refetchInterval: 15_000,
+    refetchInterval: live ? 60_000 : 15_000,
     staleTime: 10_000,
   });
 

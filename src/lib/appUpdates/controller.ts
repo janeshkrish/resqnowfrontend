@@ -1,7 +1,8 @@
-import { parseRelease } from './client';
 import type { AndroidRelease, AppUpdater, ReleaseOffer, UpdateSnapshot } from './types';
 export type UpdateView={snapshot:UpdateSnapshot|null;offer:AndroidRelease|null;checking:boolean;message:string};
 interface Dependencies {bridge:AppUpdater;offer:()=>Promise<ReleaseOffer>;now:()=>number;isSafe:()=>boolean;confirmSafe:()=>Promise<boolean>;changed:(state:UpdateView)=>void}
+// The strict check of an update's details comes with a big library, and only the Android app updates itself.
+const readRelease=async(value:unknown):Promise<AndroidRelease>=>(await import('./client')).parseRelease(value);
 export class UpdateController {
   private view:UpdateView={snapshot:null,offer:null,checking:false,message:''};
   private disposed=false;private checking:Promise<void>|null=null;private lastSuccess:number|null=null;private lastFailure:number|null=null;private safetyEpoch=0;private actionBusy=false;
@@ -22,7 +23,7 @@ export class UpdateController {
       if(!force&&this.lastSuccess!==null&&now>=this.lastSuccess&&now-this.lastSuccess<21600000)return;
       const response=await this.d.offer();if(this.disposed)return;
       this.lastSuccess=this.d.now();this.lastFailure=null;
-      const release=response.state==='ready'?parseRelease(response.release):null;
+      const release=response.state==='ready'?await readRelease(response.release):null;if(this.disposed)return;
       const eligible=release&&release.versionCode>s.installedVersionCode&&release.minSdk<=s.sdkVersion;
       this.emit({offer:eligible?release:null,message:''});
       if(eligible&&(!s.release||s.release.versionCode<release.versionCode)&&!['installing','downloading','verifying','queued'].includes(s.phase)){
@@ -35,7 +36,7 @@ export class UpdateController {
   download(allowMetered=false){return this.action(async()=>{
     const s=await this.sync();if(this.disposed||!s.enabled)return;
     const candidate=[s.release,this.view.offer].filter((r):r is AndroidRelease=>Boolean(r)).sort((a,b)=>b.versionCode-a.versionCode)[0];
-    if(candidate&&candidate.versionCode>s.installedVersionCode){this.receive(await this.d.bridge.scheduleDownload({release:parseRelease(candidate),allowMetered}));this.emit({message:''});}
+    if(candidate&&candidate.versionCode>s.installedVersionCode){this.receive(await this.d.bridge.scheduleDownload({release:await readRelease(candidate),allowMetered}));this.emit({message:''});}
   });}
   cancel(){this.invalidateSafety();return this.action(async()=>{this.receive(await this.d.bridge.cancelDownload());this.emit({message:''});});}
   invalidateSafety(){this.safetyEpoch++;void this.d.bridge.cancelInstallPreparation().catch(()=>{});}

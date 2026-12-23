@@ -29,18 +29,35 @@ const earlier = (): Request[] => [
   done(5431, "battery", "Hyundai i20", "car", "2026-09-19", "Arun", true),
 ];
 
-type Options = { requests?: Request[]; alerts?: "default" | "granted"; failAfterFirst?: boolean };
+type Options = { requests?: Request[]; alerts?: "default" | "granted"; paged?: boolean };
 
-async function openActivity(page: Page, { requests = [onTheWay(), ...earlier()], alerts = "granted", failAfterFirst = false }: Options = {}) {
+/** One page of a long list of finished requests, the way the server sends it. */
+function onePage(requests: Request[], query: URLSearchParams) {
+  const isOff = (request: Request) => request.status === "cancelled";
+  const show = query.get("show");
+  const part = requests.filter((request) => (show === "cancelled" ? isOff(request) : show === "past-done" ? !isOff(request) : true));
+  const from = query.get("before") ? part.findIndex((request) => String(request.id) === query.get("before")) + 1 : 0;
+  const items = part.slice(from, from + Number(query.get("limit")));
+  const cancelled = requests.filter(isOff).length;
+  return {
+    items, next: from + items.length < part.length ? String(items[items.length - 1].id) : null,
+    ...(!from && { counts: { all: requests.length, past: requests.length, done: requests.length - cancelled, cancelled } }),
+  };
+}
+
+async function openActivity(page: Page, { requests = [onTheWay(), ...earlier()], alerts = "granted", paged = false }: Options = {}) {
   const calls: string[] = [];
   const errors: string[] = [];
-  let lists = 0;
+  const connection = { down: false };
   page.on("pageerror", (error) => errors.push(error.message));
   // A signed-in customer: the test token only ever reaches the mocked API below.
   await page.addInitScript((permission) => {
     localStorage.setItem("resqnow_user_token", "e2e-customer-token");
     // The phone's own answer about alerts, so the test does not depend on the browser's.
-    const asked = { permission, requestPermission: async () => { asked.permission = "granted"; return "granted"; } };
+    // Like a real one, it says yes only when the person taps: the app also asks by itself after sign-in.
+    let tapped = false;
+    window.addEventListener("pointerdown", () => { tapped = true; }, true);
+    const asked = { permission, requestPermission: async () => { if (tapped) asked.permission = "granted"; return asked.permission; } };
     Object.defineProperty(window, "Notification", { configurable: true, writable: true, value: asked });
   }, alerts);
   await page.route((url) => url.hostname === "api.e2e.test", async (route) => {
@@ -51,8 +68,7 @@ async function openActivity(page: Page, { requests = [onTheWay(), ...earlier()],
     if (method !== "GET") calls.push(`${method} ${url.pathname} ${request.postData() ?? ""}`.trim());
     if (url.pathname === "/api/auth/me") return reply(200, { id: 41, name: "Asha", email: "asha@example.test", isVerified: true });
     if (url.pathname === "/api/service-requests" && method === "GET") {
-      lists += 1;
-      return failAfterFirst && lists > 1 ? reply(500, {}) : reply(200, requests);
+      return connection.down ? reply(500, {}) : reply(200, paged ? onePage(requests, url.searchParams) : requests);
     }
     if (url.pathname === "/api/users/reviews" && method === "POST") {
       const body = JSON.parse(request.postData() || "{}");
@@ -63,7 +79,7 @@ async function openActivity(page: Page, { requests = [onTheWay(), ...earlier()],
     return reply(404, {});
   });
   await page.goto("/my-requests");
-  return { calls, errors };
+  return { calls, errors, connection };
 }
 
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -161,6 +177,30 @@ test("See all shows every earlier request, by month, with filters", async ({ pag
   expect(errors).toEqual([]);
 });
 
+test("a long history loads a page at a time as the customer scrolls", async ({ page }) => {
+  const many = Array.from({ length: 75 }, (_, index) => {
+    const request = done(9000 - index, "battery", `Car ${75 - index}`, "car", new Date(Date.UTC(2026, 9, 1) - index * 86_400_000).toISOString().slice(0, 10), "Ravi", true);
+    return index % 25 === 24 ? { ...request, status: "cancelled" } : request;
+  });
+  const { errors } = await openActivity(page, { requests: many, paged: true });
+  const asked: string[] = [];
+  page.on("request", (request) => { const url = new URL(request.url()); if (url.pathname === "/api/service-requests" && url.searchParams.has("show")) asked.push(url.search); });
+  await expect(page.getByText("75 requests so far")).toBeVisible();
+  await page.getByRole("button", { name: "See all 75" }).click();
+  await expect(page.locator(".rq-av-row")).toHaveCount(30);
+  await shot(page, "long");
+  await page.locator(".rq-av-row").last().scrollIntoViewIfNeeded();
+  await expect(page.locator(".rq-av-row")).toHaveCount(60);
+  await page.locator(".rq-av-row").last().scrollIntoViewIfNeeded();
+  await expect(page.locator(".rq-av-row")).toHaveCount(75);
+  await expect(page.getByText("That’s every request you’ve made.")).toBeAttached();
+  expect(asked).toEqual(["?limit=30&show=past", "?limit=30&show=past&before=8971", "?limit=30&show=past&before=8941"]);
+  await page.getByRole("radio", { name: "Cancelled 3" }).click();
+  await expect(page.locator(".rq-av-row")).toHaveCount(3);
+  expect(await noSideScroll(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test("two requests at once: payment due, and still finding a technician", async ({ page }) => {
   const { errors } = await openActivity(page, { requests: [paymentDue(), finding(), ...earlier()] });
 
@@ -203,7 +243,7 @@ test("nothing in progress, and a customer with no requests at all", async ({ pag
 });
 
 test("alerts can be turned on from the page, and a dropped connection is said plainly", async ({ page }) => {
-  const { errors } = await openActivity(page, { alerts: "default", failAfterFirst: true });
+  const { errors, connection } = await openActivity(page, { alerts: "default" });
 
   await expect(page.getByText("Get an alert when help arrives")).toBeVisible();
   // The prompt takes a little room, so one earlier request fewer is shown.
@@ -214,7 +254,10 @@ test("alerts can be turned on from the page, and a dropped connection is said pl
   expect(await page.evaluate(() => Notification.permission)).toBe("granted");
 
   // The next refresh fails: the page keeps what it has and says it is reconnecting.
+  connection.down = true;
   await expect(page.getByText("Reconnecting…")).toBeVisible();
   await expect(page.getByRole("article", { name: "Lockout: Arun is on the way" })).toBeVisible();
+  connection.down = false;
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

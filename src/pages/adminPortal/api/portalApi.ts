@@ -237,7 +237,26 @@ export const updateTechnicianProfile = async (id: RecordId, payload: Record<stri
 export const approveTechnician = async (id: RecordId, reason: string) => (await rootApi.patch(`/technicians/${id}/approve`, { reason })).data;
 export const rejectTechnician = async (id: RecordId, reason: string) => (await rootApi.patch(`/technicians/${id}/reject`, { reason })).data;
 export const listPendingTechnicians = async () => (await rootApi.get<unknown>("/technicians/pending")).data;
-export const listAllTechniciansRaw = async () => (await rootApi.get<unknown>("/technicians/list")).data;
+
+export type ApplicationStatus = "pending" | "approved" | "rejected";
+export type ApplicationPage = { items: Record<string, unknown>[]; counts: Record<ApplicationStatus, number>; next: number | null };
+export const APPLICATIONS_PER_PAGE = 50;
+export const applicationStatus = (row: Record<string, unknown>): ApplicationStatus =>
+  row.verification_status === "verified" ? "approved" : row.verification_status === "rejected" ? "rejected" : "pending";
+
+/** One page of the full sign-up forms: those who wait, longest waiting first; the others newest first. */
+export async function listApplications(status: ApplicationStatus, page: number): Promise<ApplicationPage> {
+  const limit = APPLICATIONS_PER_PAGE;
+  const { data } = await rootApi.get<unknown>("/technicians/list", { params: { status, limit, page } });
+  if (Array.isArray(data)) {
+    // A server from before the pages answers with everyone.
+    const rows = data as Record<string, unknown>[];
+    const count = (key: ApplicationStatus) => rows.filter((row) => applicationStatus(row) === key).length;
+    return { items: rows.filter((row) => applicationStatus(row) === status), counts: { pending: count("pending"), approved: count("approved"), rejected: count("rejected") }, next: null };
+  }
+  const answer = data as { items: Record<string, unknown>[]; total: number; counts: ApplicationPage["counts"] };
+  return { items: answer.items, counts: answer.counts, next: page * limit < answer.total ? page + 1 : null };
+}
 
 export type PricingTemplate = {
   services: { id: RecordId; service_name: string; service_slug?: string }[];

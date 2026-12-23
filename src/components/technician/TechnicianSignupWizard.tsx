@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import LocationDetector, { type LocationState } from "./LocationDetector";
 import DynamicPricingStep, { type PricingTemplate } from "./DynamicPricingStep";
-import { technicianAuthService, technicianSignupSchema, technicianWithShopPinSchema, type TechnicianFormValues, type TechnicianFormInput } from "@/services/technicianAuthService";
+import { technicianAuthService } from "@/services/technicianAuthService";
+import { technicianSignupSchema, technicianWithShopPinSchema, type TechnicianFormValues, type TechnicianFormInput } from "@/services/technicianSignupSchema";
 import { technicianAdminService } from "@/services/technicianAdminService";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";

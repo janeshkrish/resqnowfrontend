@@ -477,7 +477,15 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
     if (p === "/api/upload" && method === "POST") return reply(200, { url: "/uploads/technicians/shop-front.jpg" });
     if (p === "/api/technicians/create" && method === "POST") return reply(201, { id: "77", status: (body as { status?: string })?.status || "pending" });
     if (p === "/api/technicians/42/profile" && method === "PUT") return reply(200, { success: true, id: "42" });
-    if (p === "/api/technicians/list") return reply(200, w.applicants);
+    if (p === "/api/technicians/list") {
+      const query = url.searchParams;
+      const stage = (row: { status?: unknown }) => (["approved", "rejected"].includes(String(row.status)) ? String(row.status) : "pending");
+      const rows = w.applicants.filter((row) => stage(row) === query.get("status"));
+      const limit = Number(query.get("limit"));
+      const page = Number(query.get("page"));
+      const count = (key: string) => w.applicants.filter((row) => stage(row) === key).length;
+      return reply(200, { items: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, counts: { pending: count("pending"), approved: count("approved"), rejected: count("rejected") } });
+    }
     if (p === "/api/admin/portal/join-requests") return reply(200, { rows: w.joinRequests });
     if (/^\/api\/admin\/portal\/join-requests\/[^/]+\/decision$/.test(p) && method === "POST") {
       const id = p.split("/")[5];

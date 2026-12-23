@@ -13,10 +13,10 @@ describe("Firebase phone configuration", () => {
     vi.stubEnv("VITE_FIREBASE_PROJECT_ID", "fixture");
     vi.stubEnv("VITE_FIREBASE_APP_ID", "fixture-app");
     vi.stubEnv("VITE_FIREBASE_MESSAGING_SENDER_ID", "");
-    const firebase = await import("./firebase");
+    const firebase = await import("./firebaseConfig");
     expect(firebase.hasFirebaseAuthConfig).toBe(true);
     expect(firebase.hasFirebaseConfig).toBe(false);
-    expect(firebase.createFirebaseApp()).not.toBeNull();
+    expect((await import("./firebaseApp")).createFirebaseApp()).not.toBeNull();
   });
 
   it("rejects phone configuration without an auth domain", async () => {
@@ -26,7 +26,7 @@ describe("Firebase phone configuration", () => {
     vi.stubEnv("VITE_FIREBASE_PROJECT_ID", "fixture");
     vi.stubEnv("VITE_FIREBASE_APP_ID", "fixture-app");
     vi.stubEnv("VITE_FIREBASE_MESSAGING_SENDER_ID", "123");
-    const firebase = await import("./firebase");
+    const firebase = await import("./firebaseConfig");
     expect(firebase.hasFirebaseAuthConfig).toBe(false);
     expect(firebase.hasFirebaseConfig).toBe(true);
   });

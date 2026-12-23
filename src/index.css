@@ -9167,3 +9167,8 @@ a.lg-go { box-sizing: border-box; color: #FFFFFF; }
 @keyframes rqUpdIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
 @keyframes rqUpdToast { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rq-upd-banner, .rq-upd-toast { animation: none; } }
+
+/* The light that runs along the line under the open page in the website's header. */
+.rq-nav-blip { animation: rq-nav-blip 1.7s linear infinite; }
+@keyframes rq-nav-blip { from { transform: translateX(-100%); } 88%, to { transform: translateX(200%); } }
+@media (prefers-reduced-motion: reduce) { .rq-nav-blip { animation: none; opacity: 0; } }

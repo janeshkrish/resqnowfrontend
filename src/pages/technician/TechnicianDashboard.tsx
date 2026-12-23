@@ -44,6 +44,7 @@ import {
 import { isTowingTechnician as isTowingTechnicianRole } from "@/utils/technicianRole";
 import { useTechnicianJob } from "@/contexts/TechnicianJobContext";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
+import { pollWhileVisible, useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { getTowingAction } from "@/lib/towingActionState";
 import {
   getTechnicianActiveJobNavigation,
@@ -52,6 +53,10 @@ import {
 import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
 import type { FleetVehicle, FleetVehicleInput, TeamEmployee, TeamEmployeeInput } from "@/types/towingManagement";
+
+// The newest jobs, and every open one however old it is.
+const JOBS_PATH = "/api/technicians/requests?limit=50";
+const isOver = (job: any) => ["paid", "completed", "closed", "cancelled", "rejected"].includes(normalizeTechnicianStatus(job?.status));
 
 const TechnicianDashboard = () => {
   const { technician, isOnline, setIsOnline, isLoading } = useTechnicianAuth();
@@ -104,6 +109,7 @@ const TechnicianDashboard = () => {
   const JOB_TAKEN_MESSAGE = "This job has already been taken by another technician.";
 
   const socketRef = useRef<Socket | null>(null);
+  const [socketLive, setSocketLive] = useState(false);
   const trackingInterval = useRef<NodeJS.Timeout | null>(null);
   const trackingWanted = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -497,81 +503,76 @@ const TechnicianDashboard = () => {
   }, [activeJob, isOnline, startLocationTracking]);
   useEffect(() => () => stopLocationTracking(), []);
 
-  // Initialize Socket and Status
-  useEffect(() => {
-    if (!technician) return;
+  // Status, stats and lists: at the start, and again from time to time (seldom while the socket brings the changes).
+  const fetchData = useLatestCallback(async () => {
+    try {
+      const [meRes, statsRes, historyRes, earningsRes, reviewsRes, notificationsRes, financialsRes, walletRes] = await Promise.all([
+        apiFetch("/api/technicians/me", { technician: true }),
+        apiFetch("/api/technicians/dashboard-stats", { technician: true }),
+        apiFetch(JOBS_PATH, { technician: true }),
+        apiFetch("/api/technicians/earnings-history", { technician: true }),
+        apiFetch("/api/technicians/me/reviews", { technician: true }),
+        apiFetch("/api/technicians/me/notifications", { technician: true }),
+        apiFetch("/api/technicians/me/financials", { technician: true }),
+        apiFetch("/api/technicians/me/wallet", { technician: true })
+      ]);
 
-    // Fetch initial status, active job and stats
-    const fetchData = async () => {
-      try {
-        const [meRes, statsRes, historyRes, earningsRes, reviewsRes, notificationsRes, financialsRes, walletRes] = await Promise.all([
-          apiFetch("/api/technicians/me", { technician: true }),
-          apiFetch("/api/technicians/dashboard-stats", { technician: true }),
-          apiFetch("/api/technicians/requests", { technician: true }),
-          apiFetch("/api/technicians/earnings-history", { technician: true }),
-          apiFetch("/api/technicians/me/reviews", { technician: true }),
-          apiFetch("/api/technicians/me/notifications", { technician: true }),
-          apiFetch("/api/technicians/me/financials", { technician: true }),
-          apiFetch("/api/technicians/me/wallet", { technician: true })
-        ]);
-
-        let meData = null;
-        if (meRes.ok) {
-          meData = await meRes.json();
-          setDashboardTechnician(meData);
-          applyOnline(!!meData.is_active);
-          if (meData.latitude && meData.longitude) {
-            setCurrentLocation({ lat: meData.latitude, lng: meData.longitude });
-          }
+      let meData = null;
+      if (meRes.ok) {
+        meData = await meRes.json();
+        setDashboardTechnician(meData);
+        applyOnline(!!meData.is_active);
+        if (meData.latitude && meData.longitude) {
+          setCurrentLocation({ lat: meData.latitude, lng: meData.longitude });
         }
-
-        if (statsRes.ok) {
-          const statsData = await statsRes.json();
-          setStats({
-            jobs: statsData.completedJobs || 0,
-            earnings: statsData.totalEarnings || 0,
-            today: statsData.todayEarnings || 0
-          });
-        }
-
-        if (historyRes.ok) {
-          const data = await historyRes.json();
-          setJobHistory(Array.isArray(data) ? data : []);
-        }
-
-        if (earningsRes.ok) {
-          const data = await earningsRes.json();
-          setEarningsHistory(Array.isArray(data) ? data : []);
-        }
-
-        if (reviewsRes.ok) {
-          const data = await reviewsRes.json();
-          setReviews(Array.isArray(data) ? data : []);
-        }
-
-        if (notificationsRes.ok) {
-          const data = await notificationsRes.json();
-          setNotifications(Array.isArray(data) ? data : []);
-        }
-
-        if (financialsRes && financialsRes.ok) {
-          const data = await financialsRes.json();
-          setFinancials(data);
-        }
-
-        if (walletRes && walletRes.ok) {
-          const data = await walletRes.json();
-          setWalletSummary(data);
-        }
-      } catch (err) {
-        console.error("Failed to fetch dashboard data", err);
       }
-    };
 
-    fetchData();
-    const refreshInterval = setInterval(fetchData, 15000);
-    return () => clearInterval(refreshInterval);
-  }, [technician, applyOnline]); // Close fetch effect
+      if (statsRes.ok) {
+        const statsData = await statsRes.json();
+        setStats({
+          jobs: statsData.completedJobs || 0,
+          earnings: statsData.totalEarnings || 0,
+          today: statsData.todayEarnings || 0
+        });
+      }
+
+      if (historyRes.ok) {
+        const data = await historyRes.json();
+        setJobHistory(Array.isArray(data) ? data : []);
+      }
+
+      if (earningsRes.ok) {
+        const data = await earningsRes.json();
+        setEarningsHistory(Array.isArray(data) ? data : []);
+      }
+
+      if (reviewsRes.ok) {
+        const data = await reviewsRes.json();
+        setReviews(Array.isArray(data) ? data : []);
+      }
+
+      if (notificationsRes.ok) {
+        const data = await notificationsRes.json();
+        setNotifications(Array.isArray(data) ? data : []);
+      }
+
+      if (financialsRes && financialsRes.ok) {
+        const data = await financialsRes.json();
+        setFinancials(data);
+      }
+
+      if (walletRes && walletRes.ok) {
+        const data = await walletRes.json();
+        setWalletSummary(data);
+      }
+    } catch (err) {
+      console.error("Failed to fetch dashboard data", err);
+    }
+  });
+  useEffect(() => {
+    if (technician) void fetchData();
+  }, [technician, fetchData]);
+  useLiveRefresh(fetchData, { enabled: Boolean(technician), live: socketLive, everyMs: 15_000, liveMs: 60_000 });
 
   // Socket Effect
   useEffect(() => { // Start socket effect
@@ -586,8 +587,10 @@ const TechnicianDashboard = () => {
     });
     socketRef.current = socket;
 
+    socket.on("disconnect", () => setSocketLive(false));
     socket.on("connect", () => {
       console.log("Socket connected");
+      setSocketLive(true);
       if (technician?.id) {
         // Correct event name to join room
         socket.emit("join_technician_room", technician.id);
@@ -798,7 +801,7 @@ const TechnicianDashboard = () => {
       // Fetch updated job list
       try {
         const [jobListRes, notificationsRes] = await Promise.all([
-          apiFetch("/api/technicians/requests", { technician: true }),
+          apiFetch(JOBS_PATH, { technician: true }),
           apiFetch("/api/technicians/me/notifications", { technician: true }),
         ]);
 
@@ -810,7 +813,8 @@ const TechnicianDashboard = () => {
               const nextSig = JSON.stringify((updatedJobs || []).map((j: any) => `${j.id}:${j.status}:${j.updated_at || j.created_at}`));
               if (prevSig !== nextSig) {
                 const prevIds = new Set((prev || []).map((j: any) => String(j.id)));
-                const newJobs = updatedJobs.filter((j: any) => !prevIds.has(String(j.id)));
+                // An old job can move into the newest ones again when another one leaves the list.
+                const newJobs = updatedJobs.filter((j: any) => !prevIds.has(String(j.id)) && !isOver(j));
                 if (newJobs.length > 0) {
                   toast.info(`${newJobs.length} new request(s) available!`);
                 }
@@ -893,7 +897,7 @@ const TechnicianDashboard = () => {
           const [activeJobRes, statsRes, historyRes, financialsRes, notificationsRes, walletRes] = await Promise.all([
             apiFetch("/api/technicians/me/active-job", { technician: true }),
             apiFetch("/api/technicians/dashboard-stats", { technician: true }),
-            apiFetch("/api/technicians/requests", { technician: true }),
+            apiFetch(JOBS_PATH, { technician: true }),
             apiFetch("/api/technicians/me/financials", { technician: true }),
             apiFetch("/api/technicians/me/notifications", { technician: true }),
             apiFetch("/api/technicians/me/wallet", { technician: true }),
@@ -941,11 +945,11 @@ const TechnicianDashboard = () => {
       socket.on(eventName, handleStatusUpdate);
     });
 
-    // Polling fallback: Check for new jobs every 10 seconds if socket is not reliable
-    const pollInterval = setInterval(async () => {
-      if (isOnlineRef.current || !!activeJobIdRef.current) {
+    // While the socket is down: look for new jobs every 10 seconds.
+    const stopPolling = pollWhileVisible(async () => {
+      if (!socket.connected && (isOnlineRef.current || !!activeJobIdRef.current)) {
         try {
-          const jobListRes = await apiFetch("/api/technicians/requests", { technician: true });
+          const jobListRes = await apiFetch(JOBS_PATH, { technician: true });
           if (jobListRes.ok) {
             const updatedJobs = await jobListRes.json();
             if (Array.isArray(updatedJobs)) {
@@ -963,7 +967,7 @@ const TechnicianDashboard = () => {
           console.warn('Polling failed:', err);
         }
       }
-    }, 10000); // Poll every 10 seconds
+    }, 10_000);
 
     return () => {
       socket.off("job:assigned", handleAssignedJob);
@@ -982,7 +986,8 @@ const TechnicianDashboard = () => {
       socket.off("technician:new_review");
       stopAlertSound();
       socket.disconnect();
-      clearInterval(pollInterval);
+      setSocketLive(false);
+      stopPolling();
     };
   }, [technician?.id, refreshActiveJob, clearAcceptedJobId, applyActiveJob, normalizeIncomingAssignedJob, startLocationTracking]); // Close socket effect
 

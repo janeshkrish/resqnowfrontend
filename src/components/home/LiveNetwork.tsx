@@ -12,7 +12,8 @@ type PublicStats = {
   generatedAt: string;
 };
 
-const REFRESH_MS = 30_000;
+// The server counts these afresh every five minutes.
+const REFRESH_MS = 5 * 60_000;
 const COUNT_UP_MS = 1200;
 
 async function fetchPublicStats(signal?: AbortSignal): Promise<PublicStats> {

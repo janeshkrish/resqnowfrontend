@@ -9,7 +9,8 @@ import {
   type User,
 } from "firebase/auth";
 
-import { createFirebaseApp, hasFirebaseAuthConfig } from "@/lib/firebase";
+import { createFirebaseApp } from "@/lib/firebaseApp";
+import { hasFirebaseAuthConfig } from "@/lib/firebaseConfig";
 
 // Firebase sends the SMS code and checks it. Its session is kept in memory only: once the
 // app has its own ResQNow login token, the Firebase side is no longer needed.

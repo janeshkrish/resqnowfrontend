@@ -5,6 +5,7 @@ import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { TechPage, TechSheet } from "@/components/technician/app/TechUi";
 import { useSocket } from "@/contexts/SocketContext";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { apiFetch } from "@/lib/api";
 import { serviceArt } from "@/lib/services";
 import { techDate, techDayLabel, techRupees, techServiceName, techTime, techWeekday, useTechText } from "@/lib/technicianLanguage";
@@ -68,7 +69,7 @@ const nextIdempotencyKey = () =>
 
 const TechnicianEarningsPage = () => {
   const { technician, token } = useTechnicianAuth();
-  const { socket } = useSocket();
+  const { socket, isConnected } = useSocket();
   const { lang, t } = useTechText();
   const [takeOpen, setTakeOpen] = useState(false);
   const [earningsHistory, setEarningsHistory] = useState<EarningsHistoryPoint[]>([]);
@@ -162,11 +163,7 @@ const TechnicianEarningsPage = () => {
     if (technician && token) void fetchEarnings();
   }, [technician, token, fetchEarnings]);
 
-  useEffect(() => {
-    if (!technician || !token) return;
-    const id = setInterval(() => void fetchEarnings(), 20000);
-    return () => clearInterval(id);
-  }, [technician, token, fetchEarnings]);
+  useLiveRefresh(fetchEarnings, { enabled: Boolean(technician && token), live: isConnected, everyMs: 20_000, liveMs: 60_000 });
 
   useEffect(() => {
     if (!socket || !technician?.id) return;

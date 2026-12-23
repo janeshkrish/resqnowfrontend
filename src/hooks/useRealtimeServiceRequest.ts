@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch, apiUrl, FRONTEND_ONLY_MODE } from '@/lib/api';
 import { toast } from 'sonner';
 import { useSocket } from '@/contexts/SocketContext';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import {
   deriveTrackingFreshness,
   type TrackingFreshness,
@@ -116,6 +117,8 @@ const TOWING_STATUS_EVENTS = [
 // for the technician's live coordinate. A modest interval avoids a 2-second
 // request fetch per customer while still recovering missed status transitions.
 const REQUEST_STATUS_POLL_MS = 10_000;
+// With the live connection the server sends every change; this only catches one that was missed.
+const REQUEST_STATUS_LIVE_POLL_MS = 30_000;
 
 const normalizeRequestData = (data: any): RequestData => {
   const paymentDetails = resolveServiceRequestPaymentDetails(data);
@@ -588,26 +591,14 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
 
   // Status-only recovery. `fetchRequest` preserves a newer realtime coordinate,
   // so Socket.IO remains the customer map's authoritative live-location feed.
-  useEffect(() => {
-    const normalizedStatus = String(request?.status || "").trim().toLowerCase();
-    const normalizedPaymentStatus = String(request?.payment_status || "").trim().toLowerCase();
-    if (
-      !requestId ||
-      loadError === "not_found" ||
-      normalizedStatus === "paid" ||
-      normalizedStatus === "completed" ||
-      normalizedPaymentStatus === "paid" ||
-      normalizedPaymentStatus === "completed"
-    ) {
-      return;
-    }
-
-    const interval = setInterval(() => {
-      fetchRequest();
-    }, REQUEST_STATUS_POLL_MS);
-
-    return () => clearInterval(interval);
-  }, [requestId, request?.status, request?.payment_status, loadError, fetchRequest]);
+  const isOver = [request?.status, request?.payment_status]
+    .some((status) => ["paid", "completed"].includes(String(status || "").trim().toLowerCase()));
+  useLiveRefresh(fetchRequest, {
+    enabled: Boolean(requestId) && loadError !== "not_found" && !isOver,
+    live: isConnected,
+    everyMs: REQUEST_STATUS_POLL_MS,
+    liveMs: REQUEST_STATUS_LIVE_POLL_MS,
+  });
 
   const refresh = () => {
     setIsLoading(true);

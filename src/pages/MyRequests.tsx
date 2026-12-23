@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { LoadMore } from "@/components/LoadMore";
 import PageLoading from "@/components/loading/PageLoading";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import TechnicianRatingDialog from "@/components/rating/TechnicianRatingDialog";
 import { toast } from "@/components/ui/sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
+import { useRequestEvents } from "@/hooks/useRequestEvents";
 import {
   askAgainPath,
   callHref,
@@ -19,9 +22,9 @@ import {
   stageOf,
   wasCancelled,
 } from "@/lib/activity";
-import { apiFetch } from "@/lib/api";
+import { PAGE_SIZE, fetchRequestPage, joinPages, type Show } from "@/lib/bookingPages";
 import { firstName } from "@/lib/customerTracking";
-import { newestFirst, requestClock, requestDay, requestId, requestTime, type MyRequest } from "@/lib/myRequests";
+import { MY_REQUESTS_KEY, newestFirst, requestClock, requestDay, requestId, requestTime, type MyRequest } from "@/lib/myRequests";
 import { serviceArt, serviceName } from "@/lib/services";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +32,12 @@ const KNOWN_STATES = ["pending", "accepted", "technician_assigned", "on_the_way"
 const STEPS = ["On the way", "At vehicle", "Done"];
 
 type Shown = "all" | "done" | "cancelled";
+// "All" here means every earlier request; the ones in progress stay on Activity.
+const SHOWN: Record<Shown, Show> = { all: "past", done: "past-done", cancelled: "cancelled" };
+
+// How often the list is asked for again. The live connection brings changes at once; this is for when it is down.
+const REFRESH_MS = 30_000;
+const REFRESH_WAITING_MS = 5_000;
 
 /** The service's picture on its soft tile; a plain spanner when the request is for something we have no picture of. */
 function Art({ request, small = false }: { request: MyRequest; small?: boolean }) {
@@ -42,45 +51,41 @@ function Art({ request, small = false }: { request: MyRequest; small?: boolean }
 
 /**
  * Activity (/my-requests): what is happening now, the technicians still to rate, and the latest earlier
- * requests, on one screen. "See all" opens every earlier request.
+ * requests, on one screen. "See all" opens every earlier request, a page at a time.
  */
 const MyRequests = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [requests, setRequests] = useState<MyRequest[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isConnected, setIsConnected] = useState(false);
+  const queryClient = useQueryClient();
+  const [rated, setRated] = useState<string[]>([]);
   const [alertsDismissed, setAlertsDismissed] = useState(false);
   const [shown, setShown] = useState<Shown>("all");
   const [rating, setRating] = useState<{ request: MyRequest; stars: number } | null>(null);
   const { permission, isSupported, requestPermission } = usePushNotifications();
 
-  useEffect(() => {
-    if (!user) return;
-
-    const fetchRequests = async () => {
-      try {
-        const res = await apiFetch("/api/service-requests");
-        if (!res.ok) throw new Error("Failed to fetch");
-        const data = await res.json();
-        setRequests((Array.isArray(data) ? data : []).map((req: MyRequest) => ({ ...req, has_review: !!req.has_review })));
-        setIsConnected(true);
-      } catch (error) {
-        console.error("Error fetching requests:", error);
-        toast.error("Failed to load your requests");
-        setIsConnected(false);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchRequests();
-    // Poll every 2 seconds to keep request progress updates near real-time.
-    const intervalId = setInterval(fetchRequests, 2000);
-    return () => clearInterval(intervalId);
-  }, [user]);
+  const listKey = [...MY_REQUESTS_KEY, "pages", user?.id];
+  const { live } = useRequestEvents(() => void queryClient.invalidateQueries({ queryKey: listKey }));
+  const recent = useQuery({
+    queryKey: [...listKey, "recent"],
+    queryFn: ({ signal }) => fetchRequestPage({ limit: PAGE_SIZE }, signal),
+    enabled: Boolean(user),
+    refetchInterval: ({ state }) => (!live && state.data?.items.some(isInProgress) ? REFRESH_WAITING_MS : REFRESH_MS),
+  });
+  const wantsAll = searchParams.get("view") === "all";
+  const list = useInfiniteQuery({
+    queryKey: [...listKey, "earlier", shown],
+    queryFn: ({ pageParam, signal }) => fetchRequestPage({ limit: PAGE_SIZE, show: SHOWN[shown], before: pageParam }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next,
+    enabled: Boolean(user) && wantsAll,
+    staleTime: REFRESH_MS,
+  });
+  // A rating just sent shows at once, before the list is read again.
+  const withRating = (request: MyRequest): MyRequest => (rated.includes(requestId(request)) ? { ...request, has_review: true } : request);
+  const requests = (recent.data?.items ?? []).map(withRating);
+  const isConnected = recent.failureCount === 0 && !recent.isError;
 
   const open = (request: MyRequest) => {
     if (!requestId(request).trim()) {
@@ -101,9 +106,10 @@ const MyRequests = () => {
 
   const active = newestFirst(requests.filter(isInProgress));
   const earlier = newestFirst(requests.filter(isEarlier));
+  const earlierCount = Math.max(earlier.length, recent.data?.counts?.past ?? 0);
   const toRate = earlier.filter(canRate).slice(0, 3);
   const showAlerts = isSupported && permission === "default" && !alertsDismissed;
-  const viewingAll = searchParams.get("view") === "all" && earlier.length > 0;
+  const viewingAll = wantsAll && earlierCount > 0;
 
   const detailOf = (request: MyRequest) => [serviceName(request.service_type), request.vehicle_model, requestDay(request)].filter(Boolean).join(" · ");
 
@@ -129,14 +135,22 @@ const MyRequests = () => {
   };
 
   let body;
-  if (isLoading) {
+  if (recent.isPending) {
     body = <PageLoading shape="list" label="Loading your requests" />;
+  } else if (!recent.data) {
+    body = (
+      <>
+        <h1 className="rq-pg-h1">Couldn’t load your <em>requests</em></h1>
+        <p className="rq-pg-sub">Check your internet connection and try again.</p>
+        <button type="button" className="rq-btn rq-btn-block rq-press" disabled={recent.isFetching} onClick={() => void recent.refetch()}><MaterialSymbol name="refresh" />Try again</button>
+      </>
+    );
   } else if (viewingAll) {
-    const picked = earlier.filter((request) => shown === "all" || (shown === "cancelled" ? wasCancelled(request) : !wasCancelled(request)));
-    const cancelledCount = earlier.filter(wasCancelled).length;
+    const picked = joinPages(list.data?.pages).map(withRating);
+    const cancelledCount = recent.data.counts?.cancelled ?? 0;
     const chips: { id: Shown; name: string; count: number }[] = [
-      { id: "all", name: "All", count: earlier.length },
-      { id: "done", name: "Completed", count: earlier.length - cancelledCount },
+      { id: "all", name: "All", count: earlierCount },
+      { id: "done", name: "Completed", count: earlierCount - cancelledCount },
       { id: "cancelled", name: "Cancelled", count: cancelledCount },
     ];
     body = (
@@ -161,7 +175,13 @@ const MyRequests = () => {
             </div>
           );
         })}
-        <p className="rq-av-end">{picked.length ? (shown === "all" ? "That’s every request you’ve made." : "That’s all of them.") : "Nothing here."}</p>
+        {list.isError ? (
+          <p className="rq-av-end">Couldn’t load {picked.length ? "more" : "them"}. <button type="button" className="rq-text-btn" onClick={() => void (picked.length ? list.fetchNextPage() : list.refetch())}>Try again</button></p>
+        ) : list.hasNextPage ? (
+          <LoadMore className="rq-btn rq-btn-soft rq-btn-block rq-press" label="Show more" loadingLabel="Loading…" loading={list.isFetchingNextPage} onMore={() => void list.fetchNextPage()} />
+        ) : (
+          <p className="rq-av-end">{list.isPending ? "Loading…" : picked.length ? (shown === "all" ? "That’s every request you’ve made." : "That’s all of them.") : "Nothing here."}</p>
+        )}
       </>
     );
   } else if (!requests.length) {
@@ -185,7 +205,7 @@ const MyRequests = () => {
           ) : null}
         </div>
         <p className="rq-pg-sub">
-          {active.length ? `${active.length} in progress · ${earlier.length} earlier` : `${earlier.length} ${earlier.length === 1 ? "request" : "requests"} so far`}
+          {active.length ? `${active.length} in progress · ${earlierCount} earlier` : `${earlierCount} ${earlierCount === 1 ? "request" : "requests"} so far`}
         </p>
 
         {showAlerts ? (
@@ -258,8 +278,8 @@ const MyRequests = () => {
           <>
             <div className="rq-av-head">
               <h2 className="rq-pg-h2">Earlier</h2>
-              {earlier.length > latest.length ? (
-                <button type="button" className="rq-text-btn" onClick={() => { setShown("all"); setSearchParams({ view: "all" }); }}>See all {earlier.length}<MaterialSymbol name="chevron_right" /></button>
+              {earlierCount > latest.length ? (
+                <button type="button" className="rq-text-btn" onClick={() => { setShown("all"); setSearchParams({ view: "all" }); }}>See all {earlierCount}<MaterialSymbol name="chevron_right" /></button>
               ) : null}
             </div>
             <div>{latest.map((request, index) => row(request, index === 0, index === latest.length - 1))}</div>
@@ -281,10 +301,7 @@ const MyRequests = () => {
           technicianName={firstName(rating.request.technician.name)}
           initialRating={rating.stars}
           detail={detailOf(rating.request)}
-          onSuccess={() => {
-            const rated = requestId(rating.request);
-            setRequests((list) => list.map((request) => (requestId(request) === rated ? { ...request, has_review: true } : request)));
-          }}
+          onSuccess={() => setRated((ids) => [...ids, requestId(rating.request)])}
         />
       ) : null}
     </div>

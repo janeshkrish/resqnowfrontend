@@ -17,7 +17,7 @@ type Options = {
 
 /**
  * Technicians near the customer who are available for this job, for the search map. Asked of the same public list
- * the Map tab uses, for this service and kind of vehicle, and asked again every half minute while the search runs.
+ * the Map tab uses, for this service and kind of vehicle, and asked again every minute while the search is on screen.
  * Nothing is returned once the search is over, or if the list cannot be loaded.
  */
 export function useNearbySearchTechnicians({ enabled, location, serviceType, vehicleType, vehicleSubtype, vehicleBrand, details }: Options): NearbyPoint[] | undefined {
@@ -39,8 +39,8 @@ export function useNearbySearchTechnicians({ enabled, location, serviceType, veh
       return nearbyAvailable(await res.json());
     },
     enabled: searching,
-    refetchInterval: 30_000,
-    staleTime: 20_000,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
     retry: false,
   });
   return searching ? query.data : undefined;

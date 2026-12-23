@@ -6,7 +6,6 @@ import { useTechnicianAuth } from '@/contexts/TechnicianAuthContext';
 import { useTechnicianJob } from '@/contexts/TechnicianJobContext';
 import { API_BASE_URL, apiFetch } from '@/lib/api';
 import { getAppUpdater } from '@/lib/appUpdates/native';
-import { fetchUpdateOffer } from '@/lib/appUpdates/client';
 import { UpdateController, type UpdateView } from '@/lib/appUpdates/controller';
 import { canInstallHere, hasUnfinishedWork } from '@/lib/appUpdates/policy';
 import { takeUpToDate, expectUpdate } from '@/lib/appUpdates/upToDate';
@@ -15,6 +14,10 @@ type Context=UpdateView&{safe:boolean;busy:boolean;check:()=>void;download:(allo
 const Updates=createContext<Context|null>(null);
 export const useAppUpdates=()=>useContext(Updates);
 function hasDialog(){return Array.from(document.querySelectorAll('[role="dialog"],[role="alertdialog"],dialog[open],iframe.razorpay-checkout-frame')).some(element=>!element.hasAttribute('hidden')&&element.getAttribute('aria-hidden')!=='true'&&element.getAttribute('data-state')!=='closed'&&getComputedStyle(element).display!=='none');}
+
+// The smallest page of the customer's requests: it always holds every one that is still open.
+const OPEN_REQUESTS='/api/service-requests?limit=1';
+const readRequests=async(r:Response):Promise<unknown>=>{const data=await r.json();return Array.isArray(data)?data:data?.items;};
 
 export function AppUpdateProvider({children}:{children:ReactNode}){
   const {user}=useAuth();const {technician,isOnline}=useTechnicianAuth();const jobs=useTechnicianJob();const {pathname}=useLocation();const navigate=useNavigate();
@@ -31,11 +34,11 @@ export function AppUpdateProvider({children}:{children:ReactNode}){
 
   useEffect(()=>{
     const bridge=getAppUpdater();if(!bridge)return;
-    const c=new UpdateController({bridge,offer:()=>fetchUpdateOffer(API_BASE_URL),now:Date.now,isSafe:safety,changed:setView,
+    const c=new UpdateController({bridge,offer:async()=>(await import('@/lib/appUpdates/client')).fetchUpdateOffer(API_BASE_URL),now:Date.now,isSafe:safety,changed:setView,
       confirmSafe:async()=>{
         const auth=current.current;const timeout=new AbortController();const timer=setTimeout(()=>timeout.abort(),8000);
         try{
-          if(auth.user){const r=await apiFetch('/api/service-requests',{signal:timeout.signal});if(!r.ok||hasUnfinishedWork(await r.json()))return false;}
+          if(auth.user){const r=await apiFetch(OPEN_REQUESTS,{signal:timeout.signal});if(!r.ok||hasUnfinishedWork(await readRequests(r)))return false;}
           if(auth.technician){const r=await apiFetch(`/api/technician/active-job/${encodeURIComponent(String(auth.technician.id))}`,{technician:true,signal:timeout.signal});if(!r.ok||await r.json()!==null)return false;}
           return auth.user?.id===current.current.user?.id&&auth.technician?.id===current.current.technician?.id&&safety();
         }catch{return false;}finally{clearTimeout(timer);}
@@ -59,7 +62,7 @@ export function AppUpdateProvider({children}:{children:ReactNode}){
   useEffect(()=>{
     if(!getAppUpdater()||!user){setRequestOpen(false);return;}
     let live=true;const timeout=new AbortController();
-    apiFetch('/api/service-requests',{signal:timeout.signal}).then(async r=>{const open=!r.ok||hasUnfinishedWork(await r.json());if(live)setRequestOpen(open);}).catch(()=>{if(live)setRequestOpen(true);});
+    apiFetch(OPEN_REQUESTS,{signal:timeout.signal}).then(async r=>{const open=!r.ok||hasUnfinishedWork(await readRequests(r));if(live)setRequestOpen(open);}).catch(()=>{if(live)setRequestOpen(true);});
     return ()=>{live=false;timeout.abort();};
   },[pathname,user]);
   useEffect(()=>{const bridge=getAppUpdater();void bridge?.setAlertsQuiet?.({quiet:busy}).catch(()=>{});},[busy]);

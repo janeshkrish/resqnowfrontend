@@ -231,6 +231,7 @@ const JobNotificationModal = () => {
       unavailableMessage={unavailableMessage}
       onAccept={handleAccept}
       onReject={handleReject}
+      onExpire={close}
       onDismissUnavailable={close}
     />
   );

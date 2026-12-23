@@ -61,6 +61,10 @@ export const useTechnicianAuth = () => {
       if (disposed) return;
       technicianAuthService.heartbeat({
         path: window.location.pathname,
+      }).then((answer) => {
+        if (answer !== "signed_out") return;
+        void stopNativeBackgroundTracking("session_ended");
+        setTechnician(null);
       }).catch((heartbeatError) => {
         console.warn("[TechnicianAuth] heartbeat failed:", heartbeatError);
       });

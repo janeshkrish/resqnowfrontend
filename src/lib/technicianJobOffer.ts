@@ -19,6 +19,16 @@ export function readOfferNumber(value: unknown): number | null {
 }
 
 /**
+ * When the card must stop, on this phone's clock: a second before the server closes the offer, so
+ * an acceptance sent at the end still arrives in time. Null when the server gave no end.
+ */
+export function offerDeadline(raw: Row | null | undefined): number | null {
+  const seconds = raw?.expiresIn;
+  if (seconds == null || seconds === "" || !Number.isFinite(Number(seconds))) return null;
+  return Date.now() + Math.max(0, Number(seconds) - 1) * 1000;
+}
+
+/**
  * The offer card's job, from a socket offer (resqnowbackend dispatchQueueService) or the
  * `request` of GET /api/service-requests/:id/technician-offer.
  */
@@ -30,6 +40,7 @@ export function toJobRequest(raw: Row | null | undefined): JobRequest | null {
   const job: JobRequest = {
     id,
     offerId: raw.offerId != null || raw.offer_id != null ? String(raw.offerId ?? raw.offer_id) : undefined,
+    expiresAt: offerDeadline(raw),
     isTowing: Boolean(raw.isTowing),
     customerName: String(raw.customerName || raw.contact_name || "Customer"),
     serviceType: String(raw.serviceType || raw.service_type || "Service"),

@@ -201,7 +201,8 @@ export const technicianAuthService = {
     };
   },
 
-  heartbeat: async (metadata?: Record<string, unknown>) => {
+  /** "signed_out" once the server no longer accepts this login: rejected, or a new password elsewhere. */
+  heartbeat: async (metadata?: Record<string, unknown>): Promise<boolean | "signed_out"> => {
     const res = await apiFetch(`${BASE}/activity/heartbeat`, {
       method: "POST",
       technician: true,
@@ -210,7 +211,22 @@ export const technicianAuthService = {
         metadata: metadata || null,
       }),
     });
-    return res.ok;
+    if (res.status !== 401) return res.ok;
+    technicianAuthService.forgetLogin();
+    return "signed_out";
+  },
+
+  /** Clears the login kept on this phone. */
+  forgetLogin: () => {
+    setTechnicianToken(null);
+    localStorage.removeItem("resqnow_technician");
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("resqnow_tech_last_accepted_job_id");
+      sessionStorage.removeItem("resqnow_pending_job_deeplink");
+      sessionStorage.removeItem("resqnow_pending_job_alert_action");
+      sessionStorage.removeItem("resqnow_pending_job_offer_id");
+      sessionStorage.removeItem("technicianReturnUrl");
+    }
   },
 
   logout: async () => {
@@ -229,15 +245,7 @@ export const technicianAuthService = {
       console.warn("[Technician logout] backend logout tracking failed:", error);
     }
 
-    setTechnicianToken(null);
-    localStorage.removeItem("resqnow_technician");
-    if (typeof window !== "undefined") {
-      sessionStorage.removeItem("resqnow_tech_last_accepted_job_id");
-      sessionStorage.removeItem("resqnow_pending_job_deeplink");
-      sessionStorage.removeItem("resqnow_pending_job_alert_action");
-      sessionStorage.removeItem("resqnow_pending_job_offer_id");
-      sessionStorage.removeItem("technicianReturnUrl");
-    }
+    technicianAuthService.forgetLogin();
     return true;
   },
 };

@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { Card, CardContent } from "../ui/card";
 import { fetchRoute, routePolylineFromMetadata } from "@/lib/geo";
+import { routeLookupDue, type RouteLookup } from "@/hooks/useRoadRouteEstimate";
 import { TOMTOM_ATTRIBUTION, tomTomTileUrl } from '@/lib/mapProvider/tiles';
 
 // Fix Leaflet icons
@@ -38,6 +39,16 @@ const getCustomIcon = (color: string) => {
 const techIcon = getCustomIcon('#3B82F6'); // Blue
 const customerIcon = getCustomIcon('#EF4444'); // Red
 
+type Point = { lat: number; lng: number };
+
+/** The same object for as long as the place is the same: callers build a new one on every render. */
+function useSamePoint(point: Point | null | undefined): Point | null {
+    const ref = useRef<Point | null>(null);
+    if (!point) ref.current = null;
+    else if (ref.current?.lat !== point.lat || ref.current?.lng !== point.lng) ref.current = { lat: point.lat, lng: point.lng };
+    return ref.current;
+}
+
 interface TechnicianJobMapProps {
     techLocation: { lat: number; lng: number } | null;
     jobLocation: { lat: number; lng: number } | null;
@@ -64,34 +75,50 @@ function MapController({ techLoc, jobLoc, destLoc }: { techLoc: { lat: number, l
     return null;
 }
 
-const TechnicianJobMap: React.FC<TechnicianJobMapProps> = ({ techLocation, jobLocation, destinationLocation, showRoute = false, routePolyline }) => {
+const TechnicianJobMap: React.FC<TechnicianJobMapProps> = ({ showRoute = false, routePolyline, ...places }) => {
     const [routePath, setRoutePath] = useState<[number, number][]>([]);
+    const techLocation = useSamePoint(places.techLocation);
+    const jobLocation = useSamePoint(places.jobLocation);
+    const destinationLocation = useSamePoint(places.destinationLocation);
+    const askedRef = useRef<(RouteLookup & { trip: string }) | null>(null);
 
     useEffect(() => {
         const suppliedRoute = routePolylineFromMetadata({ polyline: routePolyline });
         if (suppliedRoute.length > 1) {
+            askedRef.current = null;
             setRoutePath(suppliedRoute);
             return;
         }
 
-        const waypoints = [techLocation, jobLocation, destinationLocation].filter(Boolean) as { lat: number; lng: number }[];
-        if (showRoute && waypoints.length >= 2) {
-            const loadRoute = async () => {
-                try {
-                    const route = await fetchRoute(waypoints, "full");
-                    const coords = routePolylineFromMetadata(route);
-                    if (coords.length > 1) {
-                        setRoutePath(coords);
-                    }
-                } catch (e) {
-                    console.error("Route Fetch Error:", e);
-                    setRoutePath([]);
-                }
-            };
-            void loadRoute();
-        } else {
+        const waypoints = [techLocation, jobLocation, destinationLocation].filter(Boolean) as Point[];
+        if (!showRoute || waypoints.length < 2) {
+            askedRef.current = null;
             setRoutePath([]);
+            return;
         }
+
+        // A moving technician's route is asked for again only after some ground, not at every step.
+        const trip = JSON.stringify([jobLocation, destinationLocation]);
+        const from = waypoints[0];
+        if (askedRef.current?.trip === trip && !routeLookupDue(askedRef.current, from)) return;
+        const lookup = { from, at: Date.now(), failed: false, trip };
+        askedRef.current = lookup;
+        const loadRoute = async () => {
+            try {
+                const route = await fetchRoute(waypoints, "full");
+                if (askedRef.current !== lookup) return;
+                const coords = routePolylineFromMetadata(route);
+                if (coords.length > 1) {
+                    setRoutePath(coords);
+                }
+            } catch (e) {
+                if (askedRef.current !== lookup) return;
+                console.error("Route Fetch Error:", e);
+                lookup.failed = true;
+                setRoutePath([]);
+            }
+        };
+        void loadRoute();
     }, [showRoute, techLocation, jobLocation, destinationLocation, routePolyline]);
 
     const center: [number, number] = techLocation

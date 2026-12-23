@@ -15,6 +15,8 @@ import { JobKeyStrip, JobLocationBox, JobSays } from "./JobCardParts";
 export interface JobRequest {
     id: string; // Job ID / Service Request ID
     offerId?: string;
+    /** When this card stops, on this phone's clock (`offerDeadline`). Null when the server gave no end. */
+    expiresAt?: number | null;
     isTowing?: boolean;
     customerName: string;
     serviceType: string;
@@ -52,9 +54,12 @@ interface TechnicianJobModalProps {
     unavailableMessage?: string;
     onAccept: (jobId: string, offerId?: string) => void;
     onReject: (jobId: string) => void;
+    /** Time ran out on an offer the server closes itself: not a refusal, so the job may be offered again. */
+    onExpire?: (jobId: string) => void;
     onDismissUnavailable?: (jobId: string) => void;
 }
 
+// For an offer the server gave no end.
 const OFFER_SECONDS = 30;
 
 export function TechnicianJobModal({
@@ -67,35 +72,33 @@ export function TechnicianJobModal({
     unavailableMessage = "This job has already been taken by another technician.",
     onAccept,
     onReject,
+    onExpire,
     onDismissUnavailable,
 }: TechnicianJobModalProps) {
     const [timeLeft, setTimeLeft] = useState(OFFER_SECONDS);
-    const timeoutHandledRef = useRef(false);
+    const [offerSeconds, setOfferSeconds] = useState(OFFER_SECONDS);
+    const jobId = job?.id;
+    const offerId = job?.offerId;
+    const expiresAt = job?.expiresAt ?? null;
+    const timeUpRef = useRef<(id: string) => void>(() => { });
+    timeUpRef.current = expiresAt !== null && onExpire ? onExpire : onReject;
 
     useEffect(() => {
-        if (isOpen && !isUnavailable && !isProcessing) {
-            timeoutHandledRef.current = false;
-            setTimeLeft(OFFER_SECONDS);
-            const timer = setInterval(() => {
-                setTimeLeft((prev) => {
-                    if (prev <= 1) {
-                        clearInterval(timer);
-                        return 0;
-                    }
-                    return prev - 1;
-                });
-            }, 1000);
-            return () => clearInterval(timer);
-        }
-    }, [isOpen, isUnavailable, isProcessing, job?.id, job?.offerId]);
-
-    useEffect(() => {
-        if (!isOpen || isUnavailable || isProcessing || !job) return;
-        if (timeLeft > 0) return;
-        if (timeoutHandledRef.current) return;
-        timeoutHandledRef.current = true;
-        onReject(job.id);
-    }, [isOpen, isUnavailable, isProcessing, job, onReject, timeLeft]);
+        if (!isOpen || isUnavailable || isProcessing || !jobId) return;
+        // Read from the clock at every tick: a sleeping phone stops timers, not the offer.
+        const deadline = expiresAt ?? Date.now() + OFFER_SECONDS * 1000;
+        const secondsLeft = () => Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        setOfferSeconds(Math.max(1, secondsLeft()));
+        setTimeLeft(secondsLeft());
+        const timer = setInterval(() => {
+            const left = secondsLeft();
+            setTimeLeft(left);
+            if (left > 0) return;
+            clearInterval(timer);
+            timeUpRef.current(jobId);
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [isOpen, isUnavailable, isProcessing, jobId, offerId, expiresAt]);
 
     if (!job) return null;
 
@@ -191,7 +194,7 @@ export function TechnicianJobModal({
                     ) : (
                         <>
                             <div className="tj-time" role="timer" aria-label={`${timeLeft} seconds left to accept`}>
-                                <div className="tj-bar" aria-hidden="true"><i style={{ width: `${(timeLeft / OFFER_SECONDS) * 100}%` }} /></div>
+                                <div className="tj-bar" aria-hidden="true"><i style={{ width: `${Math.min(1, timeLeft / offerSeconds) * 100}%` }} /></div>
                                 <b>{timeLeft} sec</b>
                             </div>
                             <SlideToSend

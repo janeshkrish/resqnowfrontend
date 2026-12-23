@@ -6,7 +6,7 @@ import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { JobKeyStrip, JobLocationBox, JobSays, JobVehicleRow } from "@/components/technician/JobCardParts";
 import { formatKm, formatMinutes, formatRupees, sentenceCase } from "@/lib/technicianJobCard";
 import { readJobDetails } from "@/lib/technicianJobDetails";
-import { fetchTechnicianOffer, readOfferNumber } from "@/lib/technicianJobOffer";
+import { fetchTechnicianOffer, offerDeadline, readOfferNumber } from "@/lib/technicianJobOffer";
 import { offerRequestId, onClosedJobOffer, onPushedJobOffer } from "@/lib/jobOfferEvents";
 import { JOB_ALERT_SOUND_URL } from "@/lib/jobAlertSound";
 import JobAlertsBanner from "@/components/technician/JobAlertsBanner";
@@ -546,6 +546,7 @@ const TechnicianDashboard = () => {
       const jobRequest: JobRequest = {
         id: requestId,
         offerId: offerData.offerId != null || offerData.offer_id != null ? String(offerData.offerId ?? offerData.offer_id) : undefined,
+        expiresAt: offerDeadline(offerData),
         isTowing: Boolean(offerData?.isTowing),
         customerName: String(offerData?.customerName || "Customer"),
         serviceType: String(offerData?.serviceType || offerData?.service_type || "Service"),
@@ -1013,6 +1014,10 @@ const TechnicianDashboard = () => {
       throw e;
     }
   };
+  // Made anew on every render, so the effect below reads it from here: listed as a dependency,
+  // it restarted the effect, and its job request, on every render.
+  const updateJobStatusRef = useRef(updateJobStatus);
+  updateJobStatusRef.current = updateJobStatus;
 
   useEffect(() => {
     if (!technician?.id) return;
@@ -1068,6 +1073,7 @@ const TechnicianDashboard = () => {
       const fallbackJob: JobRequest = {
         id: normalizedJobId,
         offerId: offerRequest.offerId != null || offerRequest.offer_id != null ? String(offerRequest.offerId ?? offerRequest.offer_id) : undefined,
+        expiresAt: offerDeadline(offerRequest),
         isTowing: Boolean(offerRequest?.isTowing),
         customerName: String(offerRequest?.customerName || "Customer"),
         serviceType: String(offerRequest?.serviceType || offerRequest?.service_type || "Service"),
@@ -1119,7 +1125,7 @@ const TechnicianDashboard = () => {
         }
         try {
           stopAlertSound();
-          await updateJobStatus("accepted", normalizedJobId, { useAcceptEndpoint: true, offerId: routeOfferId });
+          await updateJobStatusRef.current("accepted", normalizedJobId, { useAcceptEndpoint: true, offerId: routeOfferId });
           if (shouldStop()) return;
           playAcceptConfirmationSound();
           toast.success("Job Accepted!");
@@ -1156,7 +1162,7 @@ const TechnicianDashboard = () => {
         try {
           stopAlertSound();
           if (canReject) {
-            await updateJobStatus("rejected", normalizedJobId);
+            await updateJobStatusRef.current("rejected", normalizedJobId);
             toast.info("Job Rejected");
           } else {
             toast.info("Job offer is already closed.");
@@ -1238,7 +1244,6 @@ const TechnicianDashboard = () => {
     navigate,
     refreshActiveJob,
     setAcceptedJobId,
-    updateJobStatus,
   ]);
 
   const handleAcceptJob = async (jobId: string, offerId?: string) => {
@@ -2137,6 +2142,12 @@ const TechnicianDashboard = () => {
         unavailableMessage={incomingJobUnavailableMessage}
         onAccept={handleAcceptJob}
         onReject={handleRejectJob}
+        onExpire={(jobId) => {
+          stopAlertSound();
+          setShowJobModal(false);
+          setIncomingJob((current) => (String(current?.id) === jobId ? null : current));
+          toast.info("The time to accept this job ran out.");
+        }}
         onDismissUnavailable={(jobId) => {
           if (!incomingJob || String(incomingJob.id) !== String(jobId)) return;
           setIncomingJob(null);

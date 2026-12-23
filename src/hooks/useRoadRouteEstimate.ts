@@ -18,6 +18,15 @@ function metersBetween(a: GeoPoint, b: GeoPoint) {
   return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
 }
 
+export type RouteLookup = { from: GeoPoint; at: number; failed: boolean };
+
+/** A failed lookup is tried again from the same spot; a good one waits for the technician to move. */
+export function routeLookupDue(asked: RouteLookup | null, from: GeoPoint) {
+  if (!asked) return true;
+  if (Date.now() - asked.at < REFRESH_AFTER_MS) return false;
+  return asked.failed || metersBetween(asked.from, from) >= REFRESH_AFTER_METERS;
+}
+
 /**
  * The road distance and drive time from where the technician is to where the job takes them,
  * from the same route service the active job page uses. Null until a route is known: a card
@@ -30,7 +39,7 @@ export function useRoadRouteEstimate(
 ): RoadRouteEstimate {
   const [estimate, setEstimate] = useState<RoadRouteEstimate>(NO_ESTIMATE);
   const tripRef = useRef("");
-  const askedRef = useRef<{ from: GeoPoint; at: number; failed: boolean } | null>(null);
+  const askedRef = useRef<RouteLookup | null>(null);
   const sequenceRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -59,11 +68,7 @@ export function useRoadRouteEstimate(
       setEstimate(NO_ESTIMATE);
     }
 
-    const asked = askedRef.current;
-    // A failed lookup is tried again from the same spot; a good one waits for the technician to move.
-    const tooSoon = asked ? Date.now() - asked.at < REFRESH_AFTER_MS : false;
-    const sameSpot = asked ? !asked.failed && metersBetween(asked.from, start) < REFRESH_AFTER_METERS : false;
-    if (tooSoon || sameSpot) return;
+    if (!routeLookupDue(askedRef.current, start)) return;
 
     const sequence = ++sequenceRef.current;
     const request = { from: start, at: Date.now(), failed: false };

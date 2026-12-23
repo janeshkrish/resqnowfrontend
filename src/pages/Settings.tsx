@@ -284,7 +284,7 @@ const SettingsPage = () => {
       setHeyBusy(false);
     }
   };
-  // "Help Thozhan learn" is the account's own choice, kept on the server: off until the customer turns it on.
+  // "Help Thozhan learn" is the account's own choice, kept on the server: on until the customer turns it off.
   const learning = useLearning(true);
   const learn = learning.data;
   const [learnBusy, setLearnBusy] = useState(false);
@@ -394,7 +394,7 @@ const SettingsPage = () => {
     );
   } else if (view === "learning") {
     body = (
-      <Inner title="Help Thozhan learn" sub="Let ResQNow use what you say to Thozhan to teach it to understand people better." onBack={back}>
+      <Inner title="Help Thozhan learn" sub="What you say to Thozhan teaches it to understand people better. It is on unless you turn it off." onBack={back}>
         {learn ? (
           <div className="rq-ac-group rq-ac-first">
             <Switch
@@ -413,7 +413,7 @@ const SettingsPage = () => {
           <li>Names, phone numbers, number plates and places are taken out before saving. This is automatic and can miss some.</li>
           <li>Deleted after 12 months. Turn it off and everything saved is deleted right away.</li>
           <li>Only ResQNow uses it, to teach Thozhan. It is not sold or used for ads.</li>
-          <li>Turn it on only if you are 18 or older. Thozhan works the same if it is off.</li>
+          <li>If you are under 18, please turn it off. Thozhan works the same if it is off.</li>
         </ul>
         {learn && learn.saved > 0 ? (
           <div className="rq-ac-group">

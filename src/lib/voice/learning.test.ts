@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { apiFetch } from "@/lib/api";
 import { emptyDraft } from "./engine";
-import { confirmConversation, dropConversation, sendConversation, type LearningTurn } from "./learning";
+import { LEARNING_POLICY_VERSION, confirmConversation, dropConversation, fetchLearning, sendConversation, type LearningTurn } from "./learning";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn(async () => new Response("{}")) }));
 const fetched = vi.mocked(apiFetch);
@@ -44,4 +44,12 @@ it("a phone that can't do it never disturbs the request", () => {
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
   expect(() => { sendConversation(talk, emptyDraft(), "form"); confirmConversation({ service: "battery", family: "car", answers: {} }); }).not.toThrow();
+});
+
+it("tells the server which wording this app shows, so an older app is never counted as on by default", async () => {
+  sendConversation(talk, emptyDraft(), "left");
+  expect(body(0).policyVersion).toBe(LEARNING_POLICY_VERSION);
+  fetched.mockResolvedValueOnce(Response.json({ available: true, on: true, chosen: false, saved: 0 }));
+  expect(await fetchLearning()).toEqual({ available: true, on: true, chosen: false, saved: 0 });
+  expect(fetched.mock.calls.at(-1)![0]).toBe(`/api/voice/learning?policy=${LEARNING_POLICY_VERSION}`);
 });

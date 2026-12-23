@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Capacitor } from "@capacitor/core";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
+import LearnNotice from "@/components/voice/LearnNotice";
 import Thozhan from "@/components/voice/Thozhan";
 import type { Moment, Point } from "@/components/voice/thozhanMotion";
 import { SERVICE_SPECS, serviceSpecFor, type ServiceKey } from "@/config/requestQuestions";
@@ -104,10 +105,13 @@ function Conversation({ voice, calledFrom, leaving, onRestart }: { voice: VoiceS
     };
   }, [params]);
   const learning = useLearning(true);
+  const learn = learning.data;
+  // On by default, but nothing is saved until the notice has been on the screen; "Turn off" counts from the tap itself.
+  const [noticeSeen, setNoticeSeen] = useState(false);
+  const [refused, setRefused] = useState(false);
   const vt = useVoiceThozhan({
-    learning: learning.data?.on === true,
+    learning: learn?.on === true && !refused && (learn.chosen || noticeSeen),
     garage: garageQuery.data ?? [],
-    ai: Boolean(voice.ai),
     naturalVoice: Boolean(voice.voice),
     preset,
     onHandoff: (path) => navigate(path, { replace: true }),
@@ -228,6 +232,10 @@ function Conversation({ voice, calledFrom, leaving, onRestart }: { voice: VoiceS
     if (tapped && root.current?.contains(tapped)) ringFrom(tapped);
   };
 
+  // Never in an emergency: then nobody should read about anything else, and nothing is saved unless they saw it before.
+  const notice = learn?.available && learn.on && !learn.chosen && !serious
+    ? <LearnNotice lang={lang} onSeen={() => setNoticeSeen(true)} onRefuse={() => setRefused(true)} /> : null;
+
   // The customer's bubbles are numbered among themselves: the one being spoken keeps its place when the sentence ends.
   let yours = 0;
   const thread: ReactNode[] = turns.map((turn, index) => {
@@ -293,9 +301,9 @@ function Conversation({ voice, calledFrom, leaving, onRestart }: { voice: VoiceS
             </p>
             <p className="vt-hi-sub">{LINES.helloSub[lang]}</p>
             <span className="vt-trust"><MaterialSymbol name="verified_user" />Verified technicians · pay only after the work</span>
-            {learning.data?.available ? (
-              <button type="button" className="vt-learn" onClick={() => navigate("/settings?tab=learning")}>Help Thozhan learn: <b>{learning.data.on ? "on" : "off"}</b></button>
-            ) : null}
+            {notice ?? (learn?.available ? (
+              <button type="button" className="vt-learn" onClick={() => navigate("/settings?tab=learning")}>Help Thozhan learn: <b>{learn.on ? "on" : "off"}</b></button>
+            ) : null)}
             <div className="vt-try">
               <small>Try saying</small>
               {SAMPLES.map((sample) => (
@@ -308,6 +316,7 @@ function Conversation({ voice, calledFrom, leaving, onRestart }: { voice: VoiceS
         ) : null}
         {hello ? null : (
           <div className="vt-thread" aria-live="polite">
+            {notice}
             {thread}
             {thinking ? <div className="vt-typing" aria-label="ResQNow-Thozhan is thinking"><i /><i /><i /></div> : null}
             {step?.kind === "location" && place && !thinking ? (

@@ -746,22 +746,7 @@ export function understandReply(step: Step, draft: VoiceDraft, text: string, gar
 /** What the server-side model may return; every value is checked against the form before use. */
 export type AiResult = { service?: string; family?: string; brand?: string; model?: string; answers?: Record<string, unknown>; landmark?: string; drop?: string };
 
-/** The questions the AI may answer, with the form's own options, for the server to constrain the model. */
-export function aiContext(draft: VoiceDraft, service: ServiceKey | null) {
-  const svc = service ?? draft.service;
-  const ctx = contextOf(draft);
-  return {
-    services: VOICE_SERVICES.map((k) => ({ id: k, title: serviceSpecFor(k).title })),
-    families: FAMILIES,
-    service: svc,
-    family: draft.family,
-    questions: svc ? serviceSpecFor(svc).questions.filter((q) => q.kind !== "fuelcalc").map((q) => ({
-      id: q.id, label: q.label, multi: Boolean(q.multi), options: [...optionsFor(q, ctx), ...(q.extra ? [q.extra] : [])].map((o) => ({ v: o.v, label: o.label })),
-    })) : [],
-  };
-}
-
-/** Folds a checked AI reading into the draft, only where the words alone left a gap. */
+/** Folds the own model's reading (understanding.ts) into the draft, only where the word rules left a gap. */
 export function mergeAiWithFeedback(draft: VoiceDraft, ai: AiResult, garage: Vehicle[], deniedServices: ServiceKey[] = [], ambiguousFamily = false): { draft: VoiceDraft; said: Said[] } {
   const heard: Heard = { service: null, deniedServices: [], family: null, familyWord: "", vehicle: null, answers: {}, quotes: {}, highway: false, evSwitched: false };
   if (!draft.service && ai.service && (VOICE_SERVICES as string[]).includes(ai.service) && !deniedServices.includes(ai.service as ServiceKey)) heard.service = ai.service as ServiceKey;

@@ -8,7 +8,7 @@ const PrivacyPolicy = () => {
         <div className="container py-12 max-w-4xl">
             <div className="mb-8 text-center">
                 <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
-                <p className="text-muted-foreground">Last updated: 22 December 2026</p>
+                <p className="text-muted-foreground">Last updated: 23 December 2026</p>
             </div>
 
             <AppAnalyticsConsent />
@@ -66,10 +66,10 @@ const PrivacyPolicy = () => {
                         <h2 className="text-xl font-semibold mb-3 text-primary">4. Talking to ResQNow-Thozhan</h2>
                         <ul className="list-disc pl-6 space-y-2 text-muted-foreground">
                             <li><strong>Turning speech into text:</strong> When you tap the microphone, the speech service of your phone or browser (for example Google’s) hears you and gives us the words. ResQNow does not record or keep the sound.</li>
-                            <li><strong>Understanding you:</strong> If Thozhan can’t read a sentence by itself, the words may be sent to an AI provider that works for us, only to understand that sentence.</li>
+                            <li><strong>Understanding you:</strong> Thozhan reads your words on your own phone, with a program ResQNow made. If you still use an older version of the app, a sentence it can’t read may be sent to an AI provider that works for us, only to understand that sentence.</li>
                             <li><strong>Speaking to you:</strong> The lines Thozhan says may be sent to a voice provider that turns them into sound.</li>
                             <li><strong>Your request:</strong> What you tell Thozhan fills in the request form. When you send the form, it is shared with your technician like any other request.</li>
-                            <li><strong>Help Thozhan learn (optional):</strong> This is off unless you turn it on in Account. While it is on, we save what you say to Thozhan as text, with what it understood and the service, vehicle type and answers you sent, to teach Thozhan to understand people better. We never save sound. Names, phone numbers, number plates and places are taken out automatically before saving; this can miss some. It is linked to your account so that you can delete it, is not sold or used for ads, and is deleted after 12 months. When you turn it off, everything saved is deleted right away. You can also delete it at any time in Account, under Help Thozhan learn. Please turn it on only if you are 18 or older.</li>
+                            <li><strong>Help Thozhan learn (your choice):</strong> This is on unless you turn it off. Thozhan shows you a notice about it before anything is saved, and you can turn it off there or at any time in Account. While it is on, we save what you say to Thozhan as text, with what it understood and the service, vehicle type and answers you sent, to teach Thozhan to understand people better. We never save sound. Names, phone numbers, number plates and places are taken out automatically before saving; this can miss some. It is linked to your account so that you can delete it, is not sold or used for ads, and is deleted after 12 months. When you turn it off, everything saved is deleted right away. You can also delete it at any time in Account, under Help Thozhan learn. If you are under 18, please turn it off.</li>
                         </ul>
                     </section>
 

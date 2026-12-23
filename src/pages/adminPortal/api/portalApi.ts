@@ -334,8 +334,8 @@ export const settleOnePayment = async (transactionId: RecordId, body: { external
 export const downloadPayoutCsv = async () => (await adminApi.get<Blob>("/finance/payout-queue/export", { responseType: "blob" })).data;
 
 // --- Complaints (the admin complaint log) ---
-export type Complaint = { id: RecordId; title: string; description: string | null; severity: string; status: string; assigned_admin_id: string | null; created_by: string | null; created_at: string | null; updated_at: string | null; updates_count?: number };
-export type ComplaintUpdate = { id: RecordId; update_type: string; note_text: string | null; metadata: Record<string, unknown> | null; created_by: string | null; created_at: string | null };
+export type Complaint = { id: RecordId; title: string; description: string | null; severity: string; status: string; assigned_admin_id: string | null; assigned_admin_email?: string | null; created_by: string | null; created_by_email?: string | null; created_at: string | null; updated_at: string | null; updates_count?: number };
+export type ComplaintUpdate = { id: RecordId; update_type: string; note_text: string | null; metadata: Record<string, unknown> | null; created_by: string | null; created_by_email?: string | null; created_at: string | null };
 export const listComplaints = async (status?: string) =>
   (await rootApi.get<{ complaints: Complaint[]; pagination: { total: number } }>("/admin-extended/complaints", { params: { status: status || undefined, limit: 200 } })).data;
 export const getComplaint = async (id: RecordId) => (await rootApi.get<{ complaint: Complaint; updates: ComplaintUpdate[] }>(`/admin-extended/complaints/${id}`)).data;

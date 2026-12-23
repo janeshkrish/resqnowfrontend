@@ -81,7 +81,7 @@
     "lucide-react": "^0.462.0",
     "maplibre-gl": "6.18.0",
     "multer": "^2.0.2",
-    "mysql2": "^3.17.4",
+    "mysql2": "^3.27.0",
     "next-themes": "^0.3.0",
     "node-fetch": "^3.3.2",
     "onnxruntime-web": "1.31.1",
@@ -152,6 +152,7 @@
     },
     "@babel/preset-env": {
       "semver": "^6.3.2"
-    }
+    },
+    "plist": "^5.2.2"
   }
 }

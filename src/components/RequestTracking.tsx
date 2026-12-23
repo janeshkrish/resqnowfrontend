@@ -10,6 +10,7 @@ import PageLoading from "@/components/loading/PageLoading";
 import { useNearbySearchTechnicians } from "@/hooks/useNearbySearchTechnicians";
 import { useRealtimeServiceRequest } from "@/hooks/useRealtimeServiceRequest";
 import { apiFetch } from "@/lib/api";
+import { sendReview } from "@/lib/reviews";
 import { readCashReceiptIntent, type CashReceiptIntent } from "@/lib/cashReceipt";
 import { PaymentSummaryDialog, type PaymentCouponOffer } from "@/components/payments/PaymentSummaryDialog";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
@@ -1193,9 +1194,13 @@ const RequestTracking = () => {
     rating:
       phase === "rate"
         ? {
-            onSubmit: () => {
-              toast.success("Thank you for your feedback");
-              navigate("/");
+            onSubmit: async (stars: number, comment: string) => {
+              try {
+                toast.success(await sendReview({ technicianId: technician?.id, requestId: request?.id ?? requestId, rating: stars, comment }));
+                navigate("/");
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Your rating was not sent. Please try again.");
+              }
             },
           }
         : null,

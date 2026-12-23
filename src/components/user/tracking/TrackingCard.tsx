@@ -77,9 +77,10 @@ function TechnicianAvatar({ technician }: { technician: TrackingTechnician }) {
   );
 }
 
-function RatingBlock({ onSubmit, onHome }: { onSubmit: (stars: number, comment: string) => void; onHome: () => void }) {
+function RatingBlock({ onSubmit, onHome }: { onSubmit: (stars: number, comment: string) => Promise<void> | void; onHome: () => void }) {
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState("");
+  const [sending, setSending] = useState(false);
   const commentId = useId();
 
   return (
@@ -110,15 +111,17 @@ function RatingBlock({ onSubmit, onHome }: { onSubmit: (stars: number, comment: 
       <button
         type="button"
         className="lt-cta is-dark lt-press"
-        onClick={() => {
+        disabled={sending}
+        onClick={async () => {
           if (stars === 0) {
             toast.error("Please rate the service quality");
             return;
           }
-          onSubmit(stars, comment);
+          setSending(true);
+          try { await onSubmit(stars, comment); } finally { setSending(false); }
         }}
       >
-        Send rating
+        {sending ? "Sending…" : "Send rating"}
       </button>
       <button type="button" className="lt-ghost lt-press" onClick={onHome}>
         Back to home

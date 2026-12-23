@@ -157,6 +157,13 @@ function PaymentPanel({ requestId, initialTab, onClose }: { requestId: RecordId;
   );
 }
 
+/** What happened to a refund. Only a finished one is called refunded. */
+export const refundTitle = (amount: string, status: string) =>
+  status === "failed" ? `${amount} refund refused by Razorpay`
+    : status === "started" ? `${amount} refund being made`
+      : status === "unconfirmed" ? `${amount} refund not confirmed: send it again to finish it`
+        : `${amount} refunded · ${status}`;
+
 function Refund({ paymentId, online, technicianShare, amount }: { paymentId: RecordId; online: boolean; technicianShare: number | null; amount: number | null }) {
   const queryClient = useQueryClient();
   const history = useQuery({ queryKey: ["portal", "refunds", paymentId], queryFn: () => getRefundHistory(paymentId) });
@@ -167,6 +174,8 @@ function Refund({ paymentId, online, technicianShare, amount }: { paymentId: Rec
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // One key until the refund is made: pressing again after an error continues the same refund.
+  const [attempt, setAttempt] = useState(() => Date.now());
   useEffect(() => { setValue(String(remaining || "")); }, [remaining]);
   const refundAmount = part ? Number(value) : remaining;
   const valid = Number.isFinite(refundAmount) && refundAmount > 0 && refundAmount <= remaining + 0.001 && reason.trim().length > 0;
@@ -175,13 +184,15 @@ function Refund({ paymentId, online, technicianShare, amount }: { paymentId: Rec
     setBusy(true);
     setError("");
     try {
-      await refundPayment(paymentId, { refundAmount, reason: reason.trim(), idempotencyKey: `portal-${paymentId}-${refundAmount}-${Date.now()}` });
+      await refundPayment(paymentId, { refundAmount, reason: reason.trim(), idempotencyKey: `portal-${paymentId}-${refundAmount}-${attempt}` });
       toast.success(`${rupees(refundAmount)} refund started`);
+      setAttempt(Date.now());
       setConfirming(false);
       setReason("");
       await queryClient.invalidateQueries({ queryKey: ["portal"] });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "The refund did not go through.");
+      void history.refetch();
     } finally {
       setBusy(false);
     }
@@ -191,7 +202,7 @@ function Refund({ paymentId, online, technicianShare, amount }: { paymentId: Rec
       <div className="ap-pcol">
         <p className="ap-cap">Refunds so far</p>
         {history.isLoading ? <Loading height={80} /> : history.data?.refunds.length ? (
-          <Timeline items={history.data.refunds.map((row) => ({ time: day(row.createdAt), tone: "warn", title: `${rupees(row.amount)} refunded · ${row.status}`, sub: [row.reason, row.technicianAdjustmentAmount ? `${rupees(row.technicianAdjustmentAmount)} taken back from the technician` : null, row.requestedBy ? `by ${row.requestedBy}` : null].filter(Boolean).join(" · ") }))} />
+          <Timeline items={history.data.refunds.map((row) => ({ time: day(row.createdAt), tone: row.status === "failed" ? "bad" : "warn", title: refundTitle(rupees(row.amount), row.status), sub: [row.reason, row.technicianAdjustmentAmount ? `${rupees(row.technicianAdjustmentAmount)} taken back from the technician` : null, row.requestedBy ? `by ${row.requestedBy}` : null].filter(Boolean).join(" · ") }))} />
         ) : <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None</p>}
         {history.data ? <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>Paid {rupees(history.data.totalAmount)} · refunded {rupees(history.data.refundedAmount)} · {rupees(history.data.remainingRefundable)} can still be refunded</p> : null}
       </div>

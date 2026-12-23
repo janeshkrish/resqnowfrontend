@@ -75,14 +75,15 @@ const TechnicianSelection = ({ serviceType, onSelect, vehicleType, location, lat
       if (data && data.length > 0) {
         transformedTechnicians = data.map((tech: any) => {
           if (tech.aiRecommended) {
-            topRecommendations.push(`${tech.name} (${tech.rating}★, ${parseFloat(tech.distance).toFixed(1)}km)`);
+            topRecommendations.push(`${tech.name} (${Number(tech.rating) > 0 ? `${tech.rating}★` : "New"}, ${parseFloat(tech.distance).toFixed(1)}km)`);
           }
 
           return {
             id: String(tech.id),
             name: tech.name,
             avatar: defaultAvatar,
-            rating: parseFloat(tech.rating) || 4.5,
+            // 0 means nobody has rated them yet; the card says "New".
+            rating: parseFloat(tech.rating) || 0,
             // Do NOT show a generic fallback price. If backend does not provide one, keep it null and let the card hide it.
             price: tech.price ?? null,
             currency: tech.currency || "₹",

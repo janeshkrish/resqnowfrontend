@@ -415,7 +415,7 @@ export function TechnicianProfile({ technician: t, onClose }: { technician: Tech
   return (
     <section className="rqr-detail" aria-label={`${t.name} profile`}>
       <DetailHead logo={<LogoTile logo={null} photo={t.photo} initials={t.initials} size="lg" round />} title={t.name} sub={t.sub} onClose={onClose} verified />
-      <DetailMeta status={{ text: "Online now", tone: "open" }} parts={[`★ ${t.rating}`, `${t.jobs} jobs done`]} />
+      <DetailMeta status={{ text: "Online now", tone: "open" }} parts={[t.rating === "New" ? "New" : `★ ${t.rating}`, `${t.jobs} jobs done`]} />
       <dl className="rqr-stats">
         <div><dt>Could reach you</dt><dd>{t.etaMinutes} min</dd></div>
         <div><dt>From you</dt><dd>{t.km}</dd></div>

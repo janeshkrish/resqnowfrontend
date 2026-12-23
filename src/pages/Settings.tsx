@@ -5,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
+import { profileProblem } from "@/lib/profileChecks";
 import RecoveryEmailSettings from '@/components/RecoveryEmailSettings';
 import { AppAnalyticsConsent } from '@/components/AppAnalyticsConsent';
 import { AppUpdatePanel } from '@/components/AppUpdatePanel';
@@ -234,6 +235,7 @@ const SettingsPage = () => {
   // Sheets: one detail being changed, how to reach support, and the question before logging out.
   const [editing, setEditing] = useState<Field | null>(null);
   const [draft, setDraft] = useState("");
+  const [draftProblem, setDraftProblem] = useState("");
   const [saving, setSaving] = useState(false);
   const [support, setSupport] = useState<null | { title: string; sub: string }>(null);
   const [leaving, setLeaving] = useState(false);
@@ -250,18 +252,22 @@ const SettingsPage = () => {
   const startEdit = (field: Field) => {
     const current = field === "birthday" ? (user?.birthday ? new Date(user.birthday).toISOString().split("T")[0] : "") : String(user?.[field] ?? "");
     setDraft(current);
+    setDraftProblem("");
     setEditing(field);
   };
   const saveEdit = async () => {
     if (!editing) return;
+    const problem = profileProblem(editing, draft);
+    setDraftProblem(problem);
+    if (problem) return;
     try {
       setSaving(true);
       await updateProfile({ [editing]: draft.trim() });
       queryClient.setQueryData<Partial<Profile>>(accountKey, (old) => ({ ...old, [editing]: draft.trim() }));
       void queryClient.invalidateQueries({ queryKey: accountKey });
       setEditing(null);
-    } catch {
-      // updateProfile has already said what went wrong.
+    } catch (error) {
+      setDraftProblem(error instanceof Error ? error.message : "That was not saved. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -570,10 +576,14 @@ const SettingsPage = () => {
               value={draft}
               placeholder={editing === "phone" ? "e.g. 9876543210" : undefined}
               aria-label={EDIT[editing].title}
-              onChange={(event) => setDraft(event.target.value)}
+              aria-invalid={Boolean(draftProblem)}
+              aria-describedby={draftProblem ? "rq-ac-problem" : undefined}
+              maxLength={editing === "name" ? 120 : editing === "phone" ? 20 : undefined}
+              onChange={(event) => { setDraft(event.target.value); setDraftProblem(""); }}
             />
           </label>
         ) : null}
+        {draftProblem ? <p id="rq-ac-problem" role="alert" className="rqf-error" style={{ margin: "-6px 0 12px" }}>{draftProblem}</p> : null}
         <button type="button" className="rq-btn rq-btn-block rq-press" disabled={saving || (editing !== "phone" && !draft.trim())} onClick={() => void saveEdit()}>{saving ? "Saving…" : "Save"}</button>
         <button type="button" className="rq-btn rq-btn-soft rq-btn-block rq-press" onClick={() => setEditing(null)}>Cancel</button>
       </Sheet>

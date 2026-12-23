@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
+import { indianMobile } from "@/lib/profileChecks";
 import type { ServiceSpec } from "@/config/requestQuestions";
 import { apiFetch } from "@/lib/api";
 import { formatPlate } from "@/lib/garage";
@@ -113,7 +114,7 @@ export function PlateAndSave({
 const displayPhone = (phone: string) => (phone.length === 10 ? `+91 ${phone.slice(0, 5)} ${phone.slice(5)}` : phone ? `+91 ${phone}` : "");
 
 export function ContactBlock({ contact, onChange }: { contact: ContactFields; onChange: (patch: Partial<ContactFields>) => void }) {
-  const complete = Boolean(contact.name.trim()) && /^\d{10}$/.test(contact.phone);
+  const complete = Boolean(contact.name.trim()) && Boolean(indianMobile(contact.phone));
   const [open, setOpen] = useState(!complete);
   const [showEmail, setShowEmail] = useState(Boolean(contact.email));
 
@@ -129,13 +130,13 @@ export function ContactBlock({ contact, onChange }: { contact: ContactFields; on
     );
   }
 
-  const phoneError = contact.phone.length > 0 && contact.phone.length < 10;
+  const phoneError = contact.phone.length > 0 && !indianMobile(contact.phone);
   return (
     <div className="rqf-sec">
       <p className="rqf-lbl"><span>Your contact</span><small>The helper calls you on this</small></p>
       <label className="rqf-field">
         <span className="rqf-field-lbl">Your name</span>
-        <input type="text" value={contact.name} onChange={(event) => onChange({ name: event.target.value })} autoComplete="name" aria-label="Your name" />
+        <input type="text" maxLength={120} value={contact.name} onChange={(event) => onChange({ name: event.target.value })} autoComplete="name" aria-label="Your name" />
       </label>
       <label className={cn("rqf-field", phoneError && "is-error")}>
         <span className="rqf-field-lbl">Mobile number</span>
@@ -153,11 +154,11 @@ export function ContactBlock({ contact, onChange }: { contact: ContactFields; on
           />
         </span>
       </label>
-      {phoneError ? <p className="rqf-error">Enter all 10 digits.</p> : null}
+      {phoneError ? <p className="rqf-error">{contact.phone.length < 10 ? "Enter all 10 digits." : "Mobile numbers in India start with 6, 7, 8 or 9."}</p> : null}
       {showEmail ? (
         <label className="rqf-field">
           <span className="rqf-field-lbl">Email for the receipt (optional)</span>
-          <input type="email" value={contact.email ?? ""} onChange={(event) => onChange({ email: event.target.value.trim() })} autoComplete="email" aria-label="Email (optional)" />
+          <input type="email" maxLength={255} value={contact.email ?? ""} onChange={(event) => onChange({ email: event.target.value.trim() })} autoComplete="email" aria-label="Email (optional)" />
         </label>
       ) : (
         <button type="button" className="rqf-link rq-press" onClick={() => setShowEmail(true)}><MaterialSymbol name="add" />Add email for the receipt (optional)</button>

@@ -225,7 +225,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || "Failed to send OTP.");
+        throw new Error(data.error || data.message || "Failed to send OTP.");
       }
       return { message: data.message };
     } catch (error: any) {

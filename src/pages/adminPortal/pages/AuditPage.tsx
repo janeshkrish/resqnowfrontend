@@ -1,4 +1,5 @@
 import { shortId } from "@/lib/recordId";
+import { csvCell as cell } from "@/lib/csv";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -64,7 +65,6 @@ export default function AuditPage() {
         rows.push(...chunk.rows);
         if (p >= chunk.totalPages) break;
       }
-      const cell = (value: unknown) => { const s = value == null ? "" : String(value); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
       const lines = ["When,Admin,What they did,On,Details", ...rows.map((row) => [row.at, row.by, actionWords(row.type).label, [row.targetType, row.targetId].filter(Boolean).join(" "), auditDetails(row)].map(cell).join(","))];
       const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
       const link = document.createElement("a");

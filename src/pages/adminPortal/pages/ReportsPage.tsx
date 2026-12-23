@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { getReports, type Reports } from "../api/portalApi";
 import { count, dateLong, percent, rupeesShort, service } from "../format";
 import { Btn, Card, Columns, ErrorState, HBars, Icon, Kpis, Loading, usePortalHeader } from "../ui";
+import { csvCell } from "@/lib/csv";
 
 // How the business is doing over a period, against the period before.
 
@@ -36,7 +37,7 @@ export default function ReportsPage() {
     const lines = ["Date,Completed,Cancelled,Other", ...data.perDay.map((row) => `${row.date},${row.completed},${row.cancelled},${row.other}`), "",
       "Step,Requests", ...data.funnel.map((row) => `${STEP[row.step] || row.step},${row.count}`), "",
       "Service,Requests", ...data.serviceMix.map((row) => `"${service(row.service)}",${row.count}`), "",
-      "Cancellation reason,Requests", ...data.cancellations.reasons.map((row) => `"${row.reason.replace(/"/g, '""')}",${row.count}`)];
+      "Cancellation reason,Requests", ...data.cancellations.reasons.map((row) => `${csvCell(row.reason)},${row.count}`)];
     const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
     const link = document.createElement("a");
     link.href = url;

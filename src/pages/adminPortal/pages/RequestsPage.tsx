@@ -1,4 +1,5 @@
 import { recordId, shortId } from "@/lib/recordId";
+import { csvCell } from "@/lib/csv";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,10 +38,6 @@ function arrival(row: RequestRow) {
   return <Two top={clock(row.arrivedAt)} bottom={row.lateMinutes == null ? "no promise" : late ? `${row.lateMinutes} min late` : "on time"} tone={row.lateMinutes == null ? undefined : late ? "warn" : "ok"} />;
 }
 
-const csvCell = (value: unknown) => {
-  const text = value == null ? "" : String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 export default function RequestsPage() {
   usePortalHeader("All requests", "Every request, finished or not. Open one to see what happened and put it right.");

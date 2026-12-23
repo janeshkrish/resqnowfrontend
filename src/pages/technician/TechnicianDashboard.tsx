@@ -952,7 +952,8 @@ const TechnicianDashboard = () => {
           stopLocationTracking();
         }
       } else {
-        toast.error("Failed to update status");
+        const answer = await res.json().catch(() => ({}));
+        toast.error(answer?.error || "Failed to update status");
       }
     } catch (e) {
       toast.error("Error updating status");

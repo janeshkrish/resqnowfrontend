@@ -1,4 +1,5 @@
 import { shortId } from "@/lib/recordId";
+import { csvCell } from "@/lib/csv";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,10 +17,6 @@ import "../coverage/coverage.css";
 const COLS = "minmax(0,1.45fr) minmax(0,1.15fr) minmax(0,.95fr) minmax(0,1.15fr) 38px 56px 52px 58px 58px 58px 46px 102px";
 const NOT_SET = "Not set";
 const options = (list: Facet[] | undefined, name: (value: string) => string = (value) => value) => (list || []).map((item) => ({ value: item.value, label: name(item.value), count: item.count }));
-const csvCell = (value: unknown) => {
-  const text = value == null ? "" : String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 function nowCell(row: TechnicianRow) {
   const now = row.now;

@@ -153,17 +153,17 @@ const Register = () => {
             render={({ field }) => (
               <FormItem>
                 <FormLabel className={fieldLabelClassName}>Full name</FormLabel>
-                <FormControl>
-                  <div className="relative">
-                    <User className={fieldIconClassName} />
+                <div className="relative">
+                  <User className={fieldIconClassName} />
+                  <FormControl>
                     <Input
                       autoComplete="name"
                       placeholder="Enter your full name"
                       className={clientAuthInputClassName}
                       {...field}
                     />
-                  </div>
-                </FormControl>
+                  </FormControl>
+                </div>
                 <FormMessage className="text-[13px]" />
               </FormItem>
             )}
@@ -175,9 +175,9 @@ const Register = () => {
             render={({ field }) => (
               <FormItem>
                 <FormLabel className={fieldLabelClassName}>Email address</FormLabel>
-                <FormControl>
-                  <div className="relative">
-                    <Mail className={fieldIconClassName} />
+                <div className="relative">
+                  <Mail className={fieldIconClassName} />
+                  <FormControl>
                     <Input
                       type="email"
                       autoComplete="email"
@@ -185,8 +185,8 @@ const Register = () => {
                       className={clientAuthInputClassName}
                       {...field}
                     />
-                  </div>
-                </FormControl>
+                  </FormControl>
+                </div>
                 <FormMessage className="text-[13px]" />
               </FormItem>
             )}
@@ -198,9 +198,9 @@ const Register = () => {
             render={({ field }) => (
               <FormItem>
                 <FormLabel className={fieldLabelClassName}>Password</FormLabel>
-                <FormControl>
-                  <div className="relative">
-                    <Lock className={fieldIconClassName} />
+                <div className="relative">
+                  <Lock className={fieldIconClassName} />
+                  <FormControl>
                     <Input
                       type={showPassword ? "text" : "password"}
                       autoComplete="new-password"
@@ -208,16 +208,16 @@ const Register = () => {
                       className={clientAuthInputClassName}
                       {...field}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((value) => !value)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-slate-600"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                    >
-                      {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
-                    </button>
-                  </div>
-                </FormControl>
+                  </FormControl>
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((value) => !value)}
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-slate-600"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                  </button>
+                </div>
                 <FormMessage className="text-[13px]" />
               </FormItem>
             )}
@@ -229,9 +229,9 @@ const Register = () => {
             render={({ field }) => (
               <FormItem>
                 <FormLabel className={fieldLabelClassName}>Confirm password</FormLabel>
-                <FormControl>
-                  <div className="relative">
-                    <Lock className={fieldIconClassName} />
+                <div className="relative">
+                  <Lock className={fieldIconClassName} />
+                  <FormControl>
                     <Input
                       type={showConfirmPassword ? "text" : "password"}
                       autoComplete="new-password"
@@ -239,20 +239,20 @@ const Register = () => {
                       className={clientAuthInputClassName}
                       {...field}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword((value) => !value)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-slate-600"
-                      aria-label={showConfirmPassword ? "Hide password" : "Show password"}
-                    >
-                      {showConfirmPassword ? (
-                        <EyeOff className="h-[18px] w-[18px]" />
-                      ) : (
-                        <Eye className="h-[18px] w-[18px]" />
-                      )}
-                    </button>
-                  </div>
-                </FormControl>
+                  </FormControl>
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((value) => !value)}
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-slate-600"
+                    aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="h-[18px] w-[18px]" />
+                    ) : (
+                      <Eye className="h-[18px] w-[18px]" />
+                    )}
+                  </button>
+                </div>
                 <FormMessage className="text-[13px]" />
               </FormItem>
             )}

@@ -90,9 +90,10 @@ export function SearchBox({ value, onChange, placeholder, label, style }: { valu
 }
 
 export type Head = string | { label: string; right?: boolean };
-export function Table({ cols, head, children, foot, label, minWidth, testId }: { cols: string; head: Head[]; children: ReactNode; foot?: ReactNode; label: string; minWidth?: number; testId?: string }) {
+/** `wide`: a table with more columns than a laptop shows. It scrolls sideways inside its own box. */
+export function Table({ cols, head, children, foot, label, minWidth, wide, testId }: { cols: string; head: Head[]; children: ReactNode; foot?: ReactNode; label: string; minWidth?: number; wide?: boolean; testId?: string }) {
   return (
-    <div className="ap-table" role="table" aria-label={label} data-testid={testId} style={minWidth ? ({ "--ap-table-min": `${minWidth}px` } as CSSProperties) : undefined}>
+    <div className={cn("ap-table", wide && "is-wide")} role="table" aria-label={label} data-testid={testId} style={minWidth ? ({ "--ap-table-min": `${minWidth}px` } as CSSProperties) : undefined}>
       <div className="ap-tr is-head" role="row" style={{ gridTemplateColumns: cols }}>
         {head.map((cell, index) => {
           const text = typeof cell === "string" ? cell : cell.label;

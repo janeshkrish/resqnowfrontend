@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { Button } from "./ui/button";
 import TechnicianCard from "./technician/TechnicianCard";
 import SortControls from "./technician/SortControls";
@@ -28,15 +29,12 @@ const TechnicianSelection = ({ serviceType, onSelect, vehicleType, location, lat
   const [aiRecommendation, setAiRecommendation] = useState<string>("");
   const [loadingAI, setLoadingAI] = useState(false);
 
-  useEffect(() => {
-    fetchTechnicians();
-  }, [serviceType, latitude, longitude]);
-
-  useEffect(() => {
-    if (technicians.length > 0 && !aiRecommendation) {
-      fetchAIRecommendation();
-    }
-  }, [technicians]);
+  const loadTechnicians = useLatestCallback(() => void fetchTechnicians());
+  const recommendOnce = useLatestCallback(() => {
+    if (technicians.length > 0 && !aiRecommendation) fetchAIRecommendation();
+  });
+  useEffect(() => loadTechnicians(), [serviceType, latitude, longitude, loadTechnicians]);
+  useEffect(() => recommendOnce(), [technicians, recommendOnce]);
 
   const fetchTechnicians = async () => {
     try {
@@ -70,7 +68,7 @@ const TechnicianSelection = ({ serviceType, onSelect, vehicleType, location, lat
 
       const data = await res.json();
       let transformedTechnicians: Technician[] = [];
-      let topRecommendations: string[] = [];
+      const topRecommendations: string[] = [];
 
       if (data && data.length > 0) {
         transformedTechnicians = data.map((tech: any) => {

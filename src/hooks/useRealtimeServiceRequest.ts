@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch, apiUrl, FRONTEND_ONLY_MODE } from '@/lib/api';
 import { toast } from 'sonner';
 import { useSocket } from '@/contexts/SocketContext';
@@ -163,6 +163,10 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
   const [request, setRequest] = useState<RequestData | null>(null);
   const [technician, setTechnician] = useState<TechnicianData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Why there is no request to show: no such booking (or someone else's), or no answer from the server.
+  const [loadError, setLoadError] = useState<'not_found' | 'failed' | null>(null);
+  const optionsRef = useRef(options);
+  useEffect(() => { optionsRef.current = options; });
   const [trackingFreshness, setTrackingFreshness] = useState<TrackingFreshness>('UPDATING');
   const lastTechnicianIdRef = useRef<string | null>(null);
   const lastTrackingFixAtRef = useRef<number | null>(null);
@@ -183,12 +187,13 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
   });
   const { socket, isConnected } = useSocket();
 
-  const fetchRequest = async () => {
+  const fetchRequest = useCallback(async () => {
     if (!requestId) return;
     try {
       const res = await apiFetch(`/api/service-requests/${requestId}`);
       if (res.ok) {
         const data = await res.json();
+        setLoadError(null);
         const normalizedRequest = normalizeRequestData(data);
         const requestIsTerminal = isTerminalRequestStatus(normalizedRequest.status);
         requestTerminalRef.current = requestIsTerminal;
@@ -247,7 +252,7 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
           });
 
           if (techId && lastTechnicianIdRef.current !== techId) {
-            options?.onTechnicianAssigned?.();
+            optionsRef.current?.onTechnicianAssigned?.();
             lastTechnicianIdRef.current = techId;
           }
         } else {
@@ -256,20 +261,22 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
         }
       } else {
         console.error("Failed to fetch request");
-        toast.error("Could not load request details");
+        // The page itself says so (RequestTracking); a message over it would cover its button.
+        setLoadError([400, 403, 404].includes(res.status) ? 'not_found' : 'failed');
       }
     } catch (err) {
       console.error("Error fetching request:", err);
+      setLoadError('failed');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [requestId]);
 
   useEffect(() => {
     requestTerminalRef.current = false;
+    setLoadError(null);
     fetchRequest();
-
-  }, [requestId]);
+  }, [fetchRequest]);
 
   // Drop the ETA once it has gone unrefreshed for too long, rather than
   // showing an old figure indefinitely.
@@ -313,7 +320,7 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
           setRequest(prev => {
             if (!prev) return null;
             if (data.status && prev.status !== data.status) {
-              options?.onStatusChange?.(prev.status, data.status);
+              optionsRef.current?.onStatusChange?.(prev.status, data.status);
             }
             // Merge only simple fields from event; fetchRequest will refresh full object
             return normalizeRequestData({ ...prev, ...data }) as any;
@@ -533,7 +540,7 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
         socket.off("technician:location_update", handleLocationUpdate);
       }
     };
-  }, [requestId, socket]);
+  }, [requestId, socket, fetchRequest]);
 
   useEffect(() => {
     const updateFreshness = () => {
@@ -586,6 +593,7 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
     const normalizedPaymentStatus = String(request?.payment_status || "").trim().toLowerCase();
     if (
       !requestId ||
+      loadError === "not_found" ||
       normalizedStatus === "paid" ||
       normalizedStatus === "completed" ||
       normalizedPaymentStatus === "paid" ||
@@ -599,7 +607,7 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
     }, REQUEST_STATUS_POLL_MS);
 
     return () => clearInterval(interval);
-  }, [requestId, request?.status, request?.payment_status]);
+  }, [requestId, request?.status, request?.payment_status, loadError, fetchRequest]);
 
   const refresh = () => {
     setIsLoading(true);
@@ -610,6 +618,7 @@ export const useRealtimeServiceRequest = (requestId: string | undefined, options
     request,
     technician,
     isLoading,
+    loadError,
     isConnected,
     trackingFreshness,
     refresh

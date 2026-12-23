@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "@/components/ui/sonner";
 import { apiFetch } from "@/lib/api";
 import { useSocket } from "@/contexts/SocketContext";
@@ -75,6 +75,8 @@ export const useRealtimeTechnicianRequests = (
   const [error, setError] = useState<string | null>(null);
 
   const { socket, isConnected } = useSocket();
+  const optionsRef = useRef(options);
+  useEffect(() => { optionsRef.current = options; });
 
   // Fetch all requests for this technician
   const fetchRequests = useCallback(async () => {
@@ -187,7 +189,7 @@ export const useRealtimeTechnicianRequests = (
         const exists = prev.some(r => String(r.id) === String(request.id));
         return exists ? prev : [request, ...prev];
       });
-      options?.onNewRequest?.(request);
+      optionsRef.current?.onNewRequest?.(request);
       toast.info("New Service Request", {
         description: `${request.service_type} nearby`
       });
@@ -199,7 +201,7 @@ export const useRealtimeTechnicianRequests = (
       setRequests(prev => {
         return prev.map(r => String(r.id) === requestId ? { ...r, ...request, id: requestId, status: normalizeTechnicianStatus(request.status || r.status) } : r);
       });
-      options?.onRequestUpdated?.({ ...(request as any), id: requestId });
+      optionsRef.current?.onRequestUpdated?.({ ...(request as any), id: requestId });
     };
 
     const handleListUpdate = () => {
@@ -230,7 +232,7 @@ export const useRealtimeTechnicianRequests = (
         socket.off(eventName, handleRequestUpdate);
       });
     };
-  }, [socket, technicianId, fetchRequests, options?.onNewRequest, options?.onRequestUpdated]);
+  }, [socket, technicianId, fetchRequests]);
 
   return {
     requests,

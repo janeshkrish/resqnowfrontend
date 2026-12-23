@@ -640,7 +640,12 @@ export function useUnifiedServiceRequestFlow({
     }
   };
 
+  const formDataRef = useRef(formData);
+  useEffect(() => { formDataRef.current = formData; });
+
+  // Asks for a new fare only when one of the fields below changes, with the newest form for the rest.
   useEffect(() => {
+    const formData = formDataRef.current;
     if (!requiresDropLocation) {
       activeTowingEstimateInputKeyRef.current = null;
       settledTowingEstimateInputKeyRef.current = null;

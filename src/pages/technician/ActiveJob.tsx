@@ -329,7 +329,7 @@ const ActiveJob = () => {
         setCancelledJob(details);
       }
     }
-  }, [job]);
+  }, [job, activeRequestId]);
 
   // 1. Keep local status in sync with active job status
   useEffect(() => {
@@ -386,6 +386,7 @@ const ActiveJob = () => {
     const earned = Number(job?.technicianEstimatedEarning ?? job?.technician_estimated_earning ?? job?.estimatedEarnings ?? job?.amount ?? stateJob?.technicianEstimatedEarning ?? stateJob?.technician_estimated_earning ?? stateJob?.amount ?? 0);
     openCompletionModal(completionJobId, earned);
   }, [
+    job?.estimatedEarnings,
     job?.amount,
     job?.technicianEstimatedEarning,
     job?.technician_estimated_earning,

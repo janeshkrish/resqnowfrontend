@@ -17,7 +17,7 @@
     "release:check": "node scripts/check-release-quality.mjs",
     "test:e2e": "playwright test",
     "test:e2e:analytics": "playwright test --config=playwright.analytics.config.ts",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 408",
     "preview": "vite preview"
   },
   "dependencies": {

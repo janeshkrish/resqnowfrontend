@@ -7,6 +7,7 @@ import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import { toast } from "@/components/ui/sonner";
 import PageLoading from "@/components/loading/PageLoading";
+import { RequestUnavailable } from "@/components/user/tracking/RequestUnavailable";
 import { useNearbySearchTechnicians } from "@/hooks/useNearbySearchTechnicians";
 import { useRealtimeServiceRequest } from "@/hooks/useRealtimeServiceRequest";
 import { apiFetch } from "@/lib/api";
@@ -289,7 +290,7 @@ const RequestTracking = () => {
     []
   );
 
-  const { request, technician, isLoading, isConnected, trackingFreshness, refresh } = useRealtimeServiceRequest(
+  const { request, technician, isLoading, loadError, isConnected, trackingFreshness, refresh } = useRealtimeServiceRequest(
     requestId,
     realtimeOptions
   );
@@ -1294,9 +1295,7 @@ const RequestTracking = () => {
 
   if (!request) {
     return withRequestSent(
-      <div className="p-8 text-center">
-        Request not found <Button onClick={() => navigate("/")}>Home</Button>
-      </div>,
+      <RequestUnavailable reason={loadError === "failed" ? "failed" : "not_found"} onRetry={refresh} />,
     );
   }
 

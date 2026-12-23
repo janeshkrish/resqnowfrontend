@@ -4,7 +4,7 @@ const integer=z.number().int().min(1).max(2147483647);
 const digest=z.string().regex(/^[a-f0-9]{64}$/);
 const releaseSchema=z.object({
   schemaVersion:z.literal(1),channel:z.literal('stable'),applicationId:z.literal('com.resqnow1.app'),
-  versionCode:integer,versionName:z.string().min(1).max(60).refine(v=>Boolean(v.trim())&&!/[\u0000-\u001f\u007f]/.test(v)),
+  versionCode:integer,versionName:z.string().min(1).max(60).refine(v=>Boolean(v.trim())&&!/\p{Cc}/u.test(v)),
   minSdk:z.number().int().min(24).max(100),targetSdk:z.number().int().min(24).max(100),
   sizeBytes:z.number().int().min(1).max(200*1024*1024),sha256:digest,signingCertificateSha256:digest,
   apkUrl:z.string(),sourceCommit:z.string().regex(/^[a-f0-9]{40}$/),

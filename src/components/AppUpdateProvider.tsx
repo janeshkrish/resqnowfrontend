@@ -24,6 +24,7 @@ export function AppUpdateProvider({children}:{children:ReactNode}){
   const current=useRef({user,technician,isOnline,jobs,pathname});current.current={user,technician,isOnline,jobs,pathname};
   const settings=pathname.startsWith('/technician')?'/technician/profile?tab=appearance':'/settings';
   const settingsRef=useRef(settings);settingsRef.current=settings;
+  const navigateRef=useRef(navigate);navigateRef.current=navigate;
   const safety=()=>{const c=current.current;return canInstallHere({path:c.pathname,authenticated:Boolean(c.user||c.technician),visible:foreground.current&&document.visibilityState==='visible',dialog:hasDialog(),technicianBusy:Boolean(c.jobs.acceptedJobId||c.jobs.pendingAcceptanceId||c.isOnline)});};
   const technicianBusy=Boolean(jobs.acceptedJobId||jobs.pendingAcceptanceId||isOnline);
   const busy=technicianBusy||requestOpen;
@@ -42,7 +43,7 @@ export function AppUpdateProvider({children}:{children:ReactNode}){
     controller.current=c;
     const events=bridge.addListener('updateStateChange',c.receive).catch(()=>null);
     // Tapping the phone notification opens App updates.
-    const opened=bridge.addListener('updateAlertOpened',()=>{navigate(settingsRef.current+'#app-updates');}).catch(()=>null);
+    const opened=bridge.addListener('updateAlertOpened',()=>{navigateRef.current(settingsRef.current+'#app-updates');}).catch(()=>null);
     const activity=CapacitorApp.addListener('appStateChange',({isActive})=>{foreground.current=isActive;if(!isActive)c.invalidateSafety();else void c.check();setSafe(safety());}).catch(()=>null);
     const visibility=()=>{if(document.visibilityState!=='visible')c.invalidateSafety();else void c.check();setSafe(safety());};
     document.addEventListener('visibilitychange',visibility);

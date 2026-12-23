@@ -7,7 +7,8 @@ const TermsOfService = () => {
     <div className="container py-12 max-w-4xl">
       <div className="mb-8 text-center">
         <h1 className="text-3xl font-bold mb-2">Terms of Service</h1>
-        <p className="text-muted-foreground">Last updated: {new Date().toLocaleDateString()}</p>
+        {/* Change this date whenever the words below change. */}
+        <p className="text-muted-foreground">Last updated: 23 February 2026</p>
       </div>
 
       <Card className="mb-8">

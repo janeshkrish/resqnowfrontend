@@ -43,6 +43,7 @@ import {
 } from "@/utils/technicianDashboard";
 import { isTowingTechnician as isTowingTechnicianRole } from "@/utils/technicianRole";
 import { useTechnicianJob } from "@/contexts/TechnicianJobContext";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { getTowingAction } from "@/lib/towingActionState";
 import {
   getTechnicianActiveJobNavigation,
@@ -86,6 +87,9 @@ const TechnicianDashboard = () => {
   const isTowingOperator = isTowingTechnicianRole(technicianSnapshot);
   const towingManagement = useTechnicianTowingManagement(isTowingOperator);
   const { activeJob, setActiveJob, refreshActiveJob } = useTechnicianActiveJob(technician?.id, 15000);
+  // For the effects below: they must not load everything again because one of these was made anew.
+  const applyOnline = useLatestCallback(setIsOnline);
+  const applyActiveJob = useLatestCallback(setActiveJob);
   // Where the job takes the technician now: the customer, or the drop once a tow is loaded.
   const activeJobRouteTarget = useMemo(
     () => resolveActiveJobNavigationTarget(activeJob, activeJob?.status),
@@ -155,7 +159,113 @@ const TechnicianDashboard = () => {
     (window as any).currentSiren = audioRef.current;
   };
 
-  const playAcceptConfirmationSound = () => {
+  const startLocationTracking = useLatestCallback(() => {
+    if (trackingWanted.current) return;
+    trackingWanted.current = true;
+
+    const applyLocationUpdate = (latitude: number, longitude: number) => {
+      setCurrentLocation({ lat: latitude, lng: longitude });
+      socketRef.current?.emit("technician:location_update", {
+        technicianId: technician?.id,
+        lat: latitude,
+        lng: longitude
+      });
+      apiFetch('/api/technicians/me/location', {
+        method: 'PATCH',
+        technician: true,
+        body: JSON.stringify({ latitude, longitude })
+      }).catch(console.error);
+    };
+
+    const ensureNativePermission = async () => {
+      if (!isNativePlatform) return true;
+      if (locationPermissionRef.current === "granted") return true;
+      try {
+        const current = await Geolocation.checkPermissions();
+        const status = String(
+          (current as any).location || (current as any).coarseLocation || (current as any).fineLocation || ""
+        ).toLowerCase();
+        if (status === "granted") {
+          locationPermissionRef.current = "granted";
+          return true;
+        }
+        const requested = await Geolocation.requestPermissions();
+        const nextStatus = String(
+          (requested as any).location || (requested as any).coarseLocation || (requested as any).fineLocation || ""
+        ).toLowerCase();
+        locationPermissionRef.current = nextStatus === "granted" ? "granted" : "denied";
+        return locationPermissionRef.current === "granted";
+      } catch (error) {
+        console.warn("Location permission check failed", error);
+        locationPermissionRef.current = "denied";
+        return false;
+      }
+    };
+
+    const fetchNativeLocation = async () => {
+      try {
+        const position = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: true,
+          timeout: 10000,
+        });
+        const { latitude, longitude } = position.coords;
+        applyLocationUpdate(latitude, longitude);
+      } catch (err) {
+        console.warn("Native geolocation error", err);
+      }
+    };
+
+    const fetchWebLocation = () => {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude } = position.coords;
+          applyLocationUpdate(latitude, longitude);
+        },
+        (err) => console.warn("Web geolocation error", err),
+        { enableHighAccuracy: true }
+      );
+    };
+
+    const start = async () => {
+      if (isNativePlatform) {
+        const granted = await ensureNativePermission();
+        if (!granted) {
+          trackingWanted.current = false;
+          toast.error("Location permission is required to accept jobs.");
+          return;
+        }
+      }
+      // Went offline, or another start finished first, while the permission was being asked.
+      if (!trackingWanted.current || trackingInterval.current) return;
+
+      trackingInterval.current = setInterval(() => {
+        if (isNativePlatform) {
+          void fetchNativeLocation();
+        } else {
+          fetchWebLocation();
+        }
+      }, 5000);
+
+      if (isNativePlatform) {
+        void fetchNativeLocation();
+      } else {
+        fetchWebLocation();
+      }
+    };
+
+    void start();
+  });
+
+  const stopLocationTracking = () => {
+    trackingWanted.current = false;
+    if (trackingInterval.current) {
+      clearInterval(trackingInterval.current);
+      trackingInterval.current = null;
+    }
+  };
+
+  const playAcceptConfirmationSound = useLatestCallback(() => {
     try {
       if (isNativePlatform) return;
       const AudioContextClass =
@@ -188,9 +298,9 @@ const TechnicianDashboard = () => {
     } catch (error) {
       console.error("Confirmation sound failed", error);
     }
-  };
+  });
 
-  const normalizeIncomingAssignedJob = (payload: any) => {
+  const normalizeIncomingAssignedJob = useLatestCallback((payload: any) => {
     const raw = payload?.request || payload || {};
     const amountRaw =
       raw.technicianEstimatedEarning ??
@@ -236,7 +346,7 @@ const TechnicianDashboard = () => {
       location_lng: lng,
       address,
     };
-  };
+  });
 
   const isCancelledStatus = (status: unknown) => {
     const raw = String(status || "").trim().toLowerCase();
@@ -333,7 +443,7 @@ const TechnicianDashboard = () => {
     if (activeJob) {
       activeJobSnapshotRef.current = activeJob;
     }
-  }, [activeJob?.id, activeJob?.status, activeJob?.amount, activeJob?.technicianEstimatedEarning, activeJob?.technician_estimated_earning, activeJob?.estimatedEarnings]);
+  }, [activeJob]);
 
   useEffect(() => {
     if (activeJob?.id && !isCancelledStatus(activeJob?.status)) {
@@ -384,7 +494,7 @@ const TechnicianDashboard = () => {
   useEffect(() => {
     if (activeJob || isOnline) startLocationTracking();
     else stopLocationTracking();
-  }, [activeJob, isOnline]);
+  }, [activeJob, isOnline, startLocationTracking]);
   useEffect(() => () => stopLocationTracking(), []);
 
   // Initialize Socket and Status
@@ -409,7 +519,7 @@ const TechnicianDashboard = () => {
         if (meRes.ok) {
           meData = await meRes.json();
           setDashboardTechnician(meData);
-          setIsOnline(!!meData.is_active);
+          applyOnline(!!meData.is_active);
           if (meData.latitude && meData.longitude) {
             setCurrentLocation({ lat: meData.latitude, lng: meData.longitude });
           }
@@ -461,7 +571,7 @@ const TechnicianDashboard = () => {
     fetchData();
     const refreshInterval = setInterval(fetchData, 15000);
     return () => clearInterval(refreshInterval);
-  }, [technician]); // Close fetch effect
+  }, [technician, applyOnline]); // Close fetch effect
 
   // Socket Effect
   useEffect(() => { // Start socket effect
@@ -493,7 +603,7 @@ const TechnicianDashboard = () => {
       setIncomingJobUnavailable(false);
       setCancelledJob(null);
       const normalized = normalizeIncomingAssignedJob(jobData);
-      setActiveJob(normalized);
+      applyActiveJob(normalized);
       setShowJobModal(false);
     };
 
@@ -749,7 +859,7 @@ const TechnicianDashboard = () => {
       }
 
       if (activeJobIdRef.current && requestId === activeJobIdRef.current && data?.status) {
-        setActiveJob((prev: any) =>
+        applyActiveJob((prev: any) =>
           prev
             ? {
                 ...prev,
@@ -791,11 +901,11 @@ const TechnicianDashboard = () => {
 
           if (activeJobRes.ok) {
             const latestActiveJob = await readJsonSafely<any>(activeJobRes);
-            setActiveJob(
+            applyActiveJob(
               latestActiveJob ? normalizeIncomingAssignedJob({ request: latestActiveJob }) : null
             );
           } else {
-            setActiveJob(null);
+            applyActiveJob(null);
           }
           if (statsRes.ok) {
             const statsData = await statsRes.json();
@@ -874,7 +984,7 @@ const TechnicianDashboard = () => {
       socket.disconnect();
       clearInterval(pollInterval);
     };
-  }, [technician?.id, refreshActiveJob, clearAcceptedJobId]); // Close socket effect
+  }, [technician?.id, refreshActiveJob, clearAcceptedJobId, applyActiveJob, normalizeIncomingAssignedJob, startLocationTracking]); // Close socket effect
 
   // An offer pushed while the app is open (lib/jobOfferEvents), for when the socket missed it.
   useEffect(() => {
@@ -1245,6 +1355,7 @@ const TechnicianDashboard = () => {
     navigate,
     refreshActiveJob,
     setAcceptedJobId,
+    playAcceptConfirmationSound,
   ]);
 
   const handleAcceptJob = async (jobId: string, offerId?: string) => {
@@ -1407,7 +1518,10 @@ const TechnicianDashboard = () => {
         setActiveJob(prev => (prev ? { ...prev, status: resolvedStatus } : prev));
         toast.success(`Status updated to: ${resolvedStatus}`);
       }
-    } catch (e) { }
+    } catch (error) {
+      console.error("Status update failed", error);
+      toast.error(error instanceof Error && error.message ? error.message : "The status was not saved. Please try again.");
+    }
   };
 
 
@@ -1502,112 +1616,6 @@ const TechnicianDashboard = () => {
     } catch (e: any) {
       console.error(e);
       toast.error(e.message || "Payment initialization failed");
-    }
-  };
-
-  const startLocationTracking = () => {
-    if (trackingWanted.current) return;
-    trackingWanted.current = true;
-
-    const applyLocationUpdate = (latitude: number, longitude: number) => {
-      setCurrentLocation({ lat: latitude, lng: longitude });
-      socketRef.current?.emit("technician:location_update", {
-        technicianId: technician?.id,
-        lat: latitude,
-        lng: longitude
-      });
-      apiFetch('/api/technicians/me/location', {
-        method: 'PATCH',
-        technician: true,
-        body: JSON.stringify({ latitude, longitude })
-      }).catch(console.error);
-    };
-
-    const ensureNativePermission = async () => {
-      if (!isNativePlatform) return true;
-      if (locationPermissionRef.current === "granted") return true;
-      try {
-        const current = await Geolocation.checkPermissions();
-        const status = String(
-          (current as any).location || (current as any).coarseLocation || (current as any).fineLocation || ""
-        ).toLowerCase();
-        if (status === "granted") {
-          locationPermissionRef.current = "granted";
-          return true;
-        }
-        const requested = await Geolocation.requestPermissions();
-        const nextStatus = String(
-          (requested as any).location || (requested as any).coarseLocation || (requested as any).fineLocation || ""
-        ).toLowerCase();
-        locationPermissionRef.current = nextStatus === "granted" ? "granted" : "denied";
-        return locationPermissionRef.current === "granted";
-      } catch (error) {
-        console.warn("Location permission check failed", error);
-        locationPermissionRef.current = "denied";
-        return false;
-      }
-    };
-
-    const fetchNativeLocation = async () => {
-      try {
-        const position = await Geolocation.getCurrentPosition({
-          enableHighAccuracy: true,
-          timeout: 10000,
-        });
-        const { latitude, longitude } = position.coords;
-        applyLocationUpdate(latitude, longitude);
-      } catch (err) {
-        console.warn("Native geolocation error", err);
-      }
-    };
-
-    const fetchWebLocation = () => {
-      if (!navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const { latitude, longitude } = position.coords;
-          applyLocationUpdate(latitude, longitude);
-        },
-        (err) => console.warn("Web geolocation error", err),
-        { enableHighAccuracy: true }
-      );
-    };
-
-    const start = async () => {
-      if (isNativePlatform) {
-        const granted = await ensureNativePermission();
-        if (!granted) {
-          trackingWanted.current = false;
-          toast.error("Location permission is required to accept jobs.");
-          return;
-        }
-      }
-      // Went offline, or another start finished first, while the permission was being asked.
-      if (!trackingWanted.current || trackingInterval.current) return;
-
-      trackingInterval.current = setInterval(() => {
-        if (isNativePlatform) {
-          void fetchNativeLocation();
-        } else {
-          fetchWebLocation();
-        }
-      }, 5000);
-
-      if (isNativePlatform) {
-        void fetchNativeLocation();
-      } else {
-        fetchWebLocation();
-      }
-    };
-
-    void start();
-  };
-
-  const stopLocationTracking = () => {
-    trackingWanted.current = false;
-    if (trackingInterval.current) {
-      clearInterval(trackingInterval.current);
-      trackingInterval.current = null;
     }
   };
 

@@ -1,4 +1,4 @@
-import { Clock, Globe2, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
+import { Clock, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const footerGroups = [
@@ -114,19 +114,6 @@ const Footer = () => {
           <p className="text-sm font-medium text-slate-400">
             &copy; {new Date().getFullYear()} ResQNow. All rights reserved.
           </p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {["LinkedIn", "X", "Instagram"].map((item) => (
-              <a
-                key={item}
-                href="#"
-                className="inline-flex h-9 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 text-xs font-black text-slate-300 transition hover:border-white/20 hover:bg-white/10 hover:text-white"
-              >
-                <Globe2 className="h-3.5 w-3.5" />
-                {item}
-              </a>
-            ))}
-          </div>
         </div>
       </div>
     </footer>

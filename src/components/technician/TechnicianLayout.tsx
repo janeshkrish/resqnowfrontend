@@ -1,6 +1,6 @@
 
 import React from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import TechnicianHeader from "./TechnicianHeader";
 import JobNotificationModal from "./JobNotificationModal";
 
@@ -36,15 +36,15 @@ const TechnicianLayout = () => {
               &copy; {new Date().getFullYear()} ResQNow Technician Portal. All rights reserved.
             </p>
             <div className="flex items-center gap-4 mt-4 md:mt-0">
-              <a href="#" className="text-sm text-muted-foreground hover:text-foreground">
+              <Link to="/terms-of-service" className="text-sm text-muted-foreground hover:text-foreground">
                 Terms
-              </a>
-              <a href="#" className="text-sm text-muted-foreground hover:text-foreground">
+              </Link>
+              <Link to="/privacy-policy" className="text-sm text-muted-foreground hover:text-foreground">
                 Privacy
-              </a>
-              <a href="#" className="text-sm text-muted-foreground hover:text-foreground">
+              </Link>
+              <Link to="/contact" className="text-sm text-muted-foreground hover:text-foreground">
                 Contact
-              </a>
+              </Link>
             </div>
           </div>
         </footer>

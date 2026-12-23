@@ -155,6 +155,8 @@
 .ap-thumb{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:46px;height:34px;overflow:hidden;border-radius:9px;background:#F6F7FB}
 .ap-thumb img{display:block;width:100%;height:100%;object-fit:contain}
 .ap-table{display:flex;flex-direction:column;min-height:0;overflow:hidden;border:1px solid var(--hair);border-radius:18px;background:#FFFFFF}
+.ap-table.is-wide{min-width:0;overflow-x:auto}
+.ap-table.is-wide>.ap-tr,.ap-table.is-wide>.ap-foot{min-width:var(--ap-table-min,880px)}
 .ap-tr{display:grid;align-items:center;gap:14px;min-height:54px;padding:0 18px;border-bottom:1px solid #F2F4F7;color:var(--ink);font-size:13px;font-weight:600}
 .ap-tr:last-child{border-bottom:0}
 .ap-tr.is-head{min-height:38px;background:#FAFBFC;color:var(--faint);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}

@@ -121,9 +121,9 @@ const OTPVerify = () => {
                                     render={({ field }) => (
                                         <FormItem>
                                             <FormLabel>One-Time Password</FormLabel>
-                                            <FormControl>
-                                                <div className="relative">
-                                                    <KeyRound className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
+                                            <div className="relative">
+                                                <KeyRound className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
+                                                <FormControl>
                                                     <Input
                                                         placeholder="123456"
                                                         inputMode="numeric"
@@ -132,8 +132,8 @@ const OTPVerify = () => {
                                                         maxLength={6}
                                                         {...field}
                                                     />
-                                                </div>
-                                            </FormControl>
+                                                </FormControl>
+                                            </div>
                                             <FormMessage />
                                         </FormItem>
                                     )}

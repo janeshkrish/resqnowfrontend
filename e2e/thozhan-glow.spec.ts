@@ -159,10 +159,19 @@ test("closing him gives the next page straight back, and lets go of the micropho
   const { errors } = await openThozhan(page, "/request-service/battery/car");
   await listening(page);
   await say(page, "Ennoda bike");
+  // Looked at in the page itself, the moment he starts to fade: the address changes a little before he is drawn fading.
+  const whileFading = page.evaluate(() => new Promise<string>((done) => {
+    const look = () => {
+      const thozhan = document.querySelector(".vt");
+      if (!thozhan) return done("gone without fading");
+      if (!thozhan.classList.contains("is-leaving")) return void requestAnimationFrame(look);
+      done(document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest(".vt") ? "Thozhan gets the taps" : "the page gets the taps");
+    };
+    look();
+  }));
   await page.getByRole("button", { name: "Close ResQNow-Thozhan" }).click();
   await expect(page).toHaveURL(/\/request-service\/battery\/car$/);
-  // While he fades, taps already belong to the page underneath.
-  expect(await page.evaluate(() => Boolean(document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest(".vt")))).toBe(false);
+  expect(await whileFading).toBe("the page gets the taps");
   expect((await mic(page)).aborted).toBeGreaterThan(0);
   await expect(page.locator(".vt")).toHaveCount(0);
   expect(errors).toEqual([]);

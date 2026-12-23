@@ -521,7 +521,7 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
     if (/^\/api\/admin\/finance\/refund\/\d+$/.test(p) && method === "POST") {
       const amount = (body as { refundAmount: number }).refundAmount;
       w.refundHistory = { ...w.refundHistory, refundedAmount: amount, remainingRefundable: 450 - amount, refunds: [{ id: 1, refundReference: "rfnd_1", amount, technicianAdjustmentAmount: Math.round(383 * amount / 450), status: "processed", reason: (body as { reason: string }).reason, requestedBy: "ops@resqnow.test", createdAt: iso(0) }] };
-      return reply(200, { success: true, refundStatus: "partial" });
+      return reply(200, { success: true, status: "processed", refundStatus: "partially_refunded", refundedAmount: amount });
     }
     if (p === "/api/admin/finance/export") return route.fulfill({ status: 200, contentType: "text/csv", body: "payment_id\n910\n" });
     const paged = (data: unknown[]) => ({ data, pagination: { page: 1, limit: 100, total: data.length, totalPages: 1 } });

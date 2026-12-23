@@ -12,9 +12,14 @@ type Check = { key: string; title: string; sub: string; state: "ok" | "bad" | "n
 const num = (value: unknown) => (value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
 const truthy = (value: unknown) => value === true || value === 1 || value === "1" || value === "true";
 
+/** Money came in for this payment, even if some or all of it was refunded since. */
+export const wasPaid = (status: unknown) => ["paid", "completed", "partially_refunded", "refunded"].includes(String(status || "").toLowerCase());
+/** The payment that was paid, or else the newest: every checkout that was opened and left behind is a row too. */
+export const mainPayment = (data: PaymentDiagnostics) => data.payments.find((row) => wasPaid(row.status)) || data.payments[0] || null;
+
 export function paymentChecks(data: PaymentDiagnostics): Check[] {
   const request = data.request;
-  const payment = data.payments[0] || null;
+  const payment = mainPayment(data);
   const invoice = data.invoices[0] || null;
   const status = String(request.status || "").toLowerCase();
   const paidRequest = ["paid", "completed"].includes(status);
@@ -63,7 +68,7 @@ export function PaymentChecks({ requestId }: { requestId: RecordId }) {
   const data = query.data;
   const checks = paymentChecks(data);
   const failed = checks.filter((check) => check.state === "bad");
-  const payment = data.payments[0] || null;
+  const payment = mainPayment(data);
   const copy = async () => {
     const text = [
       `Request #${shortId(data.request.id)} (${data.request.status}, payment ${data.request.payment_status || "not set"})`,

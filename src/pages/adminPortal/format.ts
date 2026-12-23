@@ -17,6 +17,13 @@ export function ago(value: string | number | null | undefined, now = Date.now())
 export const rupees = (value: number | null | undefined) =>
   value == null || !Number.isFinite(value) ? "—" : `₹${Math.round(value).toLocaleString("en-IN")}`;
 
+/** ₹1,234 or ₹449.50: with paise when there are any, for amounts someone is about to send. */
+export const rupeesExact = (value: number | null | undefined) => {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const paise = Math.round(value * 100);
+  return `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+};
+
 /** ₹11.9 lakh for big totals. */
 export function rupeesShort(value: number | null | undefined) {
   if (value == null || !Number.isFinite(value)) return "—";

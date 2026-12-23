@@ -305,13 +305,16 @@ export const getPaymentOverview = async (limit = 200) =>
   (await rootApi.get<{ generatedAt: string; stats: Record<string, number | string | null>; records: PaymentRecord[] }>("/payments/diagnostics/overview", { params: { limit } })).data;
 export type FlaggedPayment = { payment_id: RecordId; service_request_id: RecordId; flag_reason: string };
 export const getFlaggedPayments = async () => (await rootApi.get<{ flaggedPayments: FlaggedPayment[] }>("/admin-extended/finance/flagged-payments", { params: { limit: 200 } })).data.flaggedPayments;
+/** started: saved, Razorpay has not confirmed it yet. pending: accepted, the bank is working on it. failed: no money was sent. */
+export type RefundStatus = "started" | "pending" | "processed" | "failed";
 export type RefundHistory = {
   paymentId: RecordId; totalAmount: number; refundedAmount: number; remainingRefundable: number; refundStatus: string; paymentStatus: string | null; paymentMethod: string | null;
-  refunds: { id: RecordId; refundReference: string | null; amount: number; technicianAdjustmentAmount: number; status: string; reason: string | null; requestedBy: string | null; createdAt: string | null }[];
+  refunds: { id: RecordId; refundReference: string | null; amount: number; technicianAdjustmentAmount: number; status: RefundStatus; reason: string | null; requestedBy: string | null; createdAt: string | null; metadata?: { failure?: { reason?: string } | null } | null }[];
 };
 export const getRefundHistory = async (paymentId: RecordId) => (await adminApi.get<RefundHistory>(`/finance/refunds/${paymentId}`)).data;
 export const refundPayment = async (paymentId: RecordId, body: { refundAmount: number; reason: string; idempotencyKey: string }) =>
-  (await adminApi.post(`/finance/refund/${paymentId}`, body)).data;
+  // The server itself waits up to 20 seconds for Razorpay.
+  (await adminApi.post<{ status: RefundStatus; refundedAmount: number }>(`/finance/refund/${paymentId}`, body, { timeout: 60_000 })).data;
 export const downloadFinanceCsv = async (days = 30) => (await adminApi.get<Blob>("/finance/export", { params: { days }, responseType: "blob" })).data;
 
 // --- Payouts: withdrawal requests, wallets, settling one payment, payout history ---

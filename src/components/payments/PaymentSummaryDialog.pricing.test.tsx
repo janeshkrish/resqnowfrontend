@@ -5,7 +5,7 @@ import { PaymentSummaryDialog } from "./PaymentSummaryDialog";
 
 type Props = ComponentProps<typeof PaymentSummaryDialog>;
 
-const bill = { currency: "INR", baseAmount: 100, technicianCharge: 100, taxAmount: 0, platformFeePercent: 0.1, originalPlatformFee: 10, discountAmount: 0, platformFee: 10, paymentFeePercent: 0, paymentFee: 0, totalAmount: 110 };
+const bill = { currency: "INR", baseAmount: 100, technicianCharge: 100, taxAmount: 0, platformFeePercent: 0.1, originalPlatformFee: 10, discountAmount: 0, platformFee: 10, paymentFee: 0, totalAmount: 110 };
 const open = (props: Partial<Props> = {}) =>
   render(<PaymentSummaryDialog isOpen onClose={vi.fn()} onConfirm={vi.fn()} isProcessing={false} baseAmount={100} technicianFirst="Arun" showCouponSection breakdown={bill} {...props} />);
 const row = (label: string | RegExp) => screen.getByText(label, { selector: "dt" }).parentElement;
@@ -23,6 +23,11 @@ it("shows the fixed online fee as its own line, and none for cash", () => {
   expect(row("To pay")).toHaveTextContent("₹112.00");
   expect(screen.getByRole("button", { name: "Pay securely" })).toBeEnabled();
   unmount();
+
+  const estimate = open({ breakdown: null, baseAmount: 600 });
+  expect(row("Online payment fee")).toHaveTextContent("₹2.00");
+  expect(row("To pay")).toHaveTextContent("₹662.00");
+  estimate.unmount();
 
   open({ paymentMethod: "cash", breakdown: { ...bill, paymentFee: 2 } });
   expect(screen.queryByText("Online payment fee")).toBeNull();

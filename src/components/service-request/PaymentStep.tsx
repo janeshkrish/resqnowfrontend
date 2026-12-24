@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { usePricingConfig } from "@/hooks/usePricingConfig";
 import { cn } from "@/lib/utils";
+import { SERVICE_REQUEST_RAZORPAY_FEE } from "@/utils/serviceRequestPayment";
 import { PaymentSummaryDialog } from "../payments/PaymentSummaryDialog";
 
 interface PaymentStepProps {
@@ -40,10 +41,9 @@ const PaymentStep = ({ servicePrice, onPaymentConfirm }: PaymentStepProps) => {
 
   const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const platformFeePercent = pricingConfig?.platform_fee_percent ?? 0.10;
-  const paymentFeePercent = pricingConfig?.payment_fee_percent ?? 0.02;
   const payNowDiscountPercent = Math.max(0, Number(pricingConfig?.pay_now_discount_percent ?? 0));
   const platformFee = roundMoney(servicePrice * platformFeePercent);
-  const paymentFee = roundMoney(servicePrice * paymentFeePercent);
+  const paymentFee = SERVICE_REQUEST_RAZORPAY_FEE;
   const totalAmount = roundMoney(servicePrice + platformFee + paymentFee);
 
   const ensureRazorpayLoaded = async () => {
@@ -377,7 +377,6 @@ const PaymentStep = ({ servicePrice, onPaymentConfirm }: PaymentStepProps) => {
         baseAmount={servicePrice}
         isProcessing={isProcessing}
         platformFeePercent={platformFeePercent}
-        paymentFeePercent={paymentFeePercent}
         currency={currency}
       />
     </div>

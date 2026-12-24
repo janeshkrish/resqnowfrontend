@@ -1,5 +1,6 @@
 import { toast } from "@/components/ui/sonner";
 import { apiUrl } from "@/lib/api";
+import { PAPER_SIDE, smallerPhoto } from "@/lib/smallerPhoto";
 
 export const validateResumeFile = (file: File): boolean => {
   // Check if file is PDF or document
@@ -21,7 +22,7 @@ export const uploadResume = async (technicianId: string, resumeFile: File): Prom
 
   try {
     const formData = new FormData();
-    formData.append("file", resumeFile);
+    formData.append("file", await smallerPhoto(resumeFile, PAPER_SIDE));
 
     // We append technicianId just in case we enhance the backend to use it for folders later,
     // though the current simple upload route might ignore it.

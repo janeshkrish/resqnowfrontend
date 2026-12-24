@@ -9,6 +9,7 @@ import { apiFetch, apiUrl } from "@/lib/api";
 import { recordId, type RecordId } from "@/lib/recordId";
 import { isBusiness, placeDetail, useShopSearch } from "@/lib/mapProvider/useShopSearch";
 import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
+import { MAX_UPLOAD_BYTES, PAPER_SIDE, smallerPhoto } from "@/lib/smallerPhoto";
 import { technicianSchema, technicianWithShopPinSchema } from "@/services/technicianSignupSchema";
 import { buildTechnicianSignupPayload } from "@/utils/technicianSignupPayload";
 import { filterSignupPricing, getSelectedSignupVehicleTypes, getSignupPricingError, SIGNUP_EV_CONNECTORS, SIGNUP_SERVICES, SIGNUP_SUBTYPES, SIGNUP_VEHICLES, signupCsvTokens, type SignupVehicle } from "@/utils/technicianSignupPricing";
@@ -449,14 +450,15 @@ function Upload({ value, label, onChange, onUploading }: { value: string; label:
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState("");
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) { toast.error("Choose an image."); return; }
-    if (file.size > 10 * 1024 * 1024) { toast.error("Choose an image smaller than 10 MB."); return; }
-    setPreview(URL.createObjectURL(file));
+  const upload = async (chosen: File | undefined) => {
+    if (!chosen) return;
+    if (!chosen.type.startsWith("image/")) { toast.error("Choose an image."); return; }
+    setPreview(URL.createObjectURL(chosen));
     setBusy(true);
     onUploading(label, true);
     try {
+      const file = await smallerPhoto(chosen, PAPER_SIDE);
+      if (file.size > MAX_UPLOAD_BYTES) throw new Error("Choose an image smaller than 10 MB.");
       const body = new FormData();
       body.append("file", file);
       // Signed in, so uploads count against the admin's own allowance, not the office IP's.

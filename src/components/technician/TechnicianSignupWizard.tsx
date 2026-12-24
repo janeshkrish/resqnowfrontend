@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 import { buildTechnicianSignupPayload } from "@/utils/technicianSignupPayload";
 import { apiFetch, apiUrl } from "@/lib/api";
+import { MAX_UPLOAD_BYTES, PAPER_SIDE, smallerPhoto } from "@/lib/smallerPhoto";
 import {
     getSelectedSignupVehicleTypes,
     filterSignupPricing, getSignupPricingError,
@@ -85,18 +86,21 @@ function TechnicianImageUpload({ value, onChange, label, onUploadStateChange }: 
     previewRef.current = ''; setLocalPreview(''); setPreviewError(false);
   };
   const upload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const chosen = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('image/')) { toast.error('Please choose an image.'); return; }
-    if (file.size > 10 * 1024 * 1024) { toast.error('Choose an image smaller than 10 MB.'); return; }
-    clearPreview();
-    previewRef.current = URL.createObjectURL(file); setLocalPreview(previewRef.current);
+    if (!chosen) return;
+    if (!chosen.type.startsWith('image/')) { toast.error('Please choose an image.'); return; }
     setUploading(true);
     onUploadStateChange?.(label, true);
     const controller = new AbortController(); uploadRef.current = controller;
-    const body = new FormData(); body.append('file', file);
     try {
+      const file = await smallerPhoto(chosen, PAPER_SIDE);
+      if (controller.signal.aborted) return;
+      if (file.size > MAX_UPLOAD_BYTES) throw new Error('Choose an image smaller than 10 MB.');
+      // The smaller photo is also the preview: four full-size ones can fill a phone's memory.
+      clearPreview();
+      previewRef.current = URL.createObjectURL(file); setLocalPreview(previewRef.current);
+      const body = new FormData(); body.append('file', file);
       const response = await fetch(apiUrl('/api/upload'), { method: 'POST', body, signal: controller.signal });
       const data = await response.json();
       if (!response.ok || typeof data.url !== 'string' || !data.url) throw new Error('Upload failed');

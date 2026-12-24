@@ -1,5 +1,6 @@
 import { toast } from "@/components/ui/sonner";
 import { apiUrl } from "@/lib/api";
+import { PAPER_SIDE, smallerPhoto } from "@/lib/smallerPhoto";
 
 export const resumeService = {
   /**
@@ -8,7 +9,7 @@ export const resumeService = {
   uploadResume: async (technicianId: string, file: File) => {
     try {
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", await smallerPhoto(file, PAPER_SIDE));
 
       // We'll trust the server to handle naming effectively, or assume standard resumes logic
       const response = await fetch(apiUrl("/api/upload"), {

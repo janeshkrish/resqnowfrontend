@@ -13,7 +13,7 @@ export function useThozhanMotion({ from, moment, small }: { from: Point | null; 
 
   useLayoutEffect(() => {
     if (!root.current || !light.current || !pop.current) return;
-    const running = motion.current = new ThozhanMotion(root.current, light.current, pop.current, { from, onStage: setStage });
+    const running = motion.current = new ThozhanMotion(root.current, light.current, pop.current, { from, onStage: (next) => setStage((now) => (now === "open" ? now : next)) });
     return () => { running.stop(); motion.current = null; };
   }, [from]);
   useLayoutEffect(() => { motion.current?.show(stage === "open" || moment === "away" ? moment : stage, small); }, [stage, moment, small, from]);

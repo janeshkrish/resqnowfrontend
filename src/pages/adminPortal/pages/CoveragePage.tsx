@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 
 import type { RecordId } from "@/lib/recordId";
+import { csvCell } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { useAdminEvents } from "@/pages/adminExtended/monitor/adminLive";
 import AddProspectDialog from "../coverage/AddProspectDialog";
@@ -148,10 +149,9 @@ export default function CoveragePage() {
   const traffic = data.traffic;
 
   const exportCsv = () => {
-    const cell = (value: unknown) => { const text = value == null ? "" : String(value); const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d/.test(text) ? `'${text}` : text; return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
     const head = ["Area", "District", "State", "Status", "Can reach", `Can arrive in ${set.targetMinutes} min`, "Fastest (min)", "Add", "Requests", "No technician found", "Arrivals", "Arrived in time", "Prospects"];
-    const lines = view.scope.map((item) => [item.place.name, item.district.name, item.district.state, STATUS[item.status].label, item.hereCount, timed ? item.inTimeCount : "", item.fastest == null ? "" : round(item.fastest), item.add ?? "", item.requests, item.none, item.arrivals, item.arrivedInTime, item.prospects].map(cell).join(","));
-    const url = URL.createObjectURL(new Blob([[head.map(cell).join(","), ...lines].join("\n") + "\n"], { type: "text/csv" }));
+    const lines = view.scope.map((item) => [item.place.name, item.district.name, item.district.state, STATUS[item.status].label, item.hereCount, timed ? item.inTimeCount : "", item.fastest == null ? "" : round(item.fastest), item.add ?? "", item.requests, item.none, item.arrivals, item.arrivedInTime, item.prospects].map(csvCell).join(","));
+    const url = URL.createObjectURL(new Blob([[head.map(csvCell).join(","), ...lines].join("\n") + "\n"], { type: "text/csv" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = `resqnow-coverage-${new Date().toISOString().slice(0, 10)}.csv`;

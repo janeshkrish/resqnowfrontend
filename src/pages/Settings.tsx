@@ -18,7 +18,7 @@ import { GARAGE_QUERY_KEY, listVehicles } from "@/lib/garage";
 import { fetchRequestPage, fetchRequestsSince, type BookingCounts } from "@/lib/bookingPages";
 import { MONTHS, MY_REQUESTS_KEY, requestTime, type MyRequest } from "@/lib/myRequests";
 import { cn } from "@/lib/utils";
-import { LEARNING_KEY, chooseLearning, forgetLearning, type LearningStatus } from "@/lib/voice/learning";
+import { LEARNING_KEY, asksFirst, chooseLearning, forgetLearning, type LearningStatus } from "@/lib/voice/learning";
 import { onWakeWordChange, setWakeWord, wakeWordOn } from "@/lib/voice/wake";
 
 type ThemeMode = "light" | "dark" | "system";
@@ -302,9 +302,10 @@ const SettingsPage = () => {
       setHeyBusy(false);
     }
   };
-  // "Help Thozhan learn" is the account's own choice, kept on the server: on until the customer turns it off.
+  // "Help Thozhan learn" is the account's own choice, kept on the server: on until the customer turns it off, but in the app off until they say yes.
   const learning = useLearning(true);
   const learn = learning.data;
+  const learnSaved = learn?.saved === 1 ? "1 sentence saved" : `${learn?.saved ?? 0} sentences saved`;
   const [learnBusy, setLearnBusy] = useState(false);
   const changeLearning = async (change: () => Promise<LearningStatus>, done: string) => {
     setLearnBusy(true);
@@ -412,12 +413,12 @@ const SettingsPage = () => {
     );
   } else if (view === "learning") {
     body = (
-      <Inner title="Help Thozhan learn" sub="What you say to Thozhan teaches it to understand people better. It is on unless you turn it off." onBack={back}>
+      <Inner title="Help Thozhan learn" sub={`What you say to Thozhan teaches it to understand people better. ${asksFirst() ? "In this app, nothing is saved unless you turn it on." : "It is on unless you turn it off."}`} onBack={back}>
         {learn ? (
           <div className="rq-ac-group rq-ac-first">
             <Switch
               name="Share what I say to Thozhan"
-              say={learn.on ? `On · ${learn.saved === 1 ? "1 sentence" : `${learn.saved} sentences`} saved` : learn.available ? "Off · nothing is saved" : "Not available right now"}
+              say={learn.on ? `On · ${learnSaved}` : !learn.available ? "Not available right now" : learn.saved > 0 ? `Off in this app · ${learnSaved}` : "Off · nothing is saved"}
               on={learn.on}
               disabled={learnBusy || (!learn.available && !learn.on)}
               onFlip={(next) => void changeLearning(() => chooseLearning(next), next ? "Thank you. Thozhan will learn from your words." : "Turned off. What was saved is deleted.")}
@@ -431,7 +432,7 @@ const SettingsPage = () => {
           <li>Names, phone numbers, number plates and places are taken out before saving. This is automatic and can miss some.</li>
           <li>Deleted after 12 months. Turn it off and everything saved is deleted right away.</li>
           <li>Only ResQNow uses it, to teach Thozhan. It is not sold or used for ads.</li>
-          <li>If you are under 18, please turn it off. Thozhan works the same if it is off.</li>
+          <li>If you are under 18, please {asksFirst() ? "keep" : "turn"} it off. Thozhan works the same if it is off.</li>
         </ul>
         {learn && learn.saved > 0 ? (
           <div className="rq-ac-group">

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Capacitor } from "@capacitor/core";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import LearnNotice from "@/components/voice/LearnNotice";
+import { asksFirst } from "@/lib/voice/learning";
 import Thozhan from "@/components/voice/Thozhan";
 import type { Moment, Point } from "@/components/voice/thozhanMotion";
 import { SERVICE_SPECS, serviceSpecFor, type ServiceKey } from "@/config/requestQuestions";
@@ -106,7 +107,8 @@ function Conversation({ voice, calledFrom, leaving, onRestart }: { voice: VoiceS
   }, [params]);
   const learning = useLearning(true);
   const learn = learning.data;
-  // On by default, but nothing is saved until the notice has been on the screen; "Turn off" counts from the tap itself.
+  // On the website: on by default, but nothing is saved until the notice has been on the screen. In the app: only after a
+  // yes (learn.on stays false until then). A no counts from the tap itself.
   const [noticeSeen, setNoticeSeen] = useState(false);
   const [refused, setRefused] = useState(false);
   const vt = useVoiceThozhan({
@@ -235,7 +237,7 @@ function Conversation({ voice, calledFrom, leaving, onRestart }: { voice: VoiceS
   };
 
   // Never in an emergency: then nobody should read about anything else, and nothing is saved unless they saw it before.
-  const notice = learn?.available && learn.on && !learn.chosen && !serious
+  const notice = learn?.available && (learn.on || asksFirst()) && !learn.chosen && !serious
     ? <LearnNotice lang={lang} onSeen={() => setNoticeSeen(true)} onRefuse={() => setRefused(true)} /> : null;
 
   // The customer's bubbles are numbered among themselves: the one being spoken keeps its place when the sentence ends.

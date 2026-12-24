@@ -8,7 +8,7 @@ const PrivacyPolicy = () => {
         <div className="container py-12 max-w-4xl">
             <div className="mb-8 text-center">
                 <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
-                <p className="text-muted-foreground">Last updated: 23 December 2026</p>
+                <p className="text-muted-foreground">Last updated: 24 December 2026</p>
             </div>
 
             <AppAnalyticsConsent />
@@ -69,7 +69,7 @@ const PrivacyPolicy = () => {
                             <li><strong>Understanding you:</strong> Thozhan reads your words on your own phone, with a program ResQNow made. If you still use an older version of the app, a sentence it can’t read may be sent to an AI provider that works for us, only to understand that sentence.</li>
                             <li><strong>Speaking to you:</strong> The lines Thozhan says may be sent to a voice provider that turns them into sound.</li>
                             <li><strong>Your request:</strong> What you tell Thozhan fills in the request form. When you send the form, it is shared with your technician like any other request.</li>
-                            <li><strong>Help Thozhan learn (your choice):</strong> This is on unless you turn it off. Thozhan shows you a notice about it before anything is saved, and you can turn it off there or at any time in Account. While it is on, we save what you say to Thozhan as text, with what it understood and the service, vehicle type and answers you sent, to teach Thozhan to understand people better. We never save sound. Names, phone numbers, number plates and places are taken out automatically before saving; this can miss some. It is linked to your account so that you can delete it, is not sold or used for ads, and is deleted after 12 months. When you turn it off, everything saved is deleted right away. You can also delete it at any time in Account, under Help Thozhan learn. If you are under 18, please turn it off.</li>
+                            <li><strong>Help Thozhan learn (your choice):</strong> In our Android app, nothing is saved unless you say yes: Thozhan asks you first, and you can change your answer at any time in Account. On our website this is on unless you turn it off: Thozhan shows you a notice about it before anything is saved, and you can turn it off there or at any time in Account. Your answer is kept with your account, so it counts in both places. While it is on, we save what you say to Thozhan as text, with what it understood and the service, vehicle type and answers you sent, to teach Thozhan to understand people better. We never save sound. Names, phone numbers, number plates and places are taken out automatically before saving; this can miss some. It is linked to your account so that you can delete it, is not sold or used for ads, and is deleted after 12 months. When you turn it off, everything saved is deleted right away. You can also delete it at any time in Account, under Help Thozhan learn. If you are under 18, please keep it off.</li>
                         </ul>
                     </section>
 

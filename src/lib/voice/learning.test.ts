@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Capacitor } from "@capacitor/core";
 import { apiFetch } from "@/lib/api";
 import { emptyDraft } from "./engine";
 import { LEARNING_POLICY_VERSION, confirmConversation, dropConversation, fetchLearning, sendConversation, type LearningTurn } from "./learning";
@@ -44,6 +45,14 @@ it("a phone that can't do it never disturbs the request", () => {
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
   expect(() => { sendConversation(talk, emptyDraft(), "form"); confirmConversation({ service: "battery", family: "car", answers: {} }); }).not.toThrow();
+});
+
+it("in the app, on by default is not a yes: it counts as off until the customer taps yes", async () => {
+  vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+  const answer = async (server: object) => { fetched.mockResolvedValueOnce(Response.json(server)); return fetchLearning(); };
+  expect(await answer({ available: true, on: true, chosen: false, saved: 2 })).toEqual({ available: true, on: false, chosen: false, saved: 2 });
+  expect(await answer({ available: true, on: true, chosen: true, saved: 2 })).toMatchObject({ on: true, chosen: true });
+  expect(await answer({ available: true, on: false, chosen: true, saved: 0 })).toMatchObject({ on: false, chosen: true });
 });
 
 it("tells the server which wording this app shows, so an older app is never counted as on by default", async () => {

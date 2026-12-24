@@ -276,5 +276,10 @@ export const UI = {
   learnMore: L("Read more", "Innum padikka", "மேலும் படிக்க"),
   learnOk: L("OK", "Sari", "சரி"),
   learnOff: L("Turn off", "Off pannunga", "ஆஃப் செய்"),
+  // The same in the app, as a question: there nothing is saved before a yes.
+  learnAskTitle: L("Can Thozhan learn from your words?", "Thozhan unga kitta irundhu kathukkalaama?", "தோழன் உங்களிடமிருந்து கற்றுக்கொள்ளலாமா?"),
+  learnAskSay: L("If yes, we save what you say as text to teach Thozhan. Names and numbers are taken out automatically. Under 18? Tap No.", "Sari-na, neenga solradha text-ah save pannuvom. Peru, number ellaam thaanaa eduthuduvom. 18 vayasukku keezha-na, Vendaam.", "சரி என்றால், நீங்கள் சொல்வதை எழுத்தாகச் சேமிப்போம். பெயர், எண்களைத் தானாக நீக்கிவிடுவோம். 18 வயதுக்குக் கீழ் என்றால் ‘வேண்டாம்’."),
+  learnYes: L("Yes", "Sari", "சரி"),
+  learnNo: L("No", "Vendaam", "வேண்டாம்"),
   learnFailed: L("That didn’t work. Please try again.", "Adhu aagala. Marubadiyum try pannunga.", "அது வேலை செய்யவில்லை. மீண்டும் முயற்சி செய்யுங்கள்."),
 };

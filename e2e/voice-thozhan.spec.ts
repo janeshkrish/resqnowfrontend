@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openInAndroidApp } from "./fixtures/technicianPortal";
 import { serveTestMap, type TestPlace } from "./fixtures/testMap";
 import { countLight, drawn } from "./heyResQNowHelpers";
 
@@ -664,7 +665,7 @@ test("Help Thozhan learn is on until the customer turns it off: the notice says 
 
   await page.getByRole("link", { name: /how we use your voice/ }).click();
   await expect(page.getByRole("heading", { name: "4. Talking to ResQNow-Thozhan" })).toBeInViewport();
-  await expect(page.getByText("Last updated: 23 December 2026")).toBeAttached();
+  await expect(page.getByText("Last updated: 24 December 2026")).toBeAttached();
   expect(await noSideScroll(page)).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -699,6 +700,60 @@ test("in an emergency there is no notice, and nothing is saved that the customer
   await shot(page, "learn-emergency");
   expect(errors).toEqual([]);
   expect(learningPosts(posts)).toEqual([]);
+});
+
+// Google Play: an app may save this only after a tap to accept; leaving the question unanswered is a no.
+test("in the Android app Thozhan asks first: nothing is saved without a yes, and a no is kept", async ({ page }) => {
+  const learning = { on: true, chosen: false, saved: 0 };
+  await openInAndroidApp(page);
+  const { posts, errors } = await openVoice(page, "/settings", { learning });
+  // Moves inside the app, as a tap on a link does: a fresh page load would cut the talk off before it can end.
+  const goInside = (path: string) => page.evaluate((to) => {
+    history.pushState({ idx: (history.state?.idx ?? 0) + 1, key: String(Math.random()), usr: null }, "", to);
+    dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+  }, path);
+  await expect(page.getByText("Help Thozhan learn")).toBeVisible();
+  await expect(page.getByTestId("app-splash")).toHaveCount(0);
+  await goInside("/thozhan");
+  const talkAndLeave = async () => {
+    await typeToThozhan(page, "Honda Activa 6G rear tyre puncture, tubeless");
+    await expect(page.locator(".vt-rep").first()).toBeVisible();
+    await page.getByRole("button", { name: "Close ResQNow-Thozhan" }).click();
+    await expect(page.locator(".vt-say")).toHaveCount(0);
+    await page.waitForTimeout(500);
+  };
+  await expect(notice(page)).toBeInViewport({ ratio: 0.99 });
+  await expect(notice(page).locator("b")).toHaveText(/kathukkalaama\?|learn from your words\?|கற்றுக்கொள்ளலாமா\?/);
+  for (const button of await notice(page).locator("div button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await noSideScroll(page)).toBe(true);
+  await shot(page, "learn-app-asks");
+  await page.waitForTimeout(1600); // on the website this long would count as seen
+  await talkAndLeave();
+  expect(learningPosts(posts)).toEqual([]);
+
+  await goInside("/settings?tab=learning");
+  const choice = page.getByRole("switch", { name: /Share what I say to Thozhan/ });
+  await expect(choice).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("In this app, nothing is saved unless you turn it on.")).toBeVisible();
+  await shot(page, "learn-app-settings");
+
+  await goInside("/thozhan");
+  await notice(page).locator(".is-main").click();
+  await expect(page.locator(".vt-learn")).toHaveText("Help Thozhan learn: on");
+  expect(learningPosts(posts)).toEqual([{ path: "PUT /api/voice/learning", body: { on: true, policyVersion: "2026-12-23" } }]);
+  await talkAndLeave();
+  await expect.poll(() => learningPosts(posts).map((post) => post.path)).toEqual(["PUT /api/voice/learning", "POST /api/voice/learning/conversations"]);
+
+  Object.assign(learning, { on: true, chosen: false });
+  await page.goto("/settings");
+  await expect(page.getByText("Help Thozhan learn")).toBeVisible();
+  await goInside("/thozhan");
+  await notice(page).locator("div button").first().click();
+  await expect(page.locator(".vt-learn")).toHaveText("Help Thozhan learn: off");
+  expect(learning).toMatchObject({ on: false, chosen: true });
+  await talkAndLeave();
+  expect(learningPosts(posts)).toHaveLength(3); // the yes, that talk, and the no
+  expect(errors).toEqual([]);
 });
 
 for (const [on, chosen] of [[false, true], [true, true], [true, false]]) {

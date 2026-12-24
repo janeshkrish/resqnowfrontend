@@ -10,7 +10,7 @@ export function useVoiceStatus() {
   return useQuery({ queryKey: [...VOICE_STATUS_KEY, user?.id], queryFn: fetchVoiceStatus, enabled: isAuthenticated, staleTime: 60_000, retry: 0 });
 }
 
-/** "Help Thozhan learn": on unless the customer turned it off. While it is unknown nothing is shared. */
+/** "Help Thozhan learn": on unless the customer turned it off; in the app, only after their yes. While it is unknown nothing is shared. */
 export function useLearning(enabled: boolean) {
   const { user } = useAuth();
   return useQuery({ queryKey: [...LEARNING_KEY, user?.id], queryFn: fetchLearning, enabled: enabled && Boolean(user?.id), staleTime: 60_000, retry: 0 });

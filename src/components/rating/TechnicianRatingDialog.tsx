@@ -1,9 +1,7 @@
-import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 
 import MaterialSymbol from "@/components/home/MaterialSymbol";
-import { sendReview } from "@/lib/reviews";
-import { toast } from "@/components/ui/sonner";
+import { RATING_WORDS, useRateTechnician } from "@/hooks/use-rate-technician";
 import { cn } from "@/lib/utils";
 
 interface TechnicianRatingDialogProps {
@@ -19,8 +17,6 @@ interface TechnicianRatingDialogProps {
   onSuccess?: () => void;
 }
 
-const WORDS = ["Tap a star", "Poor", "Fair", "Good", "Very good", "Excellent"];
-
 /** Rating a technician after a finished request: stars, an optional note, and Send. */
 const TechnicianRatingDialog = ({
   isOpen,
@@ -32,36 +28,16 @@ const TechnicianRatingDialog = ({
   detail,
   onSuccess,
 }: TechnicianRatingDialogProps) => {
-  const [rating, setRating] = useState(initialRating);
-  const [comment, setComment] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Each time the sheet opens it starts from the stars tapped on the page, with an empty note.
-  useEffect(() => {
-    if (isOpen) {
-      setRating(initialRating);
-      setComment("");
-    }
-  }, [isOpen, initialRating, requestId]);
-
-  const handleSubmit = async () => {
-    if (rating === 0) {
-      toast.error("Please provide a rating");
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      toast.success(await sendReview({ technicianId, requestId, rating, comment }));
+  const { rating, setRating, comment, setComment, isSubmitting, handleSubmit } = useRateTechnician({
+    isOpen,
+    requestId,
+    technicianId,
+    initialRating,
+    onSent: () => {
       onOpenChange(false);
       onSuccess?.();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to submit rating";
-      toast.error(message);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+    },
+  });
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={onOpenChange}>
@@ -86,7 +62,7 @@ const TechnicianRatingDialog = ({
               </button>
             ))}
           </div>
-          <p className="rq-rate-word" aria-live="polite">{WORDS[rating]}</p>
+          <p className="rq-rate-word" aria-live="polite">{RATING_WORDS[rating]}</p>
           <textarea
             className="rq-rate-note"
             aria-label="Anything to add? You can leave this empty"

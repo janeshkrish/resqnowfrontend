@@ -1179,6 +1179,12 @@
 .adm .st-nav>a.is-on .rq-symbol{color:var(--brand)}
 .adm .st-row>em{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .adm textarea.em-code{overflow:auto;resize:vertical}
+.adm .st-cities{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.adm .st-cities>li{display:flex;align-items:center;gap:2px;height:34px;padding:0 4px 0 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:13px;font-weight:800}
+.adm .st-cities>li.is-none{height:auto;padding:0;border:0;color:var(--faint);font-weight:600}
+.adm .st-cities button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--sub);cursor:pointer}
+.adm .st-cities button:hover{background:#F2F4F7}
+.adm .st-cities .rq-symbol{font-size:17px}
 @media (max-width:900px){.adm .st-body{grid-template-columns:minmax(0,1fr)}}
 /* Sign-in: outside the portal frame, with the same look */
 .adm-login{--ink:#283048;--sub:#475467;--faint:#667085;--line:#D0D5DD;--hair:#EAECF0;--brand:#B01F2A;--okd:#067647;min-height:100vh;min-height:100dvh;background:#F6F7FB;color:var(--ink);font-family:'Manrope',system-ui,sans-serif;-webkit-font-smoothing:antialiased}

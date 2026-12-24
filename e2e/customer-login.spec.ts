@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
+import { onPhone } from "./fixtures/layout";
+
 // Customer log in with a mobile number. The page runs the real Firebase SDK; the test stands
 // in for Google (the reCAPTCHA script and Firebase's Identity Toolkit) and for our own API,
 // so no SMS is sent and no keys are needed. The Firebase project comes from playwright.config.ts.
@@ -172,7 +174,7 @@ async function openLogin(page: Page, { known = true, serverDownOnce = false, sen
   await expect(page.getByTestId("customer-login")).toBeVisible();
   // The app's launch splash covers every page for a moment; wait until the log in page is on top.
   await expect
-    .poll(() => page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest(".lg")))
+    .poll(() => page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("[data-testid=customer-login]")))
     .toBe(true);
   return { errors, google, api, unexpected, idToken };
 }
@@ -185,25 +187,35 @@ const shot = async (page: Page, name: string) => {
   if (!SHOTS) return;
   await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-login-${name}.png`, animations: "disabled" });
 };
+/** Logged in: a phone opens the app's home; a computer says so and offers the account. */
+async function expectIn(page: Page) {
+  if (onPhone()) return expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "You are in, Asha" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to my account" })).toHaveAttribute("href", "/my-requests");
+}
+const expectWrong = (page: Page, wrong: boolean) => {
+  if (onPhone()) return wrong ? expect(page.locator(".lg-code")).toHaveClass(/is-bad/) : expect(page.locator(".lg-code")).not.toHaveClass(/is-bad/);
+  return wrong ? expect(codeField(page)).toHaveAttribute("aria-invalid", "true") : expect(codeField(page)).not.toHaveAttribute("aria-invalid", "true");
+};
 const storedToken = (page: Page) => page.evaluate(() => localStorage.getItem("resqnow_user_token"));
 
 test("A returning customer: the number, the SMS code, and straight in", async ({ page, isMobile }) => {
   const { errors, google, api, unexpected, idToken } = await openLogin(page);
 
-  await expect(page.getByRole("heading", { name: /Roadside help/, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", onPhone() ? { name: /Roadside help/, level: 1 } : { name: "Everything you drive, in one place" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Log in or sign up" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Use email and password" })).toBeVisible();
-  const legal = page.locator(".lg-step .lg-legal");
-  await expect(legal.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms-of-service");
-  await expect(legal.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy-policy");
+  const legal = onPhone() ? page.locator(".lg-step .lg-legal") : page.getByText("By continuing you agree to the");
+  await expect(legal.getByRole("link", { name: /^Terms of service$/i })).toHaveAttribute("href", "/terms-of-service");
+  await expect(legal.getByRole("link", { name: /^Privacy policy$/i })).toHaveAttribute("href", "/privacy-policy");
   await expect(page.getByText("Protected by reCAPTCHA.")).toBeVisible();
   await expect(getCode(page)).toBeDisabled();
   expect(await noSideScroll(page)).toBe(true);
 
   // The picture sits above the form on a phone and beside it on a wide screen.
-  const art = (await page.locator(".lg-art").boundingBox())!;
-  const panel = (await page.locator(".lg-panel").boundingBox())!;
+  const art = (await page.locator(onPhone() ? ".lg-art" : ".lgn .sd1").boundingBox())!;
+  const panel = (await page.locator(onPhone() ? ".lg-panel" : ".lgn .lgf").boundingBox())!;
   if (isMobile) expect(art.y + art.height).toBeLessThanOrEqual(panel.y + 1);
   else expect(art.x + art.width).toBeLessThanOrEqual(panel.x + 1);
   // Get code is on screen without scrolling.
@@ -229,11 +241,12 @@ test("A returning customer: the number, the SMS code, and straight in", async ({
   await shot(page, "code");
 
   await codeField(page).pressSequentially("4829");
-  await expect(page.locator(".lg-boxes > span")).toHaveText(["4", "8", "2", "9", "", ""]);
+  if (onPhone()) await expect(page.locator(".lg-boxes > span")).toHaveText(["4", "8", "2", "9", "", ""]);
+  else await expect(codeField(page)).toHaveValue("4829");
   await codeField(page).pressSequentially("13");
 
   // Six digits check by themselves.
-  await expect(page).toHaveURL(/\/$/);
+  await expectIn(page);
   expect(await storedToken(page)).toBe("e2e-phone-token");
   expect(api.filter((call) => call.path === "/api/users/phone-login")).toEqual([{ path: "/api/users/phone-login", body: { idToken } }]);
   expect(google.find((call) => call.path === "/v1/accounts:signInWithPhoneNumber")!.body).toMatchObject({ code: RIGHT_CODE, sessionInfo: "e2e-session-1" });
@@ -251,7 +264,7 @@ test("A new number gives its name once, then is in", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "What should we call you?" })).toBeVisible();
   await expect(page.getByText("Your technician sees this name. Asked only once.")).toBeVisible();
-  await expect(page.locator(".lg-done")).toContainText("Verified");
+  if (onPhone()) await expect(page.locator(".lg-done")).toContainText("Verified");
   const nameField = page.getByLabel("Your name");
   await expect(nameField).toBeFocused();
   expect(await storedToken(page)).toBeNull();
@@ -262,7 +275,7 @@ test("A new number gives its name once, then is in", async ({ page }) => {
 
   await nameField.fill("  Asha   Raman ");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expectIn(page);
   await expect(page.getByText("Welcome to ResQNow, Asha!")).toBeVisible();
   expect(await storedToken(page)).toBe("e2e-phone-token");
   expect(api.filter((call) => call.path === "/api/users/phone-login")).toEqual([
@@ -280,13 +293,13 @@ test("A wrong code turns the boxes red; after 30 seconds a new code can be sent;
   await codeField(page).fill("482931");
 
   await expect(page.getByRole("alert")).toHaveText(/That code is not right\. Check the SMS and try again\./);
-  await expect(page.locator(".lg-code")).toHaveClass(/is-bad/);
+  await expectWrong(page, true);
   expect(await storedToken(page)).toBeNull();
   await shot(page, "wrong-code");
 
   // Typing again clears the red.
   await codeField(page).fill("48293");
-  await expect(page.locator(".lg-code")).not.toHaveClass(/is-bad/);
+  await expectWrong(page, false);
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   await expect(page.getByRole("button", { name: "Resend code" })).toHaveCount(0);
@@ -298,7 +311,7 @@ test("A wrong code turns the boxes red; after 30 seconds a new code can be sent;
   expect(google.filter((call) => call.path === "/v1/accounts:sendVerificationCode")).toHaveLength(2);
   await shot(page, "resent");
 
-  await page.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("button", { name: onPhone() ? "Change" : "Change number" }).click();
   await expect(page.getByRole("heading", { name: "Log in or sign up" })).toBeVisible();
   await expect(phoneField(page)).toHaveValue("98765 43210");
   await expect(phoneField(page)).toBeFocused();
@@ -330,10 +343,10 @@ test("If our server fails after a right code, Try again needs no new SMS", async
   await getCode(page).click();
   await codeField(page).fill(RIGHT_CODE);
   await expect(page.getByRole("alert")).toContainText("Phone login is not available right now. Please use Google or email.");
-  await expect(page.locator(".lg-code")).not.toHaveClass(/is-bad/);
+  await expectWrong(page, false);
 
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expectIn(page);
   expect(await storedToken(page)).toBe("e2e-phone-token");
   expect(google.filter((call) => call.path === "/v1/accounts:signInWithPhoneNumber")).toHaveLength(1);
   expect(api.filter((call) => call.path === "/api/users/phone-login")).toHaveLength(2);
@@ -360,14 +373,14 @@ test("Email and password still work, and back to the mobile number", async ({ pa
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(/Invalid email or password\./);
 
-  await page.getByRole("button", { name: "Use mobile" }).click();
+  await page.getByRole("button", { name: onPhone() ? "Use mobile" : "Use my mobile number" }).click();
   await expect(page.getByRole("heading", { name: "Log in or sign up" })).toBeVisible();
   await page.getByRole("button", { name: "Use email and password" }).click();
   // What was typed is kept when switching back.
   await expect(page.getByLabel("Email address")).toHaveValue("asha@example.test");
   await page.getByLabel("Password", { exact: true }).fill("right-password");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expectIn(page);
   expect(await storedToken(page)).toBe("e2e-email-token");
   expect(api.filter((call) => call.path === "/api/users/login").at(-1)).toEqual({
     path: "/api/users/login",

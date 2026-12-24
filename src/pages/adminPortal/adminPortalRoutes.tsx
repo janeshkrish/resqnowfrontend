@@ -72,6 +72,7 @@ export const adminPortalRoutes = [
     <Route path="services" element={lazy(<ServicesPage />)} />
     <Route path="settings" element={lazy(<SettingsPage section="general" />)} />
     <Route path="settings/emails" element={lazy(<SettingsPage section="emails" />)} />
+    <Route path="settings/website" element={lazy(<SettingsPage section="website" />)} />
     <Route path="audit" element={lazy(<AuditPage />)} />
 
     {/* The old portal's addresses */}

@@ -1,33 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { apiFetch } from "@/lib/api";
+import { fetchPublicStats } from "@/lib/homeApi";
 import MaterialSymbol from "./MaterialSymbol";
 import msmeLogo from "../../../assets/msme-logo.png";
-
-type PublicStats = {
-  technicians: number;
-  incidents: number;
-  completedServices: number;
-  generatedAt: string;
-};
 
 // The server counts these afresh every five minutes.
 const REFRESH_MS = 5 * 60_000;
 const COUNT_UP_MS = 1200;
-
-async function fetchPublicStats(signal?: AbortSignal): Promise<PublicStats> {
-  const response = await apiFetch("/api/public/stats", { cache: "no-store", signal });
-  if (!response.ok) throw new Error(`Stats request failed (${response.status})`);
-  const data = await response.json();
-  const count = (value: unknown) => Math.max(0, Math.trunc(Number(value) || 0));
-  return {
-    technicians: count(data.technicians),
-    incidents: count(data.incidents ?? data.completedServices),
-    completedServices: count(data.completedServices ?? data.incidents),
-    generatedAt: String(data.generatedAt || ""),
-  };
-}
 
 /** Counts up from 0 the first time a value arrives, then shows later values directly. */
 function useCountUp(target: number | undefined) {

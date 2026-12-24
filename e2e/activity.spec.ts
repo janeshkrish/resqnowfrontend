@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { onPhone } from "./fixtures/layout";
+
 const SHOTS = process.env.PAGES_SHOTS_DIR;
 
 type Request = Record<string, unknown> & { id: number };
@@ -88,6 +90,7 @@ const shot = async (page: Page, name: string) => {
 };
 
 test("one screen: the request in progress, who to rate, and the latest earlier requests", async ({ page, isMobile }) => {
+  if (!onPhone()) return onComputer.live(page);
   const { calls, errors } = await openActivity(page);
 
   await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeVisible();
@@ -144,6 +147,7 @@ test("one screen: the request in progress, who to rate, and the latest earlier r
 });
 
 test("See all shows every earlier request, by month, with filters", async ({ page }) => {
+  if (!onPhone()) return onComputer.seeAll(page);
   const { errors } = await openActivity(page);
   await page.getByRole("button", { name: "See all 5" }).click();
   await expect(page).toHaveURL(/\/my-requests\?view=all$/);
@@ -182,6 +186,7 @@ test("a long history loads a page at a time as the customer scrolls", async ({ p
     const request = done(9000 - index, "battery", `Car ${75 - index}`, "car", new Date(Date.UTC(2026, 9, 1) - index * 86_400_000).toISOString().slice(0, 10), "Ravi", true);
     return index % 25 === 24 ? { ...request, status: "cancelled" } : request;
   });
+  if (!onPhone()) return onComputer.long(page, many);
   const { errors } = await openActivity(page, { requests: many, paged: true });
   const asked: string[] = [];
   page.on("request", (request) => { const url = new URL(request.url()); if (url.pathname === "/api/service-requests" && url.searchParams.has("show")) asked.push(url.search); });
@@ -202,6 +207,7 @@ test("a long history loads a page at a time as the customer scrolls", async ({ p
 });
 
 test("two requests at once: payment due, and still finding a technician", async ({ page }) => {
+  if (!onPhone()) return onComputer.two(page);
   const { errors } = await openActivity(page, { requests: [paymentDue(), finding(), ...earlier()] });
 
   await expect(page.getByText("2 in progress · 5 earlier")).toBeVisible();
@@ -224,6 +230,7 @@ test("two requests at once: payment due, and still finding a technician", async 
 });
 
 test("nothing in progress, and a customer with no requests at all", async ({ page }) => {
+  if (!onPhone()) return onComputer.idle(page);
   const { errors } = await openActivity(page, { requests: earlier() });
   await expect(page.getByText("5 requests so far")).toBeVisible();
   await expect(page.getByText("Nothing in progress right now.")).toBeVisible();
@@ -243,6 +250,7 @@ test("nothing in progress, and a customer with no requests at all", async ({ pag
 });
 
 test("alerts can be turned on from the page, and a dropped connection is said plainly", async ({ page }) => {
+  if (!onPhone()) return onComputer.alerts(page);
   const { errors, connection } = await openActivity(page, { alerts: "default" });
 
   await expect(page.getByText("Get an alert when help arrives")).toBeVisible();
@@ -261,3 +269,148 @@ test("alerts can be turned on from the page, and a dropped connection is said pl
   await expect(page.getByText("Live", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// The same requests on a computer, inside the company website.
+const earlierRows = (page: Page) => page.locator(".hr2 > li");
+const onComputer = {
+  async live(page: Page) {
+    const { calls, errors } = await openActivity(page);
+    await expect(page.getByRole("heading", { name: "My requests", level: 1 })).toBeVisible();
+    await expect(page.getByText("Live", { exact: true })).toBeVisible();
+
+    const job = page.getByRole("article", { name: "Lockout: Arun is on the way" });
+    await expect(job).toContainText(/Lockout, Tata Yodha, asked at \d{1,2}:\d{2} (am|pm)/);
+    await expect(job.getByRole("list", { name: "Step 2 of 4" }).locator("[aria-current=step]")).toHaveText("On the way");
+    await expect(job.getByRole("link", { name: "Call Arun" })).toHaveAttribute("href", "tel:+919876543210");
+
+    await expect(earlierRows(page)).toHaveCount(5);
+    await expect(page.getByRole("link", { name: "Ask for Fuel again" })).toHaveAttribute("href", "/request-service/fuel/bike");
+    await expect(earlierRows(page).nth(2)).toContainText("Cancelled");
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, "live");
+
+    // Two technicians still to rate; clicking the fourth star opens the rating with four chosen.
+    await expect(page.getByRole("group", { name: /^Rate / })).toHaveCount(2);
+    await page.getByRole("group", { name: "Rate Selvam" }).getByRole("button", { name: "4 stars" }).click();
+    const rate = page.getByRole("dialog", { name: "How was Selvam?" });
+    await expect(rate.getByRole("button", { name: "4 stars" })).toHaveAttribute("aria-pressed", "true");
+    await expect(rate.getByText("Very good")).toBeVisible();
+    await shot(page, "rate");
+    await rate.getByRole("button", { name: "5 stars" }).click();
+    await rate.getByRole("textbox").fill("Quick and careful");
+    await rate.getByRole("button", { name: "Send rating" }).click();
+    await expect(rate).toHaveCount(0);
+    expect(calls).toContain('POST /api/users/reviews {"technician_id":5588,"rating":5,"comment":"Quick and careful","request_id":5488}');
+    await expect(page.getByRole("group", { name: "Rate Selvam" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Ask for Towing again" })).toHaveAttribute("href", "/request-service/towing/car");
+
+    await job.getByRole("button", { name: "Follow live" }).click();
+    await expect(page).toHaveURL(/\/service-tracking\/5502$/);
+    expect(errors).toEqual([]);
+  },
+
+  async seeAll(page: Page) {
+    const more = [1, 2, 3].map((n) => done(5400 + n, "battery", "Hyundai i20", "car", `2026-08-0${n}`, "Arun", true));
+    const { errors } = await openActivity(page, { requests: [onTheWay(), ...earlier(), ...more] });
+    await expect(earlierRows(page)).toHaveCount(5);
+    await page.getByRole("button", { name: "See all 8" }).click();
+    await expect(page).toHaveURL(/\/my-requests\?view=all$/);
+    await expect(earlierRows(page)).toHaveCount(8);
+
+    const show = page.getByRole("group", { name: "Show" });
+    await show.getByRole("button", { name: "Cancelled" }).click();
+    await expect(earlierRows(page)).toHaveCount(1);
+    await expect(earlierRows(page)).toContainText("Ashok Leyland Dost, 28 September");
+    await show.getByRole("button", { name: "Completed" }).click();
+    await expect(earlierRows(page)).toHaveCount(7);
+    // An unrated one can be rated from here too.
+    await page.getByRole("button", { name: /^Rate Ravi for EV charge/ }).click();
+    await expect(page.getByRole("dialog", { name: "How was Ravi?" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // A finished request opens its summary; Back returns to the list.
+    await page.getByRole("button", { name: /^Battery\s*Hyundai i20, 19 September$/ }).click();
+    await expect(page).toHaveURL(/\/service-summary\/5431$/);
+    await expect(earlierRows(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/my-requests\?view=all$/);
+    await expect(earlierRows(page)).toHaveCount(8);
+    expect(errors).toEqual([]);
+  },
+
+  async two(page: Page) {
+    const { errors } = await openActivity(page, { requests: [paymentDue(), finding(), ...earlier()] });
+    // Newest first: the one still finding a technician has nobody to call.
+    await expect(page.getByTestId("account-active")).toHaveCount(2);
+    const search = page.getByRole("article", { name: "Battery: Finding a technician" });
+    await expect(search.locator("[aria-current=step]")).toHaveText("Finding");
+    await expect(search.getByRole("button", { name: "View request" })).toBeVisible();
+    await expect(search.getByRole("link", { name: /Call/ })).toHaveCount(0);
+    const pay = page.getByRole("article", { name: "Flat tyre: Work finished. Payment is due" });
+    await expect(pay.locator("[aria-current=step]")).toHaveText("Done");
+    await expect(pay.getByRole("link", { name: "Call Karthik" })).toBeVisible();
+    await shot(page, "two");
+    await pay.getByRole("button", { name: "Pay now" }).click();
+    await expect(page).toHaveURL(/\/payment\/5498$/);
+    expect(errors).toEqual([]);
+  },
+
+  async idle(page: Page) {
+    const { errors } = await openActivity(page, { requests: earlier() });
+    await expect(page.getByText("Nothing in progress")).toBeVisible();
+    await expect(page.getByText("Live", { exact: true })).toHaveCount(0);
+    await expect(earlierRows(page)).toHaveCount(5);
+    await shot(page, "idle");
+    expect(errors).toEqual([]);
+
+    const fresh = await page.context().newPage();
+    const second = await openActivity(fresh, { requests: [] });
+    await expect(fresh.getByText("No requests yet")).toBeVisible();
+    await expect(fresh.getByTestId("account-requests").getByRole("link", { name: "Get help" })).toHaveAttribute("href", "/request-service");
+    expect(second.errors).toEqual([]);
+    await fresh.close();
+  },
+
+  async long(page: Page, many: Request[]) {
+    const { errors } = await openActivity(page, { requests: many, paged: true });
+    const asked: string[] = [];
+    page.on("request", (request) => { const url = new URL(request.url()); if (url.pathname === "/api/service-requests" && url.searchParams.has("show")) asked.push(url.search); });
+    await expect(earlierRows(page)).toHaveCount(5);
+    // The counts are of everything the customer ever asked for, not of the first page.
+    await expect(page.locator(".nb6 dl")).toContainText("Completed72");
+    await expect(page.locator(".nb6 dl")).toContainText("Cancelled3");
+    // One kind only: the server is asked for it, so an old one is found too.
+    const show = page.getByRole("group", { name: "Show" });
+    await show.getByRole("button", { name: "Cancelled" }).click();
+    await expect(earlierRows(page)).toHaveCount(3);
+    await show.getByRole("button", { name: "All" }).click();
+    await page.getByRole("button", { name: "See all 75" }).click();
+    for (const count of [30, 60, 75]) {
+      await expect(earlierRows(page)).toHaveCount(count);
+      await earlierRows(page).last().scrollIntoViewIfNeeded();
+    }
+    await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
+    expect(asked).toEqual(["?limit=30&show=cancelled", "?limit=30&show=past", "?limit=30&show=past&before=8971", "?limit=30&show=past&before=8941"]);
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, "long");
+    expect(errors).toEqual([]);
+  },
+
+  async alerts(page: Page) {
+    const { errors, connection } = await openActivity(page, { alerts: "default" });
+    await expect(page.getByText("Get an alert on this computer when help arrives")).toBeVisible();
+    await shot(page, "alerts");
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await expect(page.getByText("Get an alert on this computer when help arrives")).toHaveCount(0);
+    expect(await page.evaluate(() => Notification.permission)).toBe("granted");
+
+    // The next refresh fails: the page keeps what it has and says it is reconnecting.
+    connection.down = true;
+    await expect(page.getByText("Reconnecting…")).toBeVisible();
+    await expect(page.getByRole("article", { name: "Lockout: Arun is on the way" })).toBeVisible();
+    connection.down = false;
+    await expect(page.getByText("Live", { exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+  },
+};

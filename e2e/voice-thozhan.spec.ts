@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { onPhone } from "./fixtures/layout";
 import { openInAndroidApp } from "./fixtures/technicianPortal";
 import { serveTestMap, type TestPlace } from "./fixtures/testMap";
 import { countLight, drawn } from "./heyResQNowHelpers";
@@ -184,7 +185,17 @@ const typeToThozhan = async (page: Page, text: string) => {
   await page.getByRole("button", { name: "Send", exact: true }).click();
 };
 
+// The request form is the same on both: a phone has a bar along the bottom, a computer a summary beside the questions.
+const summary = (page: Page) => page.getByRole("complementary", { name: "Your request" });
+const atStep = (page: Page, phone: string, computer: string, step: number) => expect(page.getByText(`${onPhone() ? phone : computer} · Step ${step} of 3`)).toBeVisible();
+async function expectAnswers(page: Page, answers: string[]) {
+  if (onPhone()) await expect(page.locator(".rqf-sum-chip")).toHaveText(answers);
+  else for (const answer of answers) await expect(summary(page).getByText(answer, { exact: true })).toBeVisible();
+}
+
+/** Sends it: the slide on a phone, the button on a computer. */
 async function slide(page: Page) {
+  if (!onPhone()) { await page.getByTestId("request-send").click(); return; }
   const knob = page.locator(".rqf-knob");
   const track = page.locator(".rqf-slide");
   const from = (await knob.boundingBox())!;
@@ -307,8 +318,8 @@ test("the owner's script: a bike puncture said aloud, every form answer asked, s
 
   // The request form opens on its Confirm step, already filled in.
   await expect(page).toHaveURL(/\/request-service\/flat-tire\/bike$/, { timeout: 20_000 });
-  await expect(page.getByText("Bike · Step 3 of 3")).toBeVisible();
-  await expect(page.locator(".rqf-sum-chip")).toHaveText(["Tubeless", "Back tyre", "Only flat"]);
+  await atStep(page, "Bike", "Two-wheeler", 3);
+  await expectAnswers(page, ["Tubeless", "Back tyre", "Only flat"]);
   await expect(page.getByText(/Activa 6G/).first()).toBeVisible();
   await shot(page, "confirm");
   expect(errors).toEqual([]);
@@ -366,10 +377,10 @@ test("answers already in the first sentence aren't asked again; a warning from t
   await reply(page, "Pick on the map").click();
 
   await expect(page).toHaveURL(/\/request-service\/flat-tire\/car$/, { timeout: 20_000 });
-  await expect(page.getByText("Car · Step 2 of 3")).toBeVisible();
-  await page.locator(".rqf-cta").click();
-  await expect(page.getByText("Car · Step 3 of 3")).toBeVisible();
-  await expect(page.locator(".rqf-sum-chip")).toHaveText(["Tubeless", "Front left tyre", "Repair it", "Torn or cut"]);
+  await atStep(page, "Car", "Car", 2);
+  await (onPhone() ? page.locator(".rqf-cta") : page.getByTestId("request-next")).click();
+  await atStep(page, "Car", "Car", 3);
+  await expectAnswers(page, ["Tubeless", "Front left tyre", "Repair it", "Torn or cut"]);
   expect(errors).toEqual([]);
 });
 
@@ -389,7 +400,7 @@ test("towing: a safety tip on the highway, brand and model asked, then the form'
   await typeToThozhan(page, "Gandhipuram bus stand");
 
   await expect(page).toHaveURL(/\/request-service\/towing\/commercial$/, { timeout: 20_000 });
-  await expect(page.getByText("Commercial vehicle · Step 2 of 3")).toBeVisible();
+  await atStep(page, "Commercial vehicle", "Commercial", 2);
   await expect(page.getByLabel("Take it to")).toHaveValue("Gandhipuram bus stand");
   expect(errors).toEqual([]);
 });
@@ -649,22 +660,25 @@ test("Help Thozhan learn is on until the customer turns it off: the notice says 
   expect(posts.at(-1)).toEqual({ path: "PUT /api/voice/learning", body: { on: true, policyVersion: "2026-12-23" } });
 
   await page.locator(".vt-learn").click();
-  const choice = page.getByRole("switch", { name: /Share what I say to Thozhan/ });
+  const choice = page.getByRole("switch", { name: onPhone() ? /Share what I say to Thozhan/ : "Help Thozhan learn" });
+  // How much is saved: inside the switch on a phone, beside it on a computer.
+  const row = onPhone() ? choice : page.getByRole("listitem").filter({ has: choice });
   await expect(choice).toHaveAttribute("aria-checked", "true");
   expect(await noSideScroll(page)).toBe(true);
   await shot(page, "learn-on");
   learning.saved = 3;
   await page.reload();
-  await expect(choice).toContainText("3 sentences saved");
-  await page.getByRole("button", { name: /Delete what’s saved/ }).click();
-  await expect(choice).toContainText("0 sentences saved");
+  await expect(row).toContainText("3 sentences saved");
+  await page.getByRole("button", { name: onPhone() ? /Delete what’s saved/ : "Delete what is saved" }).click();
+  if (onPhone()) await expect(row).toContainText("0 sentences saved");
+  else await expect(row).not.toContainText("saved");
   await expect(choice).toHaveAttribute("aria-checked", "true");
   await choice.click();
   await expect(choice).toHaveAttribute("aria-checked", "false");
   expect(posts.at(-1)!.body).toMatchObject({ on: false });
 
-  await page.getByRole("link", { name: /how we use your voice/ }).click();
-  await expect(page.getByRole("heading", { name: "4. Talking to ResQNow-Thozhan" })).toBeInViewport();
+  await page.getByRole("link", { name: onPhone() ? /how we use your voice/ : "How it is used" }).click();
+  await expect(page.getByRole("heading", { name: onPhone() ? "4. Talking to ResQNow-Thozhan" : "Talking to ResQNow-Thozhan" })).toBeInViewport();
   await expect(page.getByText("Last updated: 24 December 2026")).toBeAttached();
   expect(await noSideScroll(page)).toBe(true);
   expect(errors).toEqual([]);
@@ -732,7 +746,7 @@ test("in the Android app Thozhan asks first: nothing is saved without a yes, and
   expect(learningPosts(posts)).toEqual([]);
 
   await goInside("/settings?tab=learning");
-  const choice = page.getByRole("switch", { name: /Share what I say to Thozhan/ });
+  const choice = page.getByRole("switch", { name: onPhone() ? /Share what I say to Thozhan/ : "Help Thozhan learn" });
   await expect(choice).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText("In this app, nothing is saved unless you turn it on.")).toBeVisible();
   await shot(page, "learn-app-settings");
@@ -764,14 +778,14 @@ for (const [on, chosen] of [[false, true], [true, true], [true, false]]) {
     await typeToThozhan(page, "Honda Activa 6G rear tyre puncture, tubeless, no spare");
     // Whatever the form still needs is tapped, until the place and the landmark.
     for (let i = 0; i < 8; i++) {
-      await expect(page.locator(".vt-rep, .rqf-knob").first()).toBeVisible();
+      await expect(page.locator(".vt-rep, .rqf-knob, [data-testid=request-send]").first()).toBeVisible();
       await expect(page.locator(".vt-say").last()).toBeVisible();
       if (await page.getByText(/landmark/i).last().isVisible().catch(() => false)) break;
       await page.locator(".vt-rep").first().click();
       await page.waitForTimeout(1500);
     }
     await typeToThozhan(page, "12 Gandhi Street");
-    await expect(page.locator(".rqf-knob")).toBeVisible({ timeout: 30000 });
+    await expect(onPhone() ? page.locator(".rqf-knob") : page.getByTestId("request-send")).toBeVisible({ timeout: 30000 });
     await slide(page);
     await expect.poll(() => posts.some((post) => post.path === "/api/service-requests")).toBe(true);
     const shared = posts.filter((post) => post.path.includes("learning"));

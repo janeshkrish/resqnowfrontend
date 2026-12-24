@@ -1,0 +1,19 @@
+:where(.pg-legal) .le { padding: 172px 0 0; }
+:where(.pg-legal) .le .g { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 88px; margin-top: 64px; align-items: start; }
+:where(.pg-legal) .le .toc { position: sticky; top: 108px; display: grid; gap: 2px; font-size: 17px; }
+:where(.pg-legal) .le .toc a { padding: 9px 0; color: var(--sec); transition: color .2s; }
+:where(.pg-legal) .le .toc a:hover { color: var(--red); }
+:where(.pg-legal) .le .tx9 { max-width: 780px; }
+:where(.pg-legal) .le article { padding: 36px 0; border-top: 1px solid var(--line); scroll-margin-top: 100px; }
+:where(.pg-legal) .le article:first-child { border-top: 0; padding-top: 0; }
+:where(.pg-legal) .le h2 { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.2; margin-bottom: 14px; }
+:where(.pg-legal) .le article p, :where(.pg-legal) .le article li { color: var(--sec); font-size: 18px; line-height: 1.6; text-wrap: pretty; }
+:where(.pg-legal) .le article ul { margin-top: 12px; display: grid; gap: 10px; padding-left: 22px; list-style: disc; }
+:where(.pg-legal) .le article li { list-style: disc; }
+:where(.pg-legal) .le article b { color: var(--ink); font-weight: 600; }
+:where(.pg-legal) .le article a { font-weight: 600; color: var(--red); }
+@media (max-width: 1120px) {
+  :where(.pg-legal) .le { padding-top: 146px; }
+  :where(.pg-legal) .le .g { grid-template-columns: 210px minmax(0, 1fr); gap: 40px; }
+  :where(.pg-legal) .le .toc { font-size: 15px; }
+}

@@ -97,9 +97,22 @@ const shot = async (page: Page, name: string) => {
   await settled(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png`, fullPage: false });
 };
-const cta = (page: Page) => page.locator(".rqf-cta");
+// The same form on both: a phone has a bar along the bottom, a computer a summary beside the questions.
+const onPhone = () => test.info().project.name === "phone";
+const cta = (page: Page) => (onPhone() ? page.locator(".rqf-cta") : page.getByTestId("request-next"));
+const note = (page: Page) => (onPhone() ? page.locator(".rqf-dock-sum") : page.getByTestId("request-note"));
+const summary = (page: Page) => page.getByRole("complementary", { name: "Your request" });
+const priceBox = (page: Page) => (onPhone() ? page.locator(".rqf-sum-price") : summary(page));
+/** What the customer answered, in their own words, before they send. */
+async function expectAnswers(page: Page, answers: string[]) {
+  if (onPhone()) await expect(page.locator(".rqf-sum-chip")).toHaveText(answers);
+  else for (const answer of answers) await expect(summary(page).getByText(answer, { exact: true })).toBeVisible();
+}
+const atStep = (page: Page, vehicle: "Car" | "Bike", step: number) => expect(page.getByText(`${onPhone() || vehicle === "Car" ? vehicle : "Two-wheeler"} · Step ${step} of 3`)).toBeVisible();
 
+/** Sends it: the slide on a phone, the button on a computer. */
 async function slide(page: Page) {
+  if (!onPhone()) { await page.getByTestId("request-send").click(); return; }
   const knob = page.locator(".rqf-knob");
   const track = page.locator(".rqf-slide");
   const from = (await knob.boundingBox())!;
@@ -116,13 +129,13 @@ test("tows a car picked from the brand and model lists, with the fare and a save
   const { posts, estimates, errors } = await openForm(page, "/request-service/towing/car");
 
   await expect(page.getByRole("heading", { name: "Towing" })).toBeVisible();
-  await expect(page.getByText("Car · Step 1 of 3")).toBeVisible();
+  await atStep(page, "Car", 1);
   // Nothing picked: Continue says what's missing and doesn't move.
   await expect(cta(page)).toHaveText(/Choose your car/);
   await shot(page, "tow-empty");
   await cta(page).click({ force: true });
   await expect(page.getByText("Choose your car").last()).toBeVisible();
-  await expect(page.getByText("Car · Step 1 of 3")).toBeVisible();
+  await atStep(page, "Car", 1);
 
   await page.getByRole("button", { name: /^Brand/ }).click();
   const brands = page.getByRole("dialog", { name: "Choose the brand" });
@@ -146,12 +159,12 @@ test("tows a car picked from the brand and model lists, with the fare and a save
   await shot(page, "tow-step1");
   await cta(page).click();
 
-  await expect(page.getByText("Car · Step 2 of 3")).toBeVisible();
+  await atStep(page, "Car", 2);
   await expect(page.getByLabel("Pick up from")).not.toHaveValue("");
   await page.getByLabel("Take it to").fill("Sri Ranga");
   await page.getByRole("option", { name: /Sri Ranga Motors/ }).click();
   await expect(page.locator(".rqf-fare-id b")).toHaveText("Price shown after a technician accepts");
-  await expect(page.locator(".rqf-dock-sum")).toContainText("Price shown after a technician accepts · pay after the drop");
+  await expect(note(page)).toContainText("Price shown after a technician accepts · pay after the drop");
   await expect(page.locator(".rqf-fare-id small")).toHaveText("Towing route · 7.4 km · Wheel-lift truck");
   await expect(page.locator(".rqf-fare")).not.toContainText("₹1,014");
   // Route estimation still uses the selected car and a suitable truck; its
@@ -161,9 +174,9 @@ test("tows a car picked from the brand and model lists, with the fare and a save
   await shot(page, "tow-step2");
   await cta(page).click();
 
-  await expect(page.getByText("Car · Step 3 of 3")).toBeVisible();
+  await atStep(page, "Car", 3);
   await expect(page.getByText("Maruti Swift · Hatchback")).toBeVisible();
-  await expect(page.locator(".rqf-sum-chip")).toHaveText(["Breakdown", "Can be pushed"]);
+  await expectAnswers(page, ["Breakdown", "Can be pushed"]);
   await expect(page.getByText("Asha · +91 98765 43210")).toBeVisible();
   await page.getByLabel("Number plate (optional)").fill("tn37ab1234");
   await page.getByLabel("Number plate (optional)").blur();
@@ -237,14 +250,14 @@ test("fixes a bike puncture found by typing an old name, with the back tyre and 
   await shot(page, "flat-step1");
   await cta(page).click();
 
-  await expect(page.getByText("Bike · Step 2 of 3")).toBeVisible();
+  await atStep(page, "Bike", 2);
   await expect(page.getByLabel("Help comes to")).toHaveValue("21, Race Course Road, Coimbatore");
   await shot(page, "flat-step2");
   await cta(page).click();
 
-  await expect(page.getByText("Bike · Step 3 of 3")).toBeVisible();
-  await expect(page.locator(".rqf-sum-chip")).toHaveText(["Tube tyre", "Back tyre", "Torn or cut"]);
-  await expect(page.locator(".rqf-sum-price")).toContainText("₹349");
+  await atStep(page, "Bike", 3);
+  await expectAnswers(page, ["Tube tyre", "Back tyre", "Torn or cut"]);
+  await expect(priceBox(page)).toContainText("₹349");
   await page.getByLabel("Anything else?").fill("Nail in the tyre");
   await page.locator('input[type="file"]').setInputFiles({ name: "tyre.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
   await expect(page.locator(".rqf-attach-chip")).toHaveText(/Photo/);
@@ -290,7 +303,7 @@ test("sends SOS help for the car from My garage in three taps", async ({ page })
   await page.getByRole("radio", { name: /Breakdown/ }).click();
   await shot(page, "sos-step1");
   await cta(page).click();
-  await expect(page.getByText("Car · Step 2 of 3")).toBeVisible();
+  await atStep(page, "Car", 2);
   await expect(page.getByLabel("Help comes to")).toHaveValue("21, Race Course Road, Coimbatore");
   await cta(page).click();
 
@@ -298,12 +311,13 @@ test("sends SOS help for the car from My garage in three taps", async ({ page })
   await expect(page.getByRole("radio", { name: /Tata Nexon/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("radio", { name: /Activa/ })).toHaveCount(0);
   await expect(page.getByText("Tata Nexon · Small SUV")).toBeVisible();
-  await expect(page.locator(".rqf-sum-price")).toContainText("Nothing now");
-  await expect(page.getByRole("button", { name: "Slide to send help" })).toBeVisible();
+  await expect(priceBox(page)).toContainText("Nothing now");
+  const send = page.getByRole("button", { name: onPhone() ? "Slide to send help" : "Send for help now" });
+  await expect(send).toBeVisible();
   await shot(page, "sos-step3");
   expect(errors).toEqual([]);
-  // Keyboard users send with Enter on the knob.
-  await page.getByRole("button", { name: "Slide to send help" }).focus();
+  // Keyboard users send with Enter.
+  await send.focus();
   await page.keyboard.press("Enter");
 
   await expect(page).toHaveURL(/\/request-service-tracking\/5501$/);
@@ -323,7 +337,7 @@ test("marks a lockout with someone inside urgent, and fuel shows today's price a
   await openForm(page, "/request-service/lockout/car");
   await page.getByRole("radio", { name: "Yes" }).click();
   await expect(page.getByRole("link", { name: "Call 112" })).toHaveAttribute("href", "tel:112");
-  await expect(page.locator(".rqf-urgent")).toBeVisible();
+  await expect(onPhone() ? page.locator(".rqf-urgent") : summary(page).getByText("Urgent")).toBeVisible();
   // Safety comes before the vehicle.
   await expect(cta(page)).toHaveText(/Choose your car/);
   await shot(page, "lockout-urgent");
@@ -339,8 +353,8 @@ test("marks a lockout with someone inside urgent, and fuel shows today's price a
   await expect(page.locator(".rqf-calc")).toContainText("from ₹299");
   await expect(page.locator(".rqf-calc")).toContainText("Price shown after a technician accepts");
   await expect(page.locator(".rqf-calc")).not.toContainText("₹306");
-  await expect(page.locator(".rqf-dock-sum")).toContainText("Starts from ₹299");
-  await expect(page.locator(".rqf-dock-sum")).not.toContainText("₹605");
+  await expect(note(page)).toContainText("Starts from ₹299");
+  await expect(note(page)).not.toContainText("₹605");
   await shot(page, "fuel-step1");
 
   await page.getByRole("radio", { name: /CNG/ }).click();

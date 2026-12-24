@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { onPhone } from "./fixtures/layout";
+
 const SHOTS = process.env.GARAGE_SHOTS_DIR;
 
 type Vehicle = { id: number; type: string; make: string; model: string; license_plate: string | null; status: string; created_at: string };
@@ -81,6 +83,7 @@ const carPlace = (page: Page) => page.evaluate(() => {
 });
 
 test("shows the newest vehicle in the bay with what the app knows about it", async ({ page, isMobile }) => {
+  if (!onPhone()) return onComputer.all(page);
   const { asked, errors } = await openGarage(page, "/my-garage");
 
   const bay = onShow(page, "Tata Nexon, Ready");
@@ -120,6 +123,7 @@ test("shows the newest vehicle in the bay with what the app knows about it", asy
 });
 
 test("tapping or swiping puts another vehicle on show", async ({ page }) => {
+  if (!onPhone()) return onComputer.sideBySide(page);
   const { errors } = await openGarage(page, "/my-garage");
   await expect(onShow(page, "Tata Nexon, Ready")).toBeVisible();
   await settled(page);
@@ -166,6 +170,7 @@ test("tapping or swiping puts another vehicle on show", async ({ page }) => {
 });
 
 test("changes a vehicle's status and removes it from its sheet", async ({ page }) => {
+  if (!onPhone()) return onComputer.change(page);
   const { calls, errors } = await openGarage(page, "/my-garage");
   await page.getByRole("tab", { name: "Maruti Swift, In service" }).click();
   await onShow(page, "Maruti Swift, In service").getByRole("button", { name: "More for Swift" }).click();
@@ -201,6 +206,7 @@ test("changes a vehicle's status and removes it from its sheet", async ({ page }
 });
 
 test("adds a vehicle from the home screen's Add vehicle link", async ({ page }) => {
+  if (!onPhone()) return onComputer.add(page);
   const { calls, errors } = await openGarage(page, "/my-garage/add", []);
 
   await expect(page.getByRole("heading", { name: "What do you drive?" })).toBeVisible();
@@ -229,6 +235,7 @@ test("adds a vehicle from the home screen's Add vehicle link", async ({ page }) 
 });
 
 test("Get help opens the request form with the vehicle filled in", async ({ page }) => {
+  if (!onPhone()) return onComputer.getHelp(page);
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation({ latitude: 11.0168, longitude: 76.9558 });
   await openGarage(page, "/my-garage");
@@ -245,3 +252,110 @@ test("Get help opens the request form with the vehicle filled in", async ({ page
   await expect(page.getByRole("radio", { name: /Tata Nexon/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("Tata Nexon · Small SUV")).toBeVisible();
 });
+
+// The same garage on a computer, inside the company website: every vehicle is on the page at once.
+const card = (page: Page, name: string) => page.getByRole("article", { name, exact: true });
+const onComputer = {
+  async all(page: Page) {
+    const { asked, errors } = await openGarage(page, "/my-garage");
+    await expect(page.getByRole("heading", { name: "My garage", level: 1 })).toBeVisible();
+    await expect(page.getByRole("article").getByRole("heading")).toHaveText(["Tata Nexon", "Honda Activa 125", "Maruti Swift"]);
+    const nexon = card(page, "Tata Nexon");
+    await expect(nexon).toContainText("KA 01 AB 1234");
+    await expect(nexon).toContainText("Small SUV");
+    // Helped twice (the cancelled request and another model's do not count).
+    await expect(nexon).toContainText("Helped 2 times. Last: Battery, 19 Sep");
+    // The website's own pictures; no photo is looked up anywhere.
+    for (const image of await page.getByRole("article").locator("img").all()) {
+      await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    }
+    expect(asked.filter((url) => /vehicle-photo|wikimedia|wikipedia/.test(url))).toEqual([]);
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, "garage");
+    expect(errors).toEqual([]);
+  },
+
+  async sideBySide(page: Page) {
+    const { errors } = await openGarage(page, "/my-garage");
+    const bike = card(page, "Honda Activa 125");
+    await expect(bike.locator("img")).toHaveAttribute("src", /v-bike\.webp$/);
+    await expect(bike).toContainText("Scooter");
+    await expect(bike).not.toContainText("Helped");
+    const swift = card(page, "Maruti Swift");
+    await expect(swift.locator("img")).toHaveAttribute("src", /v-car\.webp$/);
+    await expect(swift).toContainText("No number plate added");
+    await expect(swift).toContainText("in service");
+    expect(errors).toEqual([]);
+  },
+
+  async change(page: Page) {
+    const { calls, errors } = await openGarage(page, "/my-garage");
+    await page.getByRole("button", { name: "Change Maruti Swift" }).click();
+    const sheet = page.getByRole("dialog", { name: "Maruti Swift" });
+    await expect(sheet.getByRole("button", { name: "In service" })).toHaveAttribute("aria-pressed", "true");
+    await sheet.getByRole("button", { name: "Not in use" }).click();
+    await expect(sheet.getByRole("button", { name: "Not in use" })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => calls).toContain('PATCH /api/vehicles/3/status {"status":"inactive"}');
+    // Behind the open sheet the card already says so.
+    await expect(page.locator('article[aria-label="Maruti Swift"]')).toContainText("not in use");
+    await shot(page, "sheet");
+
+    await sheet.getByRole("button", { name: "Remove from garage" }).click();
+    const confirm = page.getByRole("dialog", { name: "Remove Maruti Swift?" });
+    await confirm.getByRole("button", { name: "Keep it" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(calls).not.toContain("DELETE /api/vehicles/3");
+    await page.getByRole("button", { name: "Change Maruti Swift" }).click();
+    await sheet.getByRole("button", { name: "Remove from garage" }).click();
+    await shot(page, "remove");
+    await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByText("Maruti Swift removed")).toBeVisible();
+    await expect(card(page, "Maruti Swift")).toHaveCount(0);
+    expect(calls).toContain("DELETE /api/vehicles/3");
+    // The page still responds.
+    await page.getByRole("button", { name: "Change Tata Nexon" }).click();
+    await expect(page.getByRole("dialog", { name: "Tata Nexon" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  },
+
+  async add(page: Page) {
+    const { calls, errors } = await openGarage(page, "/my-garage", []);
+    await expect(page.getByRole("heading", { name: "Save your first vehicle" })).toBeVisible();
+    await page.getByRole("button", { name: "Add a vehicle" }).click();
+    await expect(page.getByRole("heading", { name: "What do you drive?" })).toBeVisible();
+    await page.getByRole("button", { name: /^Car:/ }).click();
+    await page.getByRole("searchbox", { name: "Search car brands" }).fill("tata");
+    await shot(page, "add-brand");
+    await page.getByRole("button", { name: "Tata Motors" }).click();
+    await page.getByRole("radio", { name: "Nexon", exact: true }).click();
+    const plate = page.getByLabel("Registration number");
+    await plate.fill("ka01ab1234");
+    await plate.blur();
+    await expect(plate).toHaveValue("KA 01 AB 1234");
+    await shot(page, "add-plate");
+    await page.getByRole("button", { name: "Save vehicle" }).click();
+    await expect(page.getByText("Tata Nexon saved to your garage")).toBeVisible();
+    await expect(card(page, "Tata Nexon")).toBeVisible();
+    await expect(page).toHaveURL(/\/my-garage$/);
+    expect(calls).toContain('POST /api/vehicles {"type":"car","make":"Tata Motors","model":"Nexon","license_plate":"KA 01 AB 1234"}');
+    expect(errors).toEqual([]);
+  },
+
+  async getHelp(page: Page) {
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ latitude: 11.0168, longitude: 76.9558 });
+    await openGarage(page, "/my-garage");
+    await page.getByRole("button", { name: "Get help for Tata Nexon" }).click();
+    await expect(page).toHaveURL(/\/request-service\/emergency\/car\?vehicle=1$/);
+    await expect(page.getByRole("heading", { name: "Get help now", level: 1 })).toBeVisible();
+    await page.getByRole("radio", { name: "No one is hurt" }).click();
+    await page.getByTestId("request-next").click();
+    await expect(page.getByText("Car · Step 2 of 3")).toBeVisible();
+    await expect(page.getByLabel("Help comes to")).not.toHaveValue("");
+    await page.getByTestId("request-next").click();
+    await expect(page.getByRole("radio", { name: /Tata Nexon/ })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("complementary", { name: "Your request" })).toContainText("Tata Nexon · Small SUV");
+  },
+};

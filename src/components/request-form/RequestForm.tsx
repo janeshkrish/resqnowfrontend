@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { addVehicle, GARAGE_QUERY_KEY, listVehicles } from "@/lib/garage";
 import { fetchFuelPrices, fetchServicePrices } from "@/lib/homeApi";
 import {
   answerChips,
+  answerPairs,
   buildRequestDetails,
   firstMissingAnswer,
   isQuestionShown,
@@ -51,7 +52,14 @@ const rupees = (value: number) => `₹${Math.round(value).toLocaleString("en-IN"
 const text = (value: unknown) => String(value ?? "").trim();
 const hasPoint = (lat: unknown, lng: unknown) => Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && !(Number(lat) === 0 && Number(lng) === 0);
 
-export default function RequestForm({ family }: { family: VehicleFamily }) {
+/** What the form hands to a page that lays it out itself: the desktop website puts the answers beside the questions. */
+export type RequestFormView = {
+  title: string; step: number; stepNames: string[]; urgent: boolean; body: ReactNode;
+  vehicle: string; answers: Array<{ question: string; answer: string }>; pickup: string; drop: string | null; priceLabel: string; priceValue: string;
+  note: string; nextLabel: string; nextOff: boolean; next: () => void; send: () => void; busy: boolean; back: () => void; goToStep: (step: number) => void;
+};
+
+export default function RequestForm({ family, view }: { family: VehicleFamily; view?: (form: RequestFormView) => ReactNode }) {
   const { serviceId = "" } = useParams();
   const spec = serviceSpecFor(serviceId);
   const isSos = spec.key === "sos";
@@ -270,7 +278,7 @@ export default function RequestForm({ family }: { family: VehicleFamily }) {
   }
   if (isSos) { dockIcon = "support_agent"; dockText = "No payment now · we’ll call you to confirm"; }
   if (currentStep === 2 && !isTowing && !isSos) { dockIcon = "location_on"; dockText = "Help comes to this spot"; }
-  if (missing) { dockIcon = "info"; dockText = "Answer above to continue"; }
+  if (missing) { dockIcon = "info"; dockText = view ? "Answer the questions to continue" : "Answer above to continue"; }
   if (chargingMissing) {
     dockIcon = "info";
     dockText = chargingMissing === "your vehicle brand" ? "Choose your vehicle brand for its charging connector" : "Choose a known socket or use towing to a charger";
@@ -383,6 +391,120 @@ export default function RequestForm({ family }: { family: VehicleFamily }) {
   const showPlate = !isSos && formData.vehicleSource !== "garage" && hasVehicle(formData);
   const canSave = showPlate && family !== "commercial";
 
+  const body = (
+    <>
+      {family !== "ev" && (!view || evFormRequired) ? <p className="rqf-note rqf-sec">
+        {evFormRequired ? "This vehicle is electric. " : "Have an electric vehicle? "}
+        <Link to={`/request-service/${spec.key === "fuel" ? "ev-charging" : serviceId}/ev`}>Use EV services</Link>
+      </p> : null}
+      {currentStep === 1 && !isSos ? <ThozhanFormLink serviceId={spec.key} family={family} /> : null}
+      {currentStep === 1 ? (
+        isSos ? (
+          spec.questions.map(renderQuestion)
+        ) : (
+          <>
+            {firstQuestions.map(renderQuestion)}
+            <VehiclePicker
+              family={family}
+              choice={formData}
+              garage={garage}
+              onChange={(patch) => setForm(patch)}
+              classSetsPrice={isTowing}
+            />
+            {otherQuestions.map(renderQuestion)}
+          </>
+        )
+      ) : null}
+
+      {currentStep === 2 ? (
+        <>
+          <LocationStep
+            formData={formData}
+            onInputChange={flow.handleInputChange}
+            currentLocation={flow.currentLocation}
+            isGettingLocation={flow.loadingGeo}
+            onGetCurrentLocation={flow.handleGetCurrentLocation}
+            onLocationSelect={flow.handleLocationSelect}
+            requiresDropLocation={flow.requiresDropLocation}
+            onDropLocationSelect={flow.handleDropLocationSelect}
+            onGetCurrentDropLocation={flow.handleGetCurrentDropLocation}
+            towingEstimate={flow.towingEstimate}
+            isEstimatingTowing={flow.isEstimatingTowing}
+            towingEstimateError={flow.towingEstimateError}
+            towingEstimateWarning={flow.towingEstimateWarning}
+            emergency={isSos}
+          />
+          {spec.key === "ev-charging" && charger ? (
+            <div className="rqf-sec">
+              <div className="rqf-near">
+                <span className="rqf-near-ic"><MaterialSymbol name="ev_station" /></span>
+                <span className="rqf-near-id"><small>Nearest charger · {formatStationDistance(charger.distance)}</small><b>{charger.name}</b></span>
+              </div>
+              <p className="rqf-note">If you pick “Tow to a charger”, the helper can take you here.</p>
+            </div>
+          ) : null}
+          {spec.key === "fuel" && Number.isFinite(pumpDistance) ? (
+            <p className="rqf-note rqf-sec">Nearest pump is {formatStationDistance(pumpDistance)} away. Enough fuel to reach it is usually all you need.</p>
+          ) : null}
+        </>
+      ) : null}
+
+      {currentStep === 3 ? (
+        <>
+          {view ? null : (
+            <RequestSummary
+              spec={spec}
+              vehicleLine={vehicleLine}
+              chips={chips}
+              pickup={text(formData.location)}
+              drop={isTowing ? text(formData.dropLocation) : null}
+              priceLabel={priceLabel}
+              priceValue={priceValue}
+              onEditVehicle={() => goToStep(vehicleStep)}
+              onEditProblem={() => goToStep(1)}
+              onEditLocation={() => goToStep(2)}
+            />
+          )}
+          {isSos ? (
+            <VehiclePicker family={family} choice={formData} garage={garage} onChange={(patch) => setForm(patch)} showClasses={false} />
+          ) : null}
+          {showPlate ? (
+            <PlateAndSave
+              plate={text(formData.plate)}
+              onPlate={(plate) => setForm({ plate })}
+              canSave={canSave}
+              save={formData.saveToGarage !== false}
+              onSave={(saveToGarage) => setForm({ saveToGarage })}
+              vehicleName={vehicleName}
+            />
+          ) : null}
+          <ContactBlock
+            contact={{ name: String(formData.name || ""), phone: String(formData.phone || ""), email: String(formData.email || "") }}
+            onChange={(patch) => setForm(patch)}
+          />
+          {!isSos ? (
+            <NotesBlock
+              note={String(formData.note || "")}
+              onNote={(note) => setForm({ note })}
+              attachments={formData.attachments ?? []}
+              onAttachments={(attachments) => setForm({ attachments })}
+              onBusy={setMediaBusy}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+
+  if (view) {
+    return view({
+      title: spec.title, step: currentStep, stepNames, urgent, body,
+      vehicle: vehicleLine, answers: evFormRequired ? [] : answerPairs(spec, answers, context), pickup: text(formData.location),
+      drop: isTowing ? text(formData.dropLocation) : null, priceLabel, priceValue,
+      note: dockText, nextLabel: ctaLabel, nextOff: ctaOff, next: onContinue, send: () => { onSend(); }, busy: isSubmitting, back: onBack, goToStep,
+    });
+  }
+
   return (
     <div className="rqf-page">
       <div className="rqf" ref={scrollRef}>
@@ -411,104 +533,7 @@ export default function RequestForm({ family }: { family: VehicleFamily }) {
         </div>
 
         <div className="rqf-body">
-          {family !== "ev" ? <p className="rqf-note rqf-sec">
-            {evFormRequired ? "This vehicle is electric. " : "Have an electric vehicle? "}
-            <Link to={`/request-service/${spec.key === "fuel" ? "ev-charging" : serviceId}/ev`}>Use EV services</Link>
-          </p> : null}
-          {currentStep === 1 && !isSos ? <ThozhanFormLink serviceId={spec.key} family={family} /> : null}
-          {currentStep === 1 ? (
-            isSos ? (
-              spec.questions.map(renderQuestion)
-            ) : (
-              <>
-                {firstQuestions.map(renderQuestion)}
-                <VehiclePicker
-                  family={family}
-                  choice={formData}
-                  garage={garage}
-                  onChange={(patch) => setForm(patch)}
-                  classSetsPrice={isTowing}
-                />
-                {otherQuestions.map(renderQuestion)}
-              </>
-            )
-          ) : null}
-
-          {currentStep === 2 ? (
-            <>
-              <LocationStep
-                formData={formData}
-                onInputChange={flow.handleInputChange}
-                currentLocation={flow.currentLocation}
-                isGettingLocation={flow.loadingGeo}
-                onGetCurrentLocation={flow.handleGetCurrentLocation}
-                onLocationSelect={flow.handleLocationSelect}
-                requiresDropLocation={flow.requiresDropLocation}
-                onDropLocationSelect={flow.handleDropLocationSelect}
-                onGetCurrentDropLocation={flow.handleGetCurrentDropLocation}
-                towingEstimate={flow.towingEstimate}
-                isEstimatingTowing={flow.isEstimatingTowing}
-                towingEstimateError={flow.towingEstimateError}
-                towingEstimateWarning={flow.towingEstimateWarning}
-                emergency={isSos}
-              />
-              {spec.key === "ev-charging" && charger ? (
-                <div className="rqf-sec">
-                  <div className="rqf-near">
-                    <span className="rqf-near-ic"><MaterialSymbol name="ev_station" /></span>
-                    <span className="rqf-near-id"><small>Nearest charger · {formatStationDistance(charger.distance)}</small><b>{charger.name}</b></span>
-                  </div>
-                  <p className="rqf-note">If you pick “Tow to a charger”, the helper can take you here.</p>
-                </div>
-              ) : null}
-              {spec.key === "fuel" && Number.isFinite(pumpDistance) ? (
-                <p className="rqf-note rqf-sec">Nearest pump is {formatStationDistance(pumpDistance)} away. Enough fuel to reach it is usually all you need.</p>
-              ) : null}
-            </>
-          ) : null}
-
-          {currentStep === 3 ? (
-            <>
-              <RequestSummary
-                spec={spec}
-                vehicleLine={vehicleLine}
-                chips={chips}
-                pickup={text(formData.location)}
-                drop={isTowing ? text(formData.dropLocation) : null}
-                priceLabel={priceLabel}
-                priceValue={priceValue}
-                onEditVehicle={() => goToStep(vehicleStep)}
-                onEditProblem={() => goToStep(1)}
-                onEditLocation={() => goToStep(2)}
-              />
-              {isSos ? (
-                <VehiclePicker family={family} choice={formData} garage={garage} onChange={(patch) => setForm(patch)} showClasses={false} />
-              ) : null}
-              {showPlate ? (
-                <PlateAndSave
-                  plate={text(formData.plate)}
-                  onPlate={(plate) => setForm({ plate })}
-                  canSave={canSave}
-                  save={formData.saveToGarage !== false}
-                  onSave={(saveToGarage) => setForm({ saveToGarage })}
-                  vehicleName={vehicleName}
-                />
-              ) : null}
-              <ContactBlock
-                contact={{ name: String(formData.name || ""), phone: String(formData.phone || ""), email: String(formData.email || "") }}
-                onChange={(patch) => setForm(patch)}
-              />
-              {!isSos ? (
-                <NotesBlock
-                  note={String(formData.note || "")}
-                  onNote={(note) => setForm({ note })}
-                  attachments={formData.attachments ?? []}
-                  onAttachments={(attachments) => setForm({ attachments })}
-                  onBusy={setMediaBusy}
-                />
-              ) : null}
-            </>
-          ) : null}
+          {body}
         </div>
       </div>
 

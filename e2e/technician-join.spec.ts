@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { onPhone } from "./fixtures/layout";
+
 import { fakeSocketServer } from "./fixtures/technicianPortal";
 
 // Technician sign-up starts with a call: the team's number, or four details and a call back. Our API is
@@ -50,7 +52,8 @@ test("sign-up opens the call page, not the long form; four details are sent and 
   const s = screen(page);
   await expect(s.getByRole("heading", { level: 1, name: "Join ResQNow as a partner" })).toBeVisible();
   await expect(s.getByRole("link", { name: "Call ResQNow team" })).toHaveAttribute("href", "tel:+919566510080");
-  await expect(s).toContainText("+91 95665 10080");
+  if (onPhone()) await expect(s).toContainText("+91 95665 10080");
+  else await expect(s).not.toContainText("95665");
   await expect(s.getByText("Aadhaar")).toHaveCount(0);
   await expect(page.locator("header, footer")).toHaveCount(0);
   await expect(s.locator("input")).toHaveCount(3);
@@ -211,9 +214,15 @@ test("every sign-up link opens it; the back arrow returns; the long form has its
   await expect(page).toHaveURL(/\/technician\/login$/);
 
   await page.goto("/technician/landing");
-  const links = page.locator('a[href^="/technician/register"]');
-  await expect(links.first()).toBeVisible();
-  for (const href of await links.evaluateAll((items) => items.map((item) => item.getAttribute("href")))) expect(href).toBe("/technician/register");
+  if (onPhone()) {
+    const links = page.locator('a[href^="/technician/register"]');
+    await expect(links.first()).toBeVisible();
+    for (const href of await links.evaluateAll((items) => items.map((item) => item.getAttribute("href")))) expect(href).toBe("/technician/register");
+  } else {
+    // The website's page for technicians has the same four details on it.
+    await expect(page).toHaveURL(/\/technicians$/);
+    await expect(page.getByTestId("join-form")).toBeVisible();
+  }
 
   await page.goto("/technician/register/form");
   await expect(page.getByLabel("Or find your shop")).toBeVisible();

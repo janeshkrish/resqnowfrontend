@@ -1,0 +1,23 @@
+:where(.pg-delete) .dl { padding: 172px 0 0; }
+:where(.pg-delete) .dl .g { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 88px; margin-top: 64px; align-items: start; }
+:where(.pg-delete) .dl-ask { position: sticky; top: 108px; display: grid; gap: 22px; padding: 44px; border-radius: 32px; background: var(--pn); }
+:where(.pg-delete) .dl-form { display: grid; gap: 24px; justify-items: stretch; }
+:where(.pg-delete) .dl-ask .btn { justify-content: center; width: 100%; }
+:where(.pg-delete) .dl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+:where(.pg-delete) .dl-who { display: grid; gap: 4px; overflow-wrap: anywhere; }
+:where(.pg-delete) .dl-who b { font-size: 27px; font-weight: 600; letter-spacing: -.028em; line-height: 1.28; }
+:where(.pg-delete) .dl-sure { font-size: 19px; font-weight: 600; line-height: 1.4; }
+:where(.pg-delete) .dl-ask .p b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+:where(.pg-delete) article { padding: 36px 0; border-top: 1px solid var(--line); }
+:where(.pg-delete) article:first-child { border-top: 0; padding-top: 0; }
+:where(.pg-delete) article h2 { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.2; margin-bottom: 14px; }
+:where(.pg-delete) article p, :where(.pg-delete) article li { color: var(--sec); font-size: 18px; line-height: 1.6; text-wrap: pretty; }
+:where(.pg-delete) article ul { display: grid; gap: 10px; padding-left: 22px; }
+:where(.pg-delete) article li { list-style: disc; }
+:where(.pg-delete) article b { color: var(--ink); font-weight: 600; }
+@media (max-width: 1120px) {
+  :where(.pg-delete) .dl { padding-top: 146px; }
+  :where(.pg-delete) .dl .g { gap: 40px; }
+  :where(.pg-delete) .dl-ask { padding: 28px; }
+  :where(.pg-delete) .dl-two { grid-template-columns: 1fr; }
+}

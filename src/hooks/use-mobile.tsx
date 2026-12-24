@@ -22,3 +22,15 @@ export function useIsMobile() {
 
   return isMobile;
 }
+
+/** A phone's shorter side, however it is held, is less than this. */
+const PHONE_SIDE = 600
+
+/** A phone held sideways is wide, but it is still a phone. */
+const isPhoneSideways = () =>
+  Math.min(window.screen.width, window.screen.height) < PHONE_SIDE && Boolean(window.matchMedia?.("(pointer: coarse)").matches)
+
+/** The app or the company website: a phone keeps the app however it is held, so turning it never leaves a half-made request. */
+export function useIsPhone() {
+  return useIsMobile() || isPhoneSideways()
+}

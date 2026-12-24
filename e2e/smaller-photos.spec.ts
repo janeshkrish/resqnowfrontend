@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { openPortal } from "./fixtures/adminPortal";
+import { onPhone } from "./fixtures/layout";
 import { TECHNICIAN, fakeSocketServer } from "./fixtures/technicianPortal";
 import { serveTestMap } from "./fixtures/testMap";
 
@@ -128,11 +129,13 @@ test("asking for help: a camera photo over 10 MB is sent small, and a photo take
   });
   await serveTestMap(page);
   await page.goto("/request-service/lockout/car?vehicle=1");
+  // A phone has the button in a bar along the bottom, a computer in the summary beside the questions.
+  const next = onPhone() ? page.locator(".rqf-cta") : page.getByTestId("request-next");
   await page.getByRole("radio", { name: "No", exact: true }).click();
   await page.getByRole("radio", { name: /Locked inside/ }).click();
-  await page.locator(".rqf-cta").click();
+  await next.click();
   await expect(page.getByLabel("Help comes to")).toHaveValue("21, Race Course Road, Coimbatore");
-  await page.locator(".rqf-cta").click();
+  await next.click();
   const input = page.locator('input[type="file"]');
   const chips = page.locator(".rqf-attach-chip");
 

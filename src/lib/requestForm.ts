@@ -98,6 +98,12 @@ export function answerChips(spec: ServiceSpec, answers: Answers, context: FormCo
   return shownQuestions(spec, answers, context).flatMap((question) => labelsFor(question, answers, context));
 }
 
+/** The same answers with their questions, for a summary that has room for both. */
+export const answerPairs = (spec: ServiceSpec, answers: Answers, context: FormContext) =>
+  shownQuestions(spec, answers, context)
+    .filter((question) => hasAnswer(answers, question.id))
+    .map((question) => ({ question: question.label, answer: labelsFor(question, answers, context).join(", ") }));
+
 export const isUrgent = (answers: Answers) => answers.inside === "yes" || answers.hurt === "yes";
 
 /** `details` for POST /api/service-requests (read by resqnowbackend/services/requestDetails.js). */

@@ -15,6 +15,8 @@ export type MyRequest = {
   created_at?: string | null;
   createdAt?: string | null;
   has_review?: boolean;
+  /** What was paid in the end. The server sends it once the price is agreed. */
+  final_price?: number | string | null;
   technician?: { id?: string | number; name?: string | null; phone?: string | null; rating?: number | null } | null;
 };
 

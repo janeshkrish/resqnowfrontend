@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { PartnerAuthShell } from "@/components/technician/PartnerAuthShell";
 import { useGeolocation } from "@/hooks/useGeolocation";
+import { useIsPhone } from "@/hooks/use-mobile";
 import { formatIndianMobile, nextMobileDigits } from "@/lib/phoneLogin";
 import { TECH_SUPPORT_PHONE } from "@/lib/technicianApp";
 import { useTechText } from "@/lib/technicianLanguage";
@@ -26,6 +27,7 @@ const PROBLEM_TEXT: Record<JoinProblem, [TechTextKey, TechTextKey]> = {
 export default function TechnicianJoin() {
   const { lang, t } = useTechText();
   const navigate = useNavigate();
+  const isPhone = useIsPhone();
   const id = useId();
   const [name, setName] = useState("");
   const [digits, setDigits] = useState("");
@@ -131,7 +133,8 @@ export default function TechnicianJoin() {
       <section className="lgj-hero" aria-labelledby={`${id}-talk`}>
         <img src="/images/login/technician.webp" alt="" draggable={false} />
         <h2 id={`${id}-talk`}>{t("join.talk")}</h2>
-        <p>{SUPPORT_WORDS}</p>
+        {/* The company website does not print the number; the button still calls it. */}
+        {isPhone && <p>{SUPPORT_WORDS}</p>}
         <a className="lgj-call" href={`tel:${TECH_SUPPORT_PHONE}`}><MaterialSymbol name="call" />{t("join.call")}</a>
       </section>
       <p className="lg-rule">{t("join.or")}</p>

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { onPhone } from "./fixtures/layout";
 import { badge, micCalls, micLive, microphone, openApp } from "./heyResQNowHelpers";
 
 // Saying "Hey ResQNow" (the fake microphone plays "Hey rescue now" on a loop).
@@ -74,18 +75,22 @@ test("called by name, he comes up out of the badge over the page the customer is
 
 test("is off until turned on in Account, and asks for the microphone there", async ({ page }) => {
   const { errors, spotterFiles } = await openApp(page, "/settings", { heyOn: false });
+  // A phone has it on a page of its own, a computer in the list itself.
   const row = page.getByRole("button", { name: /Hey ResQNow/ });
-  await expect(row).toContainText("Off");
+  const toggle = page.getByRole("switch", { name: onPhone() ? /Say “Hey ResQNow”/ : "Open Thozhan by voice" });
+  if (onPhone()) await expect(row).toContainText("Off");
+  else await expect(toggle).toBeVisible();
   // Off: nothing listens and nothing is downloaded.
   await page.waitForTimeout(1500);
   expect(await micCalls(page)).toBe(0);
   expect(spotterFiles).toEqual([]);
   await expect(badge(page)).toHaveCount(0);
 
-  await row.click();
-  await expect(page).toHaveURL(/tab=voice/);
-  await expect(page.getByText("It listens only while ResQNow is open on your screen")).toBeVisible();
-  const toggle = page.getByRole("switch", { name: /Say “Hey ResQNow”/ });
+  if (onPhone()) {
+    await row.click();
+    await expect(page).toHaveURL(/tab=voice/);
+  }
+  await expect(page.getByText(onPhone() ? "It listens only while ResQNow is open on your screen" : "It listens only while this page is open")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");

@@ -34,7 +34,6 @@ describe("Marketplace (coming soon)", () => {
     expect(app).toContain('<Route path="marketplace" element={<Marketplace />} />');
     expect(app).toContain('<Route path="marketplace/product/:id" element={<Marketplace />} />');
     expect(app).not.toMatch(/ProductDetail/);
-    expect(source("components/Footer.tsx")).toContain('{ label: "Parts store (coming soon)", to: "/marketplace" }');
     expect(source("components/Hero.tsx")).toMatch(/OEM & Aftermarket Parts · Coming soon/);
   });
 });

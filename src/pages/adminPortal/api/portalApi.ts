@@ -228,6 +228,21 @@ export type PortalSettings = {
 };
 export const getPortalSettings = async () => (await adminApi.get<PortalSettings>("/portal/settings")).data;
 
+/** What the office decides about the company website. A link that is null is not shown there. */
+export type WebsiteSettings = {
+  nextCities: string[];
+  email: string;
+  address: string;
+  playStoreUrl: string | null;
+  instagram: string | null;
+  linkedin: string | null;
+  youtube: string | null;
+  facebook: string | null;
+  x: string | null;
+};
+export const getWebsiteSettings = async () => (await adminApi.get<WebsiteSettings>("/portal/website")).data;
+export const saveWebsiteSettings = async (changes: Partial<WebsiteSettings>) => (await adminApi.put<WebsiteSettings>("/portal/website", changes)).data;
+
 // --- Technician sign-up, approval and editing (the app's own routes) ---
 export const getTechnicianProfile = async (id: RecordId) => (await rootApi.get<Record<string, unknown>>(`/technicians/${id}`)).data;
 export const getTechnicianApprovalAudit = async (id: RecordId) => (await rootApi.get<unknown>(`/technicians/${id}/approval-audit`)).data;

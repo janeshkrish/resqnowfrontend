@@ -30,6 +30,7 @@ import { Suspense, useEffect } from "react";
 import { setupGlobalErrorHandlers } from "./lib/globalErrors"; // install once at startup
 import { adminPortalRoutes } from "./pages/adminPortal/adminPortalRoutes";
 import NotFound from "./pages/NotFound";
+import { ByScreen, SiteAccount, SiteCities, SiteComingSoon, SiteContact, SiteDeleteAccount, SiteEmailCode, SiteInsuranceAndBrands, SiteLogin, SiteMeetThozhan, SitePassword, SitePlatform, SitePrivacy, SiteRegister, SiteRequest, SiteServices, SiteSolutions, SiteStory, SiteTechnicians, SiteTerms } from "@/company/pages";
 
 const queryClient = new QueryClient();
 type AppNavigateEventDetail = { path?: string; replace?: boolean; state?: unknown };
@@ -243,18 +244,18 @@ const App = () => {
                           <Suspense fallback={routeFallback}>
                             <Routes>
                             {/* Auth routes */}
-                            <Route path="/login" element={<Login />} />
-                            <Route path='/forgot-password' element={<PasswordRecovery role='user' mode='request' />} />
-                            <Route path='/reset-password' element={<PasswordRecovery role='user' mode='reset' />} />
-                            <Route path='/verify-recovery-email' element={<PasswordRecovery role='user' mode='verify' />} />
+                            <Route path="/login" element={<ByScreen desktop={<SiteLogin />} phone={<Login />} />} />
+                            <Route path='/forgot-password' element={<ByScreen desktop={<SitePassword mode='request' />} phone={<PasswordRecovery role='user' mode='request' />} />} />
+                            <Route path='/reset-password' element={<ByScreen desktop={<SitePassword mode='reset' />} phone={<PasswordRecovery role='user' mode='reset' />} />} />
+                            <Route path='/verify-recovery-email' element={<ByScreen desktop={<SitePassword mode='verify' />} phone={<PasswordRecovery role='user' mode='verify' />} />} />
                             {/* Technicians: the office calls back and gives a temporary password; email stays for those who set it up. */}
                             <Route path='/technician/forgot-password' element={<TechnicianPasswordHelp />} />
                             <Route path='/technician/forgot-password/email' element={<PasswordRecovery role='technician' mode='request' />} />
                             <Route path='/technician/new-password' element={<TechnicianNewPassword />} />
                             <Route path='/technician/reset-password' element={<PasswordRecovery role='technician' mode='reset' />} />
                             <Route path='/technician/verify-recovery-email' element={<PasswordRecovery role='technician' mode='verify' />} />
-                            <Route path="/register" element={<Register />} />
-                            <Route path="/otp-verify" element={<OTPVerify />} />
+                            <Route path="/register" element={<ByScreen desktop={<SiteRegister />} phone={<Register />} />} />
+                            <Route path="/otp-verify" element={<ByScreen desktop={<SiteEmailCode />} phone={<OTPVerify />} />} />
                             <Route path="/confirm-email" element={<ConfirmEmail />} />
                             <Route path="/auth/success" element={<AuthSuccess />} />
                             {/* ResQNow-Thozhan, a full-screen conversation that fills the request form, is drawn by ThozhanVisits */}
@@ -265,34 +266,42 @@ const App = () => {
                             {/* Main app routes with AppLayout */}
                             <Route path="/" element={<AppLayout />}>
                               <Route index element={<Index />} />
-                              <Route path="services" element={<ServicesPage />} />
-                              <Route path="about" element={<About />} />
-                              <Route path="cities" element={<CitiesPage />} />
-                              <Route path="why-resqnow" element={<WhyResQNow />} />
-                              <Route path="contact" element={<Contact />} />
-                              <Route path="emergency" element={<Emergency />} />
-                              <Route path="privacy-policy" element={<PrivacyPolicy />} />
+                              {/* The company website on a computer. A phone keeps the app's own page, or its home where the app has none. */}
+                              <Route path="platform" element={<ByScreen desktop={<SitePlatform />} />} />
+                              <Route path="meet-thozhan" element={<ByScreen desktop={<SiteMeetThozhan />} />} />
+                              <Route path="coming-soon" element={<ByScreen desktop={<SiteComingSoon />} />} />
+                              <Route path="services" element={<ByScreen desktop={<SiteServices />} phone={<ServicesPage />} />} />
+                              <Route path="solutions" element={<ByScreen desktop={<SiteSolutions />} />} />
+                              <Route path="insurance-and-brands" element={<ByScreen desktop={<SiteInsuranceAndBrands />} />} />
+                              <Route path="technicians" element={<ByScreen desktop={<SiteTechnicians />} phone={<Navigate to="/technician/landing" replace />} />} />
+                              <Route path="about" element={<ByScreen desktop={<SiteStory />} phone={<About />} />} />
+                              <Route path="cities" element={<ByScreen desktop={<SiteCities />} phone={<CitiesPage />} />} />
+                              <Route path="why-resqnow" element={<ByScreen desktop={<SitePlatform />} phone={<WhyResQNow />} />} />
+                              <Route path="contact" element={<ByScreen desktop={<SiteContact />} phone={<Contact />} />} />
+                              <Route path="emergency" element={<ByScreen desktop={<Navigate to="/request-service/emergency" replace />} phone={<Emergency />} />} />
+                              <Route path="privacy-policy" element={<ByScreen desktop={<SitePrivacy />} phone={<PrivacyPolicy />} />} />
                               {/* Google Play links here, so it opens without signing in. */}
-                              <Route path="delete-account" element={<DeleteAccount />} />
-                              <Route path="terms-of-service" element={<TermsOfService />} />
+                              <Route path="delete-account" element={<ByScreen desktop={<SiteDeleteAccount />} phone={<DeleteAccount />} />} />
+                              <Route path="terms-of-service" element={<ByScreen desktop={<SiteTerms />} phone={<TermsOfService />} />} />
 
-                              <Route path="request-service/:serviceId" element={<VehicleServiceSelector />} />
-                              <Route path="request-service/:serviceId/car" element={<ProtectedRoute><CarServiceRequest /></ProtectedRoute>} />
-                              <Route path="request-service/:serviceId/bike" element={<ProtectedRoute><BikeServiceRequest /></ProtectedRoute>} />
-                              <Route path="request-service/:serviceId/commercial" element={<ProtectedRoute><CommercialServiceRequest /></ProtectedRoute>} />
-                              <Route path="request-service/:serviceId/ev" element={<ProtectedRoute><EVServiceRequest /></ProtectedRoute>} />
+                              <Route path="request-service" element={<ByScreen desktop={<SiteRequest />} phone={<Navigate to="/services" replace />} />} />
+                              <Route path="request-service/:serviceId" element={<ByScreen desktop={<SiteRequest />} phone={<VehicleServiceSelector />} />} />
+                              <Route path="request-service/:serviceId/car" element={<ProtectedRoute><ByScreen desktop={<SiteRequest family="car" />} phone={<CarServiceRequest />} /></ProtectedRoute>} />
+                              <Route path="request-service/:serviceId/bike" element={<ProtectedRoute><ByScreen desktop={<SiteRequest family="bike" />} phone={<BikeServiceRequest />} /></ProtectedRoute>} />
+                              <Route path="request-service/:serviceId/commercial" element={<ProtectedRoute><ByScreen desktop={<SiteRequest family="commercial" />} phone={<CommercialServiceRequest />} /></ProtectedRoute>} />
+                              <Route path="request-service/:serviceId/ev" element={<ProtectedRoute><ByScreen desktop={<SiteRequest family="ev" />} phone={<EVServiceRequest />} /></ProtectedRoute>} />
                               <Route path="request-service-tracking/:requestId" element={<ProtectedRoute><RequestTracking /></ProtectedRoute>} />
                               <Route path="service-tracking/:serviceId" element={<ProtectedRoute><RequestTracking /></ProtectedRoute>} />
                               <Route path="payment/:serviceId" element={<ProtectedRoute><RequestTracking /></ProtectedRoute>} />
                               <Route path="service-summary/:serviceId" element={<ProtectedRoute><RequestTracking /></ProtectedRoute>} />
-                              <Route path="settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-                              <Route path="profile" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-                              <Route path="subscription" element={<ProtectedRoute><Subscription /></ProtectedRoute>} />
-                              <Route path="my-requests" element={<ProtectedRoute><MyRequests /></ProtectedRoute>} />
+                              <Route path="settings" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="settings" />} phone={<Settings />} /></ProtectedRoute>} />
+                              <Route path="profile" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="profile" />} phone={<Settings />} /></ProtectedRoute>} />
+                              <Route path="subscription" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="plans" />} phone={<Subscription />} /></ProtectedRoute>} />
+                              <Route path="my-requests" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="requests" />} phone={<MyRequests />} /></ProtectedRoute>} />
                               {/* Checklist #21: these addresses showed made-up updates and a "sent" message that went nowhere. */}
                               <Route path="notifications" element={<Navigate to="/my-requests" replace />} />
-                              <Route path="my-garage" element={<ProtectedRoute><MyGaragePage /></ProtectedRoute>} />
-                              <Route path="my-garage/add" element={<ProtectedRoute><MyGaragePage /></ProtectedRoute>} />
+                              <Route path="my-garage" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="garage" />} phone={<MyGaragePage />} /></ProtectedRoute>} />
+                              <Route path="my-garage/add" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="garage" />} phone={<MyGaragePage />} /></ProtectedRoute>} />
                               <Route path="marketplace" element={<Marketplace />} />
                               {/* Checklist #30: the parts store is coming later; both addresses show its coming-soon page. */}
                               <Route path="marketplace/product/:id" element={<Marketplace />} />
@@ -303,7 +312,7 @@ const App = () => {
 
                             {/* Technician portal routes */}
                             <Route path="/technician" element={<TechnicianLayout />}>
-                              <Route path="landing" element={<TechnicianLanding />} />
+                              <Route path="landing" element={<ByScreen desktop={<Navigate to="/technicians" replace />} phone={<TechnicianLanding />} />} />
                               <Route path="login" element={<TechnicianLogin />} />
                               <Route path="register" element={<TechnicianJoin />} />
                               {/* The full form: the office sends this link after they have spoken. */}

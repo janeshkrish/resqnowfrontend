@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { onPhone } from "./fixtures/layout";
+
 const SHOTS = process.env.PAGES_SHOTS_DIR;
 
 type Vehicle = { id: number; type: string; make: string; model: string; license_plate: string | null; status: string; created_at: string };
@@ -58,6 +60,7 @@ const tiles = (page: Page) => page.locator(".rq-gh-two a, .rq-gh-three a");
 const tileNames = (page: Page) => tiles(page).locator("> b").allInnerTexts();
 
 test("a customer's saved vehicles come first, with prices and links for the one picked", async ({ page, isMobile }) => {
+  if (!onPhone()) return onComputer.saved(page);
   const { errors } = await openGetHelp(page);
 
   await expect(page.getByRole("heading", { name: "Get help", level: 1 })).toBeVisible();
@@ -113,6 +116,7 @@ test("a customer's saved vehicles come first, with prices and links for the one 
 });
 
 test("another vehicle: the four kinds, each with its own services", async ({ page }) => {
+  if (!onPhone()) return onComputer.kinds(page);
   const { errors } = await openGetHelp(page);
   const row = page.getByRole("radiogroup", { name: "Your vehicle" });
   await row.getByRole("button", { name: "Other" }).click();
@@ -138,6 +142,7 @@ test("another vehicle: the four kinds, each with its own services", async ({ pag
 });
 
 test("a visitor who is not signed in picks a kind of vehicle", async ({ page }) => {
+  if (!onPhone()) return onComputer.visitor(page);
   const { errors } = await openGetHelp(page, { signedIn: false });
   const row = page.getByRole("radiogroup", { name: "Your vehicle" });
   await expect(row.getByRole("radio")).toHaveCount(4);
@@ -148,6 +153,7 @@ test("a visitor who is not signed in picks a kind of vehicle", async ({ page }) 
 });
 
 test("nothing saved yet, no prices and location off: the page still works", async ({ page }) => {
+  if (!onPhone()) return onComputer.bare(page);
   const { errors } = await openGetHelp(page, { vehicles: [], prices: false, location: false });
 
   await expect(page.getByRole("button", { name: /Location is off|Couldn’t find your location/ })).toBeVisible();
@@ -161,3 +167,86 @@ test("nothing saved yet, no prices and location off: the page still works", asyn
   expect(await noSideScroll(page)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+// On a computer the services page is part of the company website, and asking for help starts from it.
+const price = (page: Page, service: string) => page.getByTestId(`price-${service}`);
+const kinds = (page: Page) => page.getByRole("group", { name: "Your vehicle" });
+const next = (page: Page) => page.getByTestId("request-next");
+const onComputer = {
+  async saved(page: Page) {
+    const { errors } = await openGetHelp(page);
+    await expect(price(page, "towing")).toContainText("₹599");
+    await expect(price(page, "lockout")).toContainText("₹399");
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, "services");
+
+    // Request, then the kind of vehicle: a signed-in customer is asked the questions at once, their saved vehicle one tap away.
+    await price(page, "flat-tire").getByRole("link", { name: "Request flat tyre" }).click();
+    await expect(page).toHaveURL(/\/request-service\/flat-tire$/);
+    const form = page.getByTestId("request-page");
+    await expect(form.getByRole("button", { name: "Flat tyre" })).toHaveAttribute("aria-pressed", "true");
+    await expect(next(page)).toHaveText("Pick your vehicle");
+    await form.getByRole("button", { name: "Two-wheeler" }).click();
+    await expect(page).toHaveURL(/\/request-service\/flat-tire\/bike$/);
+    const saved = page.getByRole("radio", { name: /Honda Activa 125/ });
+    await saved.click();
+    await expect(saved).toHaveAttribute("aria-checked", "true");
+    const summary = page.getByRole("complementary", { name: "Your request" });
+    await expect(summary).toContainText("₹99");
+    await expect(summary).toContainText("12, Avinashi Road, Peelamedu, Coimbatore");
+    await shot(page, "bike");
+
+    // Another problem keeps the vehicle.
+    await form.getByRole("button", { name: "Battery" }).click();
+    await expect(page).toHaveURL(/\/request-service\/battery\/bike$/);
+    await expect(summary).toContainText("₹199");
+    expect(errors).toEqual([]);
+  },
+
+  async kinds(page: Page) {
+    const { errors } = await openGetHelp(page);
+    await expect(kinds(page).getByRole("button")).toHaveText(["Two-wheeler", "Car", "Commercial", "Electric"]);
+    await expect(kinds(page).getByRole("button", { name: "Car" })).toHaveAttribute("aria-pressed", "true");
+    // Electric: charging has a price and fuel is not needed.
+    await kinds(page).getByRole("button", { name: "Electric" }).click();
+    await expect(price(page, "ev-charging")).toContainText("₹299");
+    await expect(price(page, "fuel")).toContainText("Not needed");
+    await kinds(page).getByRole("button", { name: "Commercial" }).click();
+    await expect(price(page, "towing")).toContainText("₹2,499");
+    await kinds(page).getByRole("button", { name: "Two-wheeler" }).click();
+    await expect(price(page, "flat-tire")).toContainText("₹99");
+    await expect(price(page, "ev-charging")).toContainText("For EVs");
+    expect(errors).toEqual([]);
+  },
+
+  /** A visitor chooses first, and logs in only when there is something to send. */
+  async visitor(page: Page) {
+    const { errors } = await openGetHelp(page, { signedIn: false });
+    await page.goto("/request-service");
+    await expect(next(page)).toHaveText("Pick the problem");
+    await expect(next(page)).toBeDisabled();
+    const form = page.getByTestId("request-page");
+    await form.getByRole("button", { name: "Flat tyre" }).click();
+    await expect(next(page)).toHaveText("Pick your vehicle");
+    await form.getByRole("button", { name: "Car", exact: true }).click();
+    await expect(page.getByRole("complementary", { name: "Your request" })).toContainText("₹349");
+    await next(page).click();
+    await expect(page).toHaveURL(/\/login$/);
+    expect(await page.evaluate(() => sessionStorage.getItem("returnUrl"))).toBe("/request-service/flat-tire/car");
+    expect(errors).toEqual([]);
+  },
+
+  async bare(page: Page) {
+    const { errors } = await openGetHelp(page, { vehicles: [], prices: false, location: false });
+    await expect(price(page, "towing")).toContainText("Shown before you send");
+    await expect(page.getByTestId("company-services")).not.toContainText("₹");
+    await price(page, "towing").getByRole("link", { name: "Request towing" }).click();
+    await page.getByTestId("request-page").getByRole("button", { name: "Car", exact: true }).click();
+    await expect(page).toHaveURL(/\/request-service\/towing\/car$/);
+    // Nothing saved: the brand and the model are asked for.
+    await expect(page.getByRole("button", { name: /^Brand/ })).toBeVisible();
+    await expect(next(page)).toHaveText("Choose your car");
+    expect(await noSideScroll(page)).toBe(true);
+    expect(errors).toEqual([]);
+  },
+};

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { iso, noSideScroll, openPortal } from "./fixtures/adminPortal";
+import { onPhone } from "./fixtures/layout";
 
 // Pages that were cut off, led nowhere or said something untrue (the QA checklist), opened as a visitor would.
 
@@ -34,6 +35,13 @@ test("Why ResQNow fits the screen, with every word and button on it", async ({ p
 
 test("the emergency page says that nothing has been sent, and offers two numbers", async ({ page }) => {
   await openPage(page, "/emergency");
+  if (!onPhone()) {
+    // A computer opens the request itself: nothing is sent before its last step, and the numbers to call come first.
+    await expect(page).toHaveURL(/\/request-service\/emergency$/);
+    await expect(page.getByText("If anyone is hurt, call 112 or 108 first. Then send for us.")).toBeVisible();
+    await expect(page.getByTestId("request-send")).toHaveCount(0);
+    return;
+  }
   await expect(page.getByText("Your request is not sent yet.")).toBeVisible();
   await expect(page.locator("main").getByRole("link", { name: "Call ResQNow" })).toHaveAttribute("href", "tel:+919566510080");
   await expect(page.getByRole("link", { name: "Someone is hurt: call 112" })).toHaveAttribute("href", "tel:112");

@@ -4,6 +4,8 @@ import { openInAndroidApp } from "./fixtures/technicianPortal";
 const SHOTS = process.env.OPENING_SHOTS_DIR;
 
 const splash = (page: Page) => page.getByTestId("app-splash");
+/** The opening is over in under two seconds, so a busy computer may finish loading the page after it: look from the first moment instead. */
+const openDuringOpening = (page: Page, path: string) => page.goto(path, { waitUntil: "commit" });
 const nativeCalls = (page: Page) =>
   page.evaluate(() => (window as unknown as { __android: { calls: Array<{ plugin: string; method: string }> } }).__android.calls.map((call) => `${call.plugin}.${call.method}`));
 const shot = async (page: Page, name: string) => {
@@ -28,19 +30,33 @@ async function answerApi(page: Page, { auth = "out" }: { auth?: "out" | "in" | "
 /** Notes everything the opening does from the first moment of the page, before any test step can look. */
 const watchOpening = (page: Page) =>
   page.addInitScript(() => {
-    const log = { phases: [] as string[], covered: true, spinners: 0, overlays: 0, start: 0, end: 0 };
+    const log = { phases: [] as string[], covered: true, red: 0, spinners: 0, overlays: 0, start: 0, end: 0 };
     Object.assign(window, { __opening: log });
-    const look = () => {
-      const el = document.querySelector<HTMLElement>('[data-testid="app-splash"]');
-      const phase = el?.dataset.phase ?? "none";
+    // Each step is noted as it happens: the fade is so short that a busy computer may not draw a single frame of it.
+    const note = () => {
+      const phase = document.querySelector<HTMLElement>('[data-testid="app-splash"]')?.dataset.phase ?? "none";
       if (log.phases[log.phases.length - 1] !== phase) log.phases.push(phase);
-      if (phase === "playing") {
-        log.start ||= performance.now();
+      if (phase === "playing") log.start ||= performance.now();
+      if (phase === "none" && log.start) log.end ||= performance.now();
+      return phase;
+    };
+    new MutationObserver(note).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-phase"] });
+    /** How many pixels of the logo's red are on screen now. */
+    const redPixels = () => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="app-splash"] canvas');
+      const data = canvas?.width ? canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data : undefined;
+      let count = 0;
+      if (data) for (let i = 0; i < data.length; i += 4) if (data[i] > 180 && data[i + 1] < 40 && data[i + 2] < 70) count += 1;
+      return count;
+    };
+    const look = () => {
+      if (note() === "playing") {
+        // Counted until the logo is there: the opening may be over before the test can ask.
+        if (log.red <= 500) log.red = Math.max(log.red, redPixels());
         for (const [x, y] of [[0.5, 0.5], [0.15, 0.06], [0.9, 0.06], [0.5, 0.96]]) {
           if (!document.elementFromPoint(innerWidth * x, innerHeight * y)?.closest('[data-testid="app-splash"]')) log.covered = false;
         }
       }
-      if (phase === "none" && log.start) log.end ||= performance.now();
       // Anything that covers the whole screen, whatever it is called.
       for (let top = document.elementFromPoint(innerWidth / 2, innerHeight / 2); top; top = top.parentElement) {
         const box = top.getBoundingClientRect();
@@ -52,17 +68,7 @@ const watchOpening = (page: Page) =>
     requestAnimationFrame(look);
   });
 const opening = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __opening: { phases: string[]; covered: boolean; spinners: number; overlays: number; start: number; end: number } }).__opening);
-
-/** How many pixels of the logo's red the opening is showing now. */
-const redPixels = (page: Page) =>
-  page.evaluate(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="app-splash"] canvas');
-    const data = canvas?.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
-    let count = 0;
-    if (data) for (let i = 0; i < data.length; i += 4) if (data[i] > 180 && data[i + 1] < 40 && data[i + 2] < 70) count += 1;
-    return count;
-  });
+  page.evaluate(() => (window as unknown as { __opening: { phases: string[]; covered: boolean; red: number; spinners: number; overlays: number; start: number; end: number } }).__opening);
 
 const setOffline = (page: Page) => page.addInitScript(() => {
   let online = false;
@@ -90,9 +96,9 @@ test.describe("The opening", () => {
     await openInAndroidApp(page);
     await watchOpening(page);
     await answerApi(page);
-    await page.goto("/");
+    await openDuringOpening(page, "/");
     await expect(splash(page)).toBeVisible();
-    await expect.poll(() => redPixels(page), { intervals: [50], timeout: 4000 }).toBeGreaterThan(500);
+    await expect.poll(async () => (await opening(page)).red, { intervals: [50], timeout: 4000 }).toBeGreaterThan(500);
     await shot(page, "logo");
     await expect(splash(page)).toHaveCount(0);
 
@@ -114,21 +120,27 @@ test.describe("The opening", () => {
   test("the phone's launch picture goes first, and location is only asked for afterwards", async ({ page }) => {
     await openInAndroidApp(page);
     await answerApi(page);
-    await page.goto("/about");
+    // What was on screen is noted at the moment each call is made, not when the test gets round to asking.
+    await page.addInitScript(() => {
+      const { calls } = (window as unknown as { __android: { calls: Array<{ plugin: string; method: string; duringOpening?: boolean }> } }).__android;
+      const add = calls.push.bind(calls);
+      calls.push = (...items) => add(...items.map((item) => ({ ...item, duringOpening: !!document.querySelector('[data-testid="app-splash"]') })));
+    });
+    await openDuringOpening(page, "/about");
     await expect(splash(page)).toBeVisible();
-    await expect.poll(() => nativeCalls(page)).toContain("SplashScreen.hide");
-    expect(await splash(page).count()).toBe(1);
-    expect(await nativeCalls(page)).not.toContain("Geolocation.requestPermissions");
     await expect(splash(page)).toHaveCount(0);
     await expect.poll(() => nativeCalls(page)).toContain("Geolocation.requestPermissions");
     expect((await nativeCalls(page)).filter((call) => call === "Geolocation.requestPermissions")).toHaveLength(1);
+    const made = await page.evaluate(() => (window as unknown as { __android: { calls: Array<{ plugin: string; method: string; duringOpening?: boolean }> } }).__android.calls);
+    expect(made.find((call) => call.method === "hide")?.duringOpening).toBe(true);
+    expect(made.find((call) => call.method === "requestPermissions" && call.plugin === "Geolocation")?.duringOpening).toBe(false);
   });
 
   test("a tapped job alert or link ends it at once", async ({ page }) => {
     await openInAndroidApp(page);
     await watchOpening(page);
     await answerApi(page);
-    await page.goto("/");
+    await openDuringOpening(page, "/");
     await expect(splash(page)).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("resqnow:navigate", { detail: { path: "/about" } })));
     await expect(splash(page)).toHaveCount(0, { timeout: 500 });
@@ -141,11 +153,11 @@ test.describe("The opening", () => {
     await openInAndroidApp(page);
     await watchOpening(page);
     await answerApi(page);
-    await page.goto("/");
+    await openDuringOpening(page, "/");
     await expect(splash(page)).toBeVisible();
-    expect(await redPixels(page)).toBeGreaterThan(500);
     await expect(splash(page)).toHaveCount(0);
     const log = await opening(page);
+    expect(log.red).toBeGreaterThan(500);
     expect(log.end - log.start).toBeLessThan(2000);
   });
 
@@ -185,7 +197,7 @@ test.describe("The opening", () => {
     await setOffline(page);
     await page.addInitScript(() => localStorage.setItem("resqnow_technician_token", "e2e-technician-token"));
     await answerApi(page);
-    await page.goto("/about");
+    await openDuringOpening(page, "/about");
     await expect(splash(page)).toBeVisible();
     await expect(splash(page)).toHaveCount(0);
     await expect(page.getByTestId("app-offline")).toHaveCount(0);
@@ -202,12 +214,12 @@ test.describe("Waiting", () => {
     await expect(waiting(page)).toHaveClass(/is-tracking/);
     await expect(waiting(page)).toHaveAttribute("aria-busy", "true");
     const line = waiting(page).locator("> .rq-line");
-    // The page's code and then the login each show this screen, so it may be exchanged while we measure.
+    // The page's code, then the login, and on a computer the website's frame each show this screen, so it may be exchanged while we measure.
     await expect(async () => {
-      const box = await line.boundingBox();
+      const box = await line.boundingBox({ timeout: 1000 });
       expect(box).toMatchObject({ x: 0, y: 0, height: 3 });
       expect(Math.round(box!.width)).toBe(await page.evaluate(() => document.documentElement.clientWidth));
-    }).toPass({ timeout: 5000 });
+    }).toPass({ timeout: 10_000 });
     await shot(page, "waiting-tracking");
 
     // It used to vanish after 0.8 s and leave an empty page.
@@ -223,7 +235,9 @@ test.describe("Waiting", () => {
 
   test("a page that takes too long says so and offers a way out", async ({ page }) => {
     await answerApi(page, { auth: "waiting" });
-    await page.clock.install();
+    // The page's clock stands still until the test moves it, however long the page itself takes to load.
+    await page.clock.install({ time: new Date("2026-12-24T10:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-24T10:00:01Z"));
     await page.goto("/my-requests");
     await expect(waiting(page)).toBeVisible();
     await page.clock.runFor(6000);

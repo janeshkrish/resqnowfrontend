@@ -11,11 +11,14 @@ type ThemeProviderProps = {
 type ThemeProviderState = {
     theme: Theme
     setTheme: (theme: Theme) => void
+    /** Keeps the page light whatever the customer chose, for the company website, which has no dark version. */
+    holdLight: (hold: boolean) => void
 }
 
 const initialState: ThemeProviderState = {
     theme: "system",
     setTheme: () => null,
+    holdLight: () => null,
 }
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState)
@@ -29,10 +32,17 @@ export function ThemeProvider({
         () => (localStorage.getItem(storageKey) as Theme) || defaultTheme
     )
 
+    const [light, holdLight] = useState(false)
+
     useEffect(() => {
         const root = window.document.documentElement
 
         root.classList.remove("light", "dark")
+
+        if (light) {
+            root.classList.add("light")
+            return
+        }
 
         if (theme === "system") {
             const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
@@ -50,7 +60,7 @@ export function ThemeProvider({
         }
 
         root.classList.add(theme)
-    }, [theme])
+    }, [theme, light])
 
     const value = {
         theme,
@@ -58,6 +68,7 @@ export function ThemeProvider({
             localStorage.setItem(storageKey, theme)
             setTheme(theme)
         },
+        holdLight,
     }
 
     return (

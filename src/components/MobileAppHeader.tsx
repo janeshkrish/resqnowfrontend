@@ -2,7 +2,7 @@ import React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "./ui/button";
 import { ArrowLeft, PhoneCall } from "lucide-react";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsPhone } from "@/hooks/use-mobile";
 import HomeGlassHeader from "./home/HomeGlassHeader";
 import {
   isGaragePath,
@@ -16,7 +16,7 @@ import {
 // Dropdown imports removed for cleaner mobile header with bottom nav
 
 const MobileAppHeader = () => {
-  const isMobile = useIsMobile();
+  const isMobile = useIsPhone();
   const location = useLocation();
   const navigate = useNavigate();
   const isLiveMapPage = isLiveMapPath(location.pathname);

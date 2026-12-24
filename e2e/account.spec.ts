@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { onPhone, SITE } from "./fixtures/layout";
+
 const SHOTS = process.env.PAGES_SHOTS_DIR;
 
 type Json = Record<string, unknown>;
@@ -14,6 +16,11 @@ const ME = { id: 41, name: "Asha Raman", email: "asha@example.test", phone: "987
 const VEHICLES = [
   { id: 1, type: "car", make: "Maruti Suzuki", model: "Swift", license_plate: "TN37AB1234", status: "ready", created_at: "2026-09-01T07:30:00Z" },
   { id: 2, type: "bike", make: "Honda", model: "Activa 6G", license_plate: "TN38CD5678", status: "ready", created_at: "2026-09-03T07:30:00Z" },
+];
+// The plans on sale, as the server has them.
+const PLANS = [
+  { id: "free", name: "PAY-AS-YOU-GO", amount: 0, period: "per month", description: "Use only when you need it", features: ["Live technician tracking"], active: true, display_order: 0 },
+  { id: "basic", name: "SMART CARE", amount: 99, period: "per month", description: "Save money. Get priority.", features: ["Zero platform fee on all services"], recommended: true, active: true, display_order: 1 },
 ];
 // Noon-ish times in the month the tests run in, so the month a request falls in is the same in every time zone.
 const thisMonth = () => {
@@ -54,6 +61,8 @@ async function openAccount(page: Page, { me = {}, settings = {}, failSettings = 
     if (url.pathname === "/api/password-recovery/user/request" && method === "POST") return reply(200, { message: "If this account has a verified recovery email, a password reset link will be sent. Check your inbox and spam folder." });
     if (url.pathname === "/api/auth/logout") return reply(200, { success: true });
     if (url.pathname === "/api/vehicles") return reply(200, VEHICLES);
+    if (url.pathname === "/api/public/site") return reply(200, SITE);
+    if (url.pathname === "/api/payments/config") return reply(200, { subscription_plans: PLANS });
     if (url.pathname === "/api/service-requests") return reply(200, requests());
     if (url.pathname === "/api/users/41" && method === "PUT") {
       account = { ...account, ...JSON.parse(request.postData() || "{}") };
@@ -78,6 +87,7 @@ const shot = async (page: Page, name: string) => {
 };
 
 test("Account: who you are, the three shortcuts, the plan and the settings list", async ({ page, isMobile }) => {
+  if (!onPhone()) return onComputer.settings(page);
   const { calls, errors } = await openAccount(page);
 
   await expect(page.getByRole("heading", { name: "Asha Raman", level: 1 })).toBeVisible();
@@ -124,6 +134,7 @@ test("Account: who you are, the three shortcuts, the plan and the settings list"
 });
 
 test("Your details: one thing is changed at a time, and the email stays as it is", async ({ page }) => {
+  if (!onPhone()) return onComputer.details(page);
   const { calls, errors } = await openAccount(page);
 
   await page.getByRole("button", { name: "Your details", exact: true }).first().click();
@@ -174,6 +185,7 @@ test("Your details: one thing is changed at a time, and the email stays as it is
 });
 
 test("no phone number yet: Account asks for it, and Add opens the phone sheet", async ({ page }) => {
+  if (!onPhone()) return onComputer.noPhoneNumber(page);
   const { calls } = await openAccount(page, { me: { phone: "", birthday: null, gender: "" } });
 
   await expect(page.locator(".rq-ac-nudge")).toContainText("Add your phone number so your technician can call you.");
@@ -192,6 +204,7 @@ test("no phone number yet: Account asks for it, and Add opens the phone sheet", 
 });
 
 test("Alerts: the phone switch is on unless turned off, and is saved as soon as it is flipped", async ({ page }) => {
+  if (!onPhone()) return onComputer.alerts(page);
   // Checklist #18: saved settings from before carry push_alerts:false nobody chose; that is not "off".
   const { calls, errors } = await openAccount(page, { settings: { notifications: { push_alerts: false, service_updates_email: true, marketing_email: true } } });
 
@@ -216,6 +229,7 @@ test("Alerts: the phone switch is on unless turned off, and is saved as soon as 
 });
 
 test("Alerts: a customer who turned them off sees them off", async ({ page }) => {
+  if (!onPhone()) return onComputer.alertsOff(page);
   await openAccount(page, { settings: { notifications: { trip_alerts: false } } });
   await expect(page.getByRole("button", { name: "Alerts Off" })).toBeVisible();
   await page.getByRole("button", { name: "Alerts Off" }).click();
@@ -223,6 +237,7 @@ test("Alerts: a customer who turned them off sees them off", async ({ page }) =>
 });
 
 test("a switch that could not be saved goes back to where it was", async ({ page }) => {
+  if (!onPhone()) return onComputer.notSaved(page);
   await openAccount(page, { failSettings: true, path: "/settings?tab=notifications" });
 
   const phone = page.getByRole("switch", { name: /Alerts on this phone/ });
@@ -231,12 +246,14 @@ test("a switch that could not be saved goes back to where it was", async ({ page
   await expect(page.getByText("Failed to save settings")).toBeVisible();
   await expect(phone).toBeChecked();
 
-  // Opened directly, Back still leads to Account.
+  // Opened directly, Back still leads to Account. The message lies over it for a few seconds first.
+  await expect(page.getByText("Failed to save settings")).toHaveCount(0);
   await page.getByRole("button", { name: "Back to Account" }).click();
   await expect(page.getByRole("heading", { name: "Asha Raman", level: 1 })).toBeVisible();
 });
 
 test("Appearance: the theme and the bottom bar", async ({ page }) => {
+  if (!onPhone()) return onComputer.appearance(page);
   const { calls, errors } = await openAccount(page, { settings: { appearance: { theme: "light" } } });
 
   await page.getByRole("button", { name: "Appearance Light" }).click();
@@ -272,6 +289,7 @@ test("Appearance: the theme and the bottom bar", async ({ page }) => {
 });
 
 test("Your requests: how many, how they went, and the last six months", async ({ page }) => {
+  if (!onPhone()) return onComputer.numbers(page);
   const { errors } = await openAccount(page);
 
   await page.getByRole("button", { name: "Requests 5 so far" }).click();
@@ -298,6 +316,7 @@ test("Your requests: how many, how they went, and the last six months", async ({
 });
 
 test("Privacy and security, and reaching support", async ({ page }) => {
+  if (!onPhone()) return onComputer.privacy(page);
   const { calls, errors } = await openAccount(page);
 
   await page.getByRole("button", { name: "Privacy and security" }).click();
@@ -329,6 +348,7 @@ test("Privacy and security, and reaching support", async ({ page }) => {
 });
 
 test("someone signed in with Google has no password to change", async ({ page }) => {
+  if (!onPhone()) return onComputer.google(page);
   await openAccount(page, { me: { googleId: "g-123" }, path: "/settings?tab=privacy" });
 
   await expect(page.getByText("Signed in with Google")).toBeVisible();
@@ -340,17 +360,19 @@ test("someone signed in with Google has no password to change", async ({ page })
 
 test("a verified recovery address can request a reset link from security settings", async ({ page }) => {
   const { calls, errors } = await openAccount(page, { path: "/settings?tab=privacy" });
-  await page.getByRole("region", { name: "Password recovery" }).getByRole("link", { name: "Reset password by email" }).click();
+  if (onPhone()) await page.getByRole("region", { name: "Password recovery" }).getByRole("link", { name: "Reset password by email" }).click();
+  else await page.getByRole("link", { name: "Reset password" }).click();
   await expect(page).toHaveURL(/\/forgot-password$/);
-  await expect(page.getByRole("heading", { name: "Forgot password" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: onPhone() ? "Forgot password" : "Reset your password" })).toBeVisible();
   await page.getByLabel("Email address", { exact: true }).fill("asha@example.test");
-  await page.getByRole("button", { name: "Send reset link" }).click();
+  await page.getByRole("button", { name: onPhone() ? "Send reset link" : "Send the link" }).click();
   await expect(page.getByRole("status")).toContainText("If this account has a verified recovery email, a password reset link will be sent.");
   expect(calls).toEqual(['POST /api/password-recovery/user/request {"email":"asha@example.test"}']);
   expect(errors).toEqual([]);
 });
 
 test("logging out asks first", async ({ page }) => {
+  if (!onPhone()) return onComputer.logOut(page);
   const { calls } = await openAccount(page);
 
   await page.getByRole("button", { name: "Log out" }).click();
@@ -379,13 +401,14 @@ test("old addresses of the retired fake pages open My requests", async ({ page }
   for (const path of ["/notifications", "/service-communication/towing"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/my-requests$/);
-    await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: onPhone() ? "Activity" : "My requests", level: 1 })).toBeVisible();
     await expect(page.getByText("10% Off Any Two Services")).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });
 
 test("a member sees their plan, and the old garage link still opens My garage", async ({ page }) => {
+  if (!onPhone()) return onComputer.member(page);
   await openAccount(page, { me: { subscription: "basic" }, path: "/settings?tab=garage" });
 
   // /settings?tab=garage is where My garage used to live.
@@ -410,3 +433,185 @@ test("with the bottom bar switched off, phones keep the top bar as the way home"
   await page.getByAltText("ResQNow Logo").click();
   await expect(page).toHaveURL(/\/$/);
 });
+
+// The same account on a computer, inside the company website.
+const nav = (page: Page) => page.getByRole("navigation", { name: "Your account" });
+const onComputer = {
+  async settings(page: Page) {
+    const { calls, errors } = await openAccount(page);
+    await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+    await expect(nav(page)).toContainText("Asha Raman");
+    await expect(nav(page).getByRole("link")).toHaveText(["My requests", "My garage", "Profile", "Subscription", "Settings"]);
+    await expect(nav(page).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("switch", { name: "Alerts" })).toBeChecked();
+    await expect(page.getByRole("link", { name: "Reset password" })).toHaveAttribute("href", "/forgot-password");
+    await expect(page.getByRole("link", { name: "Read it" })).toHaveAttribute("href", "/privacy-policy");
+    // Every page of the website has the account one click away.
+    await page.getByRole("button", { name: "Your account" }).click();
+    const menu = page.locator("header .mnu");
+    await expect(menu).toContainText("asha@example.test");
+    for (const [name, href] of [["My requests", "/my-requests"], ["Profile", "/profile"], ["My garage", "/my-garage"], ["Subscription", "/subscription"], ["Settings", "/settings"]]) {
+      await expect(menu.getByRole("link", { name })).toHaveAttribute("href", href);
+    }
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, "main");
+    expect(calls).toEqual([]);
+    expect(errors).toEqual([]);
+  },
+
+  async details(page: Page) {
+    // The phone app's own address for this page leads here.
+    const { calls, errors } = await openAccount(page, { path: "/settings?tab=profile" });
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByRole("heading", { name: "Profile", level: 1 })).toBeVisible();
+    await expect(page.getByLabel("Full name")).toHaveValue("Asha Raman");
+    await expect(page.getByLabel("Mobile number")).toHaveValue("9876543210");
+    await expect(page.getByLabel("Birthday")).toHaveValue("1994-03-12");
+    const gender = page.getByRole("group", { name: "Gender" });
+    await expect(gender.getByRole("button", { name: "Female", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByLabel("Email address")).toHaveValue("asha@example.test");
+    await expect(page.getByLabel("Email address")).not.toBeEditable();
+    await expect(page.getByText("Your email is verified")).toBeVisible();
+    const save = page.getByRole("button", { name: "Save changes" });
+    await expect(save).toBeDisabled();
+    await shot(page, "details");
+
+    // Only what was changed is sent.
+    await page.getByLabel("Mobile number").fill("9123456780");
+    await gender.getByRole("button", { name: "Other" }).click();
+    await save.click();
+    await expect.poll(() => calls).toEqual(['PUT /api/users/41 {"phone":"9123456780","gender":"other"}']);
+    await expect(save).toBeDisabled();
+    await expect(page.getByLabel("Mobile number")).toHaveValue("9123456780");
+
+    // A name can't be saved empty.
+    await page.getByLabel("Full name").fill("  ");
+    await save.click();
+    await expect(page.getByRole("alert")).toHaveText("Write your name. Your technician calls you by it.");
+    expect(calls).toHaveLength(1);
+    expect(errors).toEqual([]);
+  },
+
+  async noPhoneNumber(page: Page) {
+    const { calls } = await openAccount(page, { me: { phone: "", birthday: null, gender: "" }, path: "/my-requests" });
+    await expect(nav(page)).toContainText("Add your mobile number so your technician can call you.");
+    await nav(page).getByRole("link", { name: "Add it" }).click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByLabel("Mobile number")).toHaveValue("");
+    await expect(page.getByLabel("Birthday")).toHaveValue("");
+    await page.getByLabel("Mobile number").fill("9000012345");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect.poll(() => calls).toEqual(['PUT /api/users/41 {"phone":"9000012345"}']);
+    await expect(nav(page).getByRole("link", { name: "Add it" })).toHaveCount(0);
+  },
+
+  async alerts(page: Page) {
+    const { calls, errors } = await openAccount(page, { settings: { notifications: { push_alerts: false, service_updates_email: true, marketing_email: true } } });
+    const alerts = page.getByRole("switch", { name: "Alerts" });
+    await expect(alerts).toBeChecked();
+    await expect(alerts).toBeEnabled();
+    await alerts.click();
+    await expect(alerts).not.toBeChecked();
+    expect(calls).toEqual(['PATCH /api/users/me/settings {"notifications":{"trip_alerts":false}}']);
+    // Another visit to the page shows the new answer.
+    await nav(page).getByRole("link", { name: "Profile" }).click();
+    await nav(page).getByRole("link", { name: "Settings" }).click();
+    await expect(alerts).not.toBeChecked();
+    expect(errors).toEqual([]);
+  },
+
+  async alertsOff(page: Page) {
+    await openAccount(page, { settings: { notifications: { trip_alerts: false } } });
+    await expect(page.getByRole("switch", { name: "Alerts" })).not.toBeChecked();
+  },
+
+  async notSaved(page: Page) {
+    await openAccount(page, { failSettings: true });
+    const alerts = page.getByRole("switch", { name: "Alerts" });
+    await expect(alerts).toBeEnabled();
+    await expect(alerts).toBeChecked();
+    await alerts.click();
+    await expect(page.getByText("Failed to save settings")).toBeVisible();
+    await expect(alerts).toBeChecked();
+  },
+
+  /** The website itself is always light; the choice is for the phone app and the live map. */
+  async appearance(page: Page) {
+    const { calls, errors } = await openAccount(page, { settings: { appearance: { theme: "light" } } });
+    const look = page.getByRole("group", { name: "Appearance" });
+    await expect(look.getByRole("button", { name: "Light" })).toHaveAttribute("aria-pressed", "true");
+    await look.getByRole("button", { name: "Dark" }).click();
+    await expect(look.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await expect.poll(() => calls).toEqual(['PATCH /api/users/me/settings {"appearance":{"theme":"dark","force_dark_mode":true}}']);
+    await page.goto("/map");
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await page.goto("/settings");
+    await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await look.getByRole("button", { name: "Automatic" }).click();
+    await expect.poll(() => calls.at(-1)).toBe('PATCH /api/users/me/settings {"appearance":{"theme":"system","force_dark_mode":false}}');
+    expect(errors).toEqual([]);
+  },
+
+  async numbers(page: Page) {
+    const { errors } = await openAccount(page, { path: "/settings?tab=stats" });
+    await expect(page).toHaveURL(/\/my-requests$/);
+    await expect(page.getByRole("heading", { name: "Your last six months" })).toBeVisible();
+    await expect(page.locator(".nb6 dl > div")).toHaveText(["Completed3", "In progress1", "Cancelled1"]);
+    // Six months, this month last with its four requests; the request from 2021 is in none of them.
+    const months = page.getByRole("img", { name: /^Requests each month: / });
+    await expect(months).toHaveAttribute("aria-label", / 0, \S+ 0, \S+ 0, \S+ 0, \S+ 0, \S+ 4$/);
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, "numbers");
+    expect(errors).toEqual([]);
+  },
+
+  async privacy(page: Page) {
+    const { calls, errors } = await openAccount(page);
+    await expect(page.getByText("We email you a link to choose a new one")).toBeVisible();
+    // Asking for the account to be deleted has its own page (delete-account.spec.ts).
+    await expect(page.getByRole("link", { name: "Delete my account" })).toHaveAttribute("href", "/delete-account");
+    // The office numbers stay off the website.
+    await expect(page.locator("body")).not.toContainText(/95665\s?10080|99948\s?06667/);
+    expect(calls).toEqual([]);
+    expect(errors).toEqual([]);
+  },
+
+  async google(page: Page) {
+    await openAccount(page, { me: { googleId: "g-123" } });
+    await expect(page.getByText("You sign in with Google or your mobile number, so there is no password to reset")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Reset password" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Delete my account" })).toBeVisible();
+  },
+
+  /** Log out sits inside the account menu, so it always takes two clicks. */
+  async logOut(page: Page) {
+    const { calls } = await openAccount(page);
+    await expect(page.getByRole("button", { name: "Log out" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Your account" }).click();
+    expect(await page.evaluate(() => localStorage.getItem("resqnow_user_token"))).toBe("e2e-customer-token");
+    await page.getByRole("button", { name: "Log out" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(async () => {
+      expect(await page.evaluate(() => localStorage.getItem("resqnow_user_token"))).toBeNull();
+    }).toPass({ timeout: 15_000 });
+    expect(calls).toEqual(["POST /api/auth/logout"]);
+    await expect(page.locator("header").getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
+  },
+
+  async member(page: Page) {
+    await openAccount(page, { me: { subscription: "basic" }, path: "/settings?tab=garage" });
+    await expect(page).toHaveURL(/\/my-garage$/);
+    await expect(page.getByRole("heading", { name: "My garage", level: 1 })).toBeVisible();
+    // The plans and their prices are the server's.
+    await nav(page).getByRole("link", { name: "Subscription" }).click();
+    const plan = page.getByRole("article", { name: "Smart Care" });
+    await expect(plan).toContainText("₹99");
+    await expect(plan).toContainText("Zero platform fee on all services");
+    await expect(plan).toContainText("Your plan today");
+    await expect(plan.getByRole("button")).toHaveCount(0);
+    await expect(page.getByRole("article")).toHaveCount(2);
+    await shot(page, "member");
+  },
+};

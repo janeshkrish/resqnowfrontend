@@ -356,6 +356,10 @@ export function portalWorld() {
     { id: 7, service_id: 3, field_key: "free_distance", field_label: "Free Distance", field_type: "Number", required: 1, sort_order: 2 },
     { id: 1, service_id: 1, field_key: "visit_charge", field_label: "Visit Charge", field_type: "Number", required: 1, sort_order: 1 },
   ];
+  const website: Record<"playStoreUrl" | "instagram" | "linkedin" | "youtube" | "facebook" | "x", string | null> & { nextCities: string[]; email: string; address: string } = {
+    nextCities: ["Madurai", "Trichy"], email: "hello@resqnow.test", address: "12 Test Road, Coimbatore 641 035",
+    playStoreUrl: null, instagram: null, linkedin: null, youtube: null, facebook: null, x: null,
+  };
   const emailTemplates = [
     { eventType: "REQUEST_CONFIRMED", subject: "Your ResQNow help is booked · #{{requestId}}", content: "<h2>Your help is booked, {{name}}</h2><p>We have your request #{{requestId}} for {{serviceType}}.</p>", updatedAt: iso(-13 * DAY) },
     { eventType: "TECHNICIAN_APPROVED", subject: "You're approved", content: "<p>Welcome aboard, {{name}}.</p>", updatedAt: null },
@@ -374,6 +378,7 @@ export function portalWorld() {
     audit,
     serviceMaster, serviceStats, pricingFieldsAll,
     emailTemplates,
+    website,
     navCounts: { live: 3, alerts: 1, applications: 4, payouts: 3, complaints: 5 },
     calls: [] as { method: string; path: string; body: unknown }[],
   };
@@ -619,6 +624,14 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
       monitoring: { intervalSeconds: 45, rules: [{ code: "start_delay", label: "Not moving after accepting", threshold: "3 min" }, { code: "gps_inactive", label: "GPS stopped updating", threshold: "8 min" }] },
       phoneSignIn: { configured: true },
     });
+    if (p === "/api/admin/portal/website") {
+      if (method === "PUT") {
+        const next = body as Partial<typeof w.website>;
+        if (next.instagram && !/^https:\/\/(www\.)?instagram\.com\/./.test(next.instagram)) return reply(400, { error: "Enter the full Instagram link." });
+        w.website = { ...w.website, ...next };
+      }
+      return reply(200, w.website);
+    }
     if (p === "/api/admin/email-templates" && method === "GET") return reply(200, w.emailTemplates);
     if (/^\/api\/admin\/email-templates\/[A-Z_]+$/.test(p) && method === "PUT") {
       const eventType = p.split("/").pop() as string;

@@ -1,0 +1,69 @@
+:where(.pg-services) .shp .pn { height: 872px; background: #EADFD6; }
+:where(.pg-services) .shp img { position: absolute; right: 0; bottom: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 62%; }
+:where(.pg-services) .shp .pn::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .5) 60px, rgba(255, 255, 255, 0) 190px), linear-gradient(90deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .28) 34%, rgba(255, 255, 255, 0) 52%);
+}
+:where(.pg-services) .shp .tx { position: absolute; z-index: 2; left: 72px; top: 178px; width: 600px; display: grid; gap: 26px; justify-items: start; }
+:where(.pg-services) .shp .lead { color: var(--ink); max-width: 380px; }
+:where(.pg-services) .vs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 56px; }
+:where(.pg-services) .vs button b { position: absolute; left: 26px; top: 22px; }
+:where(.pg-services) .vs button {
+  background: var(--pn); border-radius: 24px; height: 230px; padding: 24px 26px; position: relative; overflow: hidden;
+  transition: background-color .25s, box-shadow .25s; box-shadow: inset 0 0 0 2px transparent;
+}
+:where(.pg-services) .vs button:hover { background: #ECEEF2; }
+:where(.pg-services) .vs .on { box-shadow: inset 0 0 0 2px var(--ink); background: #fff; }
+:where(.pg-services) .vs img { position: absolute; right: 10px; bottom: 18px; mix-blend-mode: multiply; max-width: 84%; height: auto; }
+:where(.pg-services) .tb2 { margin-top: 24px; }
+:where(.pg-services) .tb2 li {
+  display: grid; grid-template-columns: 132px minmax(0, 4fr) minmax(0, 5fr) 130px; gap: 36px; align-items: center; border-bottom: 1px solid var(--line);
+  padding: 18px 0; min-height: 160px; transition: opacity .3s;
+}
+:where(.pg-services) .tb2 li.na { opacity: .4; }
+:where(.pg-services) .tb2 img { width: 132px; height: 132px; object-fit: contain; }
+:where(.pg-services) .tb2 .n { font-size: 32px; font-weight: 600; letter-spacing: -.032em; line-height: 1.1; display: block; margin-bottom: 6px; }
+:where(.pg-services) .tb2 .as { display: grid; gap: 6px; font-size: 18px; color: var(--sec); }
+:where(.pg-services) .tb2 .pr { text-align: right; font-weight: 600; font-size: 24px; letter-spacing: -.02em; }
+:where(.pg-services) .tb2 .pr a { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; letter-spacing: 0; margin-top: 8px; transition: color .2s; }
+:where(.pg-services) .tb2 .pr a:hover { color: var(--red); }
+:where(.pg-services) .tb2 .na .pr a { visibility: hidden; }
+:where(.pg-services) .tb2 .pr small { display: block; font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--mut); }
+:where(.pg-services) .aft .pn { padding: 72px 72px 0; }
+:where(.pg-services) .aft ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin-top: 56px; }
+:where(.pg-services) .aft li { border-top: 3px solid var(--red); padding-top: 18px; height: 560px; overflow: hidden; padding-bottom: 0; }
+:where(.pg-services) .aft .p { margin: 4px 0 30px; min-height: 56px; }
+:where(.pg-services) .emg { display: grid; grid-template-columns: minmax(0, 7fr) auto; gap: 48px; align-items: center; }
+:where(.pg-services) .emg .num { font-size: 52px; font-weight: 600; letter-spacing: -.04em; white-space: nowrap; transition: color .2s; }
+:where(.pg-services) .emg .num:hover { color: var(--red); }
+@media (max-width: 1300px) {
+  :where(.pg-services) .shp .pn { height: 780px; }
+  :where(.pg-services) .shp .tx { left: 56px; top: 190px; width: 520px; }
+  :where(.pg-services) .tb2 li { grid-template-columns: 112px minmax(0, 4fr) minmax(0, 5fr) 110px; gap: 26px; }
+  :where(.pg-services) .tb2 img { width: 112px; height: 112px; }
+  :where(.pg-services) .aft .pn { padding: 56px 48px 0; }
+  :where(.pg-services) .aft .p4 { zoom: .86; }
+  :where(.pg-services) .aft ol { gap: 20px; }
+  :where(.pg-services) .aft li { height: 500px; }
+  :where(.pg-services) .emg .num { font-size: 42px; }
+}
+@media (max-width: 1120px) {
+  :where(.pg-services) .shp .pn { height: 690px; }
+  :where(.pg-services) .shp .tx { left: 44px; top: 148px; width: 400px; }
+  :where(.pg-services) .shp .lead { max-width: 320px; }
+  /* the truck reaches under the words here, so the paper behind them is thicker */
+  :where(.pg-services) .shp .pn::after {
+    background: linear-gradient(180deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .5) 60px, rgba(255, 255, 255, 0) 190px), radial-gradient(560px 440px at 190px 270px, rgba(250, 245, 240, .96), rgba(250, 245, 240, .88) 52%, rgba(250, 245, 240, 0) 100%);
+  }
+  :where(.pg-services) .vs button { height: 180px; padding: 18px; }
+  :where(.pg-services) .tb2 li { grid-template-columns: 88px minmax(0, 4fr) minmax(0, 5fr) 92px; gap: 20px; }
+  :where(.pg-services) .tb2 img { width: 88px; height: 88px; }
+  :where(.pg-services) .tb2 .n { font-size: 26px; }
+  :where(.pg-services) .tb2 .as { font-size: 16px; }
+  :where(.pg-services) .aft .pn { padding: 44px 32px 0; }
+  :where(.pg-services) .aft .p4 { zoom: .74; }
+  :where(.pg-services) .aft .p { font-size: 16px; min-height: 72px; }
+  :where(.pg-services) .aft li { height: 460px; }
+  :where(.pg-services) .emg .num { font-size: 34px; }
+  :where(.pg-services) .emg { gap: 28px; }
+}

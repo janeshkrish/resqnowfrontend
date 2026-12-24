@@ -8,6 +8,10 @@ import { verifyThozhanDist } from "./scripts/thozhan-artifacts.mjs";
 import { createNativeBuildModePlugin } from "./scripts/android-build-mode.mjs";
 import { productionLogStripping } from "./scripts/production-logs.mjs";
 
+const isCompanySite = (id: string) => id.replace(/\\/g, "/").includes("/src/company/");
+/** Every rule of the company website is written for .cz or for one of its pages (.pg-home), and no rule of the app is. */
+const isCompanyStyle = (css: unknown) => /\.cz\b|\.pg-[a-z]/.test(String(css));
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -42,12 +46,13 @@ export default defineConfig(({ mode, command }) => {
       manifest: true,
       rollupOptions: {
         output: {
-          // The office's own screens stand apart, so that nobody else's phone downloads them (globIgnores below).
+          // The office's own screens and the company website's stand apart, so that a phone does not save them (globIgnores below).
           chunkFileNames: ({ moduleIds }) => {
             const own = moduleIds.filter((id) => id.includes("/src/"));
             const office = own.length > 0 && own.every((id) => /\/src\/pages\/admin(Portal|Extended)?\//.test(id));
-            return office ? "assets/office/[name]-[hash].js" : "assets/[name]-[hash].js";
+            return office ? "assets/office/[name]-[hash].js" : moduleIds.some(isCompanySite) ? "assets/company-[name]-[hash].js" : "assets/[name]-[hash].js";
           },
+          assetFileNames: (asset) => (asset.names.some((name) => name.endsWith(".css")) && isCompanyStyle(asset.source) ? "assets/company-[name]-[hash][extname]" : "assets/[name]-[hash][extname]"),
         },
       },
     },
@@ -114,8 +119,9 @@ export default defineConfig(({ mode, command }) => {
           skipWaiting: true,
           // "Hey ResQNow" (about 15 MB) is fetched only by customers who turn it on, never precached for everyone.
           // mapEngine is the map library: only a page that shows a map fetches it (the app has it inside the APK).
-          // The office's screens and the demo's data are fetched by those who open them.
-          globIgnores: ["**/firebase-messaging-sw.js", "**/hey-resqnow/**", "**/mapEngine-*", "**/maplibre-gl-worker-*", "**/assets/office/**", "**/assets/portal-*", "**/demoApi-*"],
+          // The office's screens and the demo's data are fetched by those who open them. company-* is the website a computer
+          // shows; a phone never opens it.
+          globIgnores: ["**/firebase-messaging-sw.js", "**/hey-resqnow/**", "**/mapEngine-*", "**/maplibre-gl-worker-*", "**/assets/office/**", "**/assets/portal-*", "**/demoApi-*", "**/company-*"],
           navigateFallback: "/index.html",
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [

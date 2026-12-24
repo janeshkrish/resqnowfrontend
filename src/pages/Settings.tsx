@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 
@@ -9,43 +9,14 @@ import { profileProblem } from "@/lib/profileChecks";
 import RecoveryEmailSettings from '@/components/RecoveryEmailSettings';
 import { AppAnalyticsConsent } from '@/components/AppAnalyticsConsent';
 import { AppUpdatePanel } from '@/components/AppUpdatePanel';
-import { useTheme } from "@/components/item-providers/ThemeProvider";
 import { useAuth } from "@/contexts/AuthContext";
-import { useLearning, useWakeEnabled } from "@/hooks/useVoiceEnabled";
+import { useAccountSettings, type ThemeMode } from "@/hooks/use-account-settings";
+import { useRequestNumbers } from "@/hooks/use-request-numbers";
 import { usePricingConfig } from "@/hooks/usePricingConfig";
-import { apiFetch } from "@/lib/api";
 import { GARAGE_QUERY_KEY, listVehicles } from "@/lib/garage";
-import { fetchRequestPage, fetchRequestsSince, type BookingCounts } from "@/lib/bookingPages";
-import { MONTHS, MY_REQUESTS_KEY, requestTime, type MyRequest } from "@/lib/myRequests";
+import { MONTHS } from "@/lib/myRequests";
 import { cn } from "@/lib/utils";
-import { LEARNING_KEY, asksFirst, chooseLearning, forgetLearning, type LearningStatus } from "@/lib/voice/learning";
-import { onWakeWordChange, setWakeWord, wakeWordOn } from "@/lib/voice/wake";
-
-type ThemeMode = "light" | "dark" | "system";
-
-type UserSettings = {
-  appearance: { theme: ThemeMode; force_dark_mode: boolean };
-  // trip_alerts is the phone alerts switch (checklist #18); push_alerts is only for older app versions.
-  notifications: { service_updates_email: boolean; marketing_email: boolean; push_alerts: boolean; trip_alerts: boolean };
-  navigation: { mobile_bottom_nav_enabled: boolean; auto_hide_bottom_nav: boolean };
-  privacy: { email_visibility: string };
-};
-
-const DEFAULT_USER_SETTINGS: UserSettings = {
-  appearance: { theme: "system", force_dark_mode: false },
-  notifications: { service_updates_email: true, marketing_email: true, push_alerts: true, trip_alerts: true },
-  navigation: { mobile_bottom_nav_enabled: true, auto_hide_bottom_nav: true },
-  privacy: { email_visibility: "verified_only" },
-};
-
-type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T;
-
-const mergeUserSettings = (base: UserSettings, patch?: DeepPartial<UserSettings> | null): UserSettings => ({
-  appearance: { ...base.appearance, ...(patch?.appearance || {}) },
-  notifications: { ...base.notifications, ...(patch?.notifications || {}) },
-  navigation: { ...base.navigation, ...(patch?.navigation || {}) },
-  privacy: { ...base.privacy, ...(patch?.privacy || {}) },
-});
+import { asksFirst, chooseLearning, forgetLearning } from "@/lib/voice/learning";
 
 // The pages inside Account, by the ?tab= each one has always had.
 const VIEWS = { profile: "details", stats: "numbers", notifications: "alerts", appearance: "look", privacy: "security", voice: "voice", learning: "learning" } as const;
@@ -65,15 +36,6 @@ const capital = (text?: string) => (text ? text.charAt(0).toUpperCase() + text.s
 // Plans are named in capitals ("SMART CARE") and priced "per month".
 const planName = (name?: string) => String(name || "").toLowerCase().replace(/(^|[\s-])\w/g, (letter) => letter.toUpperCase());
 const planPeriod = (period?: string) => String(period || "month").replace(/^per\s+/i, "");
-
-// Signing in only returns a name and an email; the account's own record has the phone, the plan and the rest.
-type Profile = NonNullable<ReturnType<typeof useAuth>["user"]>;
-const ACCOUNT_KEY = ["account", "me"] as const;
-const fetchAccount = async (): Promise<Partial<Profile>> => {
-  const res = await apiFetch("/api/auth/me");
-  if (!res.ok) throw new Error("Failed to load account");
-  return res.json();
-};
 
 /** A sheet that rises from the bottom on phones and sits in the middle on larger screens. */
 function Sheet({ open, onClose, title, sub, children }: { open: boolean; onClose: () => void; title: string; sub?: string; children: ReactNode }) {
@@ -101,8 +63,6 @@ function Switch({ name, say, on, disabled, onFlip }: { name: string; say: string
   );
 }
 
-const NO_REQUESTS: BookingCounts = { all: 0, past: 0, done: 0, cancelled: 0 };
-
 /** A page inside Account: back, then its heading. */
 function Inner({ title, sub, onBack, children }: { title: string; sub: string; onBack: () => void; children: ReactNode }) {
   return (
@@ -117,23 +77,13 @@ function Inner({ title, sub, onBack, children }: { title: string; sub: string; o
 }
 
 /** How many requests the customer has made, and how they went: the counts and six-month chart Account has always had. */
-function Numbers({ counts, requests }: { counts: BookingCounts; requests: MyRequest[] }) {
-  const { all: total, done: completed, cancelled } = counts;
-  const now = new Date();
-  const months = Array.from({ length: 6 }, (_, index) => {
-    const month = new Date(now.getFullYear(), now.getMonth() - (5 - index), 1);
-    const count = requests.filter((request) => {
-      const made = new Date(requestTime(request));
-      return requestTime(request) > 0 && made.getFullYear() === month.getFullYear() && made.getMonth() === month.getMonth();
-    }).length;
-    return { name: MONTHS[month.getMonth()], count };
-  });
-  const most = Math.max(1, ...months.map((month) => month.count));
+function Numbers({ numbers }: { numbers: ReturnType<typeof useRequestNumbers>["numbers"] }) {
+  const { completed, cancelled, inProgress, months, most } = numbers;
   return (
     <>
       <div className="rq-ac-group rq-ac-first">
         <p className="rq-ac-count"><span><i aria-hidden="true" />Completed</span><b>{completed}</b></p>
-        <p className="rq-ac-count is-live"><span><i aria-hidden="true" />In progress</span><b>{total - completed - cancelled}</b></p>
+        <p className="rq-ac-count is-live"><span><i aria-hidden="true" />In progress</span><b>{inProgress}</b></p>
         <p className="rq-ac-count is-void"><span><i aria-hidden="true" />Cancelled</span><b>{cancelled}</b></p>
       </div>
       <h2 className="rq-ac-sec">Last 6 months</h2>
@@ -155,9 +105,10 @@ const SettingsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { logout, user: session, updateProfile } = useAuth();
-  const queryClient = useQueryClient();
-  const { theme, setTheme } = useTheme();
+  const { logout } = useAuth();
+  const {
+    user, me, theme, settings, settingsLoading, disabled, updateSettings, saveProfile, wakeAvailable, heyOn, heyBusy, micRefused, flipHey, learning, learn, learnSaved, learnBusy, changeLearning,
+  } = useAccountSettings();
   const { data: pricingConfig } = usePricingConfig();
 
   const tab = searchParams.get("tab") ?? "";
@@ -166,83 +117,8 @@ const SettingsPage = () => {
   // Back from a page inside Account: to where the customer came from, or to Account when this was the first page opened.
   const back = () => (location.key !== "default" ? navigate(-1) : setSearchParams({}, { replace: true }));
 
-  const wakeAvailable = useWakeEnabled();
-  const [heyOn, setHeyOn] = useState(wakeWordOn);
-  const [heyBusy, setHeyBusy] = useState(false);
-  const [micRefused, setMicRefused] = useState(false);
-  useEffect(() => onWakeWordChange(setHeyOn), []);
-
-  const [settings, setSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
-  const [settingsLoading, setSettingsLoading] = useState(true);
-  const [isSavingSettings, setIsSavingSettings] = useState(false);
-
-  const fetchSettings = useCallback(async () => {
-    if (!session?.id) {
-      setSettingsLoading(false);
-      return;
-    }
-    try {
-      setSettingsLoading(true);
-      const res = await apiFetch("/api/users/me/settings");
-      if (!res.ok) throw new Error("Failed to load settings");
-      const data = await res.json();
-      const normalized = mergeUserSettings(DEFAULT_USER_SETTINGS, data);
-      setSettings(normalized);
-      setTheme(normalized.appearance.theme);
-    } catch (error) {
-      console.error("Failed to fetch settings", error);
-      toast.error("Failed to load settings. Using defaults.");
-      setSettings(DEFAULT_USER_SETTINGS);
-    } finally {
-      setSettingsLoading(false);
-    }
-  }, [setTheme, session?.id]);
-
-  useEffect(() => {
-    fetchSettings();
-  }, [fetchSettings]);
-
-  const updateSettings = async (patch: DeepPartial<UserSettings>) => {
-    const previous = settings;
-    const optimistic = mergeUserSettings(previous, patch);
-    setSettings(optimistic);
-    if (patch.appearance?.theme) setTheme(patch.appearance.theme);
-
-    try {
-      setIsSavingSettings(true);
-      const res = await apiFetch("/api/users/me/settings", { method: "PATCH", body: JSON.stringify(patch) });
-      if (!res.ok) throw new Error("Failed to save settings");
-      const body = await res.json();
-      const normalized = mergeUserSettings(DEFAULT_USER_SETTINGS, body?.settings || {});
-      setSettings(normalized);
-      setTheme(normalized.appearance.theme);
-    } catch (error) {
-      console.error("Failed to update settings", error);
-      setSettings(previous);
-      setTheme(previous.appearance.theme);
-      toast.error("Failed to save settings");
-    } finally {
-      setIsSavingSettings(false);
-    }
-  };
-
-  const accountKey = [...ACCOUNT_KEY, session?.id];
-  const me = useQuery({ queryKey: accountKey, queryFn: fetchAccount, enabled: Boolean(session?.id), staleTime: 30_000 });
-  const user = session && me.data ? { ...session, ...me.data, id: session.id } : session;
   const garage = useQuery({ queryKey: GARAGE_QUERY_KEY, queryFn: listVehicles, enabled: Boolean(user?.id) });
-  // How many requests there are comes with any page; the requests themselves are only read for the six-month chart.
-  const requestCounts = useQuery({
-    queryKey: [...MY_REQUESTS_KEY, "counts", user?.id],
-    queryFn: async ({ signal }) => (await fetchRequestPage({ limit: 1 }, signal)).counts ?? NO_REQUESTS,
-    enabled: Boolean(user?.id),
-    staleTime: 60_000,
-  });
-  const sixMonths = useQuery({
-    queryKey: [...MY_REQUESTS_KEY, "six-months", user?.id],
-    queryFn: ({ signal }) => fetchRequestsSince(new Date(new Date().getFullYear(), new Date().getMonth() - 5, 1), signal),
-    enabled: Boolean(user?.id) && view === "numbers",
-    staleTime: 60_000,
-  });
+  const requests = useRequestNumbers({ chart: view === "numbers" });
 
   // Sheets: one detail being changed, how to reach support, and the question before logging out.
   const [editing, setEditing] = useState<Field | null>(null);
@@ -259,7 +135,6 @@ const SettingsPage = () => {
   const plans = pricingConfig?.subscription_plans ?? [];
   const ownPlan = plans.find((plan) => plan.id === user?.subscription);
   const paidPlan = plans.find((plan) => plan.active !== false && Number(plan.amount) > 0);
-  const disabled = settingsLoading || isSavingSettings;
 
   const startEdit = (field: Field) => {
     const current = field === "birthday" ? (user?.birthday ? new Date(user.birthday).toISOString().split("T")[0] : "") : String(user?.[field] ?? "");
@@ -274,9 +149,7 @@ const SettingsPage = () => {
     if (problem) return;
     try {
       setSaving(true);
-      await updateProfile({ [editing]: draft.trim() });
-      queryClient.setQueryData<Partial<Profile>>(accountKey, (old) => ({ ...old, [editing]: draft.trim() }));
-      void queryClient.invalidateQueries({ queryKey: accountKey });
+      await saveProfile({ [editing]: draft.trim() });
       setEditing(null);
     } catch (error) {
       setDraftProblem(error instanceof Error ? error.message : "That was not saved. Please try again.");
@@ -285,39 +158,6 @@ const SettingsPage = () => {
     }
   };
   const openSupport = () => setSupport({ title: "Contact support", sub: "Pick how you’d like to reach us." });
-  // "Hey ResQNow" belongs to this phone, so it is kept here rather than in the account's settings.
-  const flipHey = async (next: boolean) => {
-    if (!next) { setWakeWord(false); return; }
-    if (!wakeAvailable) return;
-    setHeyBusy(true);
-    try {
-      // Ask for the microphone now, while the customer is looking at why.
-      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mic.getTracks().forEach((track) => track.stop());
-      setMicRefused(false);
-      setWakeWord(true);
-    } catch {
-      setMicRefused(true);
-    } finally {
-      setHeyBusy(false);
-    }
-  };
-  // "Help Thozhan learn" is the account's own choice, kept on the server: on until the customer turns it off, but in the app off until they say yes.
-  const learning = useLearning(true);
-  const learn = learning.data;
-  const learnSaved = learn?.saved === 1 ? "1 sentence saved" : `${learn?.saved ?? 0} sentences saved`;
-  const [learnBusy, setLearnBusy] = useState(false);
-  const changeLearning = async (change: () => Promise<LearningStatus>, done: string) => {
-    setLearnBusy(true);
-    try {
-      queryClient.setQueryData([...LEARNING_KEY, session?.id], await change());
-      toast.success(done);
-    } catch {
-      toast.error("That didn’t work. Please try again.");
-    } finally {
-      setLearnBusy(false);
-    }
-  };
   const askAssistant = () => {
     setSupport(null);
     window.dispatchEvent(new Event("resqnow:open-chat"));
@@ -361,10 +201,10 @@ const SettingsPage = () => {
       </Inner>
     );
   } else if (view === "numbers") {
-    const total = requestCounts.data?.all ?? 0;
+    const total = requests.made ?? 0;
     body = (
-      <Inner title="Your requests" sub={requestCounts.isPending ? "Counting your requests…" : `${total} ${total === 1 ? "request" : "requests"} so far.`} onBack={back}>
-        <Numbers counts={requestCounts.data ?? NO_REQUESTS} requests={sixMonths.data ?? []} />
+      <Inner title="Your requests" sub={requests.isPending ? "Counting your requests…" : `${total} ${total === 1 ? "request" : "requests"} so far.`} onBack={back}>
+        <Numbers numbers={requests.numbers} />
       </Inner>
     );
   } else if (view === "alerts") {
@@ -475,7 +315,7 @@ const SettingsPage = () => {
     );
   } else {
     const vehicles = garage.data?.length;
-    const made = requestCounts.data?.all;
+    const made = requests.made;
     body = (
       <>
         <div className="rq-ac-id">

@@ -1,43 +1,26 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { LoadMore } from "@/components/LoadMore";
 import PageLoading from "@/components/loading/PageLoading";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import TechnicianRatingDialog from "@/components/rating/TechnicianRatingDialog";
-import { toast } from "@/components/ui/sonner";
-import { useAuth } from "@/contexts/AuthContext";
+import { useMyRequestList, type Shown } from "@/hooks/use-my-request-list";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
-import { useRequestEvents } from "@/hooks/useRequestEvents";
 import {
   askAgainPath,
   callHref,
   canRate,
-  isEarlier,
-  isInProgress,
   monthOf,
-  requestPath,
-  serviceState,
   stageOf,
   wasCancelled,
 } from "@/lib/activity";
-import { PAGE_SIZE, fetchRequestPage, joinPages, type Show } from "@/lib/bookingPages";
 import { firstName } from "@/lib/customerTracking";
-import { MY_REQUESTS_KEY, newestFirst, requestClock, requestDay, requestId, requestTime, type MyRequest } from "@/lib/myRequests";
+import { requestClock, requestDay, requestId, requestTime, type MyRequest } from "@/lib/myRequests";
 import { serviceArt, serviceName } from "@/lib/services";
 import { cn } from "@/lib/utils";
 
-const KNOWN_STATES = ["pending", "accepted", "technician_assigned", "on_the_way", "arrived", "in_progress", "job_completed", "cancelled"];
 const STEPS = ["On the way", "At vehicle", "Done"];
-
-type Shown = "all" | "done" | "cancelled";
-// "All" here means every earlier request; the ones in progress stay on Activity.
-const SHOWN: Record<Shown, Show> = { all: "past", done: "past-done", cancelled: "cancelled" };
-
-// How often the list is asked for again. The live connection brings changes at once; this is for when it is down.
-const REFRESH_MS = 30_000;
-const REFRESH_WAITING_MS = 5_000;
 
 /** The service's picture on its soft tile; a plain spanner when the request is for something we have no picture of. */
 function Art({ request, small = false }: { request: MyRequest; small?: boolean }) {
@@ -54,62 +37,21 @@ function Art({ request, small = false }: { request: MyRequest; small?: boolean }
  * requests, on one screen. "See all" opens every earlier request, a page at a time.
  */
 const MyRequests = () => {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryClient = useQueryClient();
-  const [rated, setRated] = useState<string[]>([]);
-  const [alertsDismissed, setAlertsDismissed] = useState(false);
   const [shown, setShown] = useState<Shown>("all");
+  const wantsAll = searchParams.get("view") === "all";
+  const { recent, requests, isConnected, open, markRated, active, earlier, earlierCounts, toRate, list, picked } = useMyRequestList({ wantsEarlier: wantsAll, shown });
+  const [alertsDismissed, setAlertsDismissed] = useState(false);
   const [rating, setRating] = useState<{ request: MyRequest; stars: number } | null>(null);
   const { permission, isSupported, requestPermission } = usePushNotifications();
-
-  const listKey = [...MY_REQUESTS_KEY, "pages", user?.id];
-  const { live } = useRequestEvents(() => void queryClient.invalidateQueries({ queryKey: listKey }));
-  const recent = useQuery({
-    queryKey: [...listKey, "recent"],
-    queryFn: ({ signal }) => fetchRequestPage({ limit: PAGE_SIZE }, signal),
-    enabled: Boolean(user),
-    refetchInterval: ({ state }) => (!live && state.data?.items.some(isInProgress) ? REFRESH_WAITING_MS : REFRESH_MS),
-  });
-  const wantsAll = searchParams.get("view") === "all";
-  const list = useInfiniteQuery({
-    queryKey: [...listKey, "earlier", shown],
-    queryFn: ({ pageParam, signal }) => fetchRequestPage({ limit: PAGE_SIZE, show: SHOWN[shown], before: pageParam }, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.next,
-    enabled: Boolean(user) && wantsAll,
-    staleTime: REFRESH_MS,
-  });
-  // A rating just sent shows at once, before the list is read again.
-  const withRating = (request: MyRequest): MyRequest => (rated.includes(requestId(request)) ? { ...request, has_review: true } : request);
-  const requests = (recent.data?.items ?? []).map(withRating);
-  const isConnected = recent.failureCount === 0 && !recent.isError;
-
-  const open = (request: MyRequest) => {
-    if (!requestId(request).trim()) {
-      toast.error("Unable to open this service right now.");
-      return;
-    }
-    if (!KNOWN_STATES.includes(serviceState(request))) toast.info("Status updated. Opening live tracking.");
-    const path = requestPath(request);
-    if (!path) {
-      toast.error("Invalid service state. Please refresh and try again.");
-      return;
-    }
-    navigate(path);
-  };
 
   // Back from "See all": to where the customer came from, or to Activity when this was the first page opened.
   const backFromAll = () => (location.key !== "default" ? navigate(-1) : navigate("/my-requests", { replace: true }));
 
-  const active = newestFirst(requests.filter(isInProgress));
-  const earlier = newestFirst(requests.filter(isEarlier));
-  const earlierCount = Math.max(earlier.length, recent.data?.counts?.past ?? 0);
-  const toRate = earlier.filter(canRate).slice(0, 3);
   const showAlerts = isSupported && permission === "default" && !alertsDismissed;
-  const viewingAll = wantsAll && earlierCount > 0;
+  const viewingAll = wantsAll && earlierCounts.all > 0;
 
   const detailOf = (request: MyRequest) => [serviceName(request.service_type), request.vehicle_model, requestDay(request)].filter(Boolean).join(" · ");
 
@@ -146,12 +88,10 @@ const MyRequests = () => {
       </>
     );
   } else if (viewingAll) {
-    const picked = joinPages(list.data?.pages).map(withRating);
-    const cancelledCount = recent.data.counts?.cancelled ?? 0;
     const chips: { id: Shown; name: string; count: number }[] = [
-      { id: "all", name: "All", count: earlierCount },
-      { id: "done", name: "Completed", count: earlierCount - cancelledCount },
-      { id: "cancelled", name: "Cancelled", count: cancelledCount },
+      { id: "all", name: "All", count: earlierCounts.all },
+      { id: "done", name: "Completed", count: earlierCounts.done },
+      { id: "cancelled", name: "Cancelled", count: earlierCounts.cancelled },
     ];
     body = (
       <>
@@ -205,7 +145,7 @@ const MyRequests = () => {
           ) : null}
         </div>
         <p className="rq-pg-sub">
-          {active.length ? `${active.length} in progress · ${earlierCount} earlier` : `${earlierCount} ${earlierCount === 1 ? "request" : "requests"} so far`}
+          {active.length ? `${active.length} in progress · ${earlierCounts.all} earlier` : `${earlierCounts.all} ${earlierCounts.all === 1 ? "request" : "requests"} so far`}
         </p>
 
         {showAlerts ? (
@@ -278,8 +218,8 @@ const MyRequests = () => {
           <>
             <div className="rq-av-head">
               <h2 className="rq-pg-h2">Earlier</h2>
-              {earlierCount > latest.length ? (
-                <button type="button" className="rq-text-btn" onClick={() => { setShown("all"); setSearchParams({ view: "all" }); }}>See all {earlierCount}<MaterialSymbol name="chevron_right" /></button>
+              {earlierCounts.all > latest.length ? (
+                <button type="button" className="rq-text-btn" onClick={() => { setShown("all"); setSearchParams({ view: "all" }); }}>See all {earlierCounts.all}<MaterialSymbol name="chevron_right" /></button>
               ) : null}
             </div>
             <div>{latest.map((request, index) => row(request, index === 0, index === latest.length - 1))}</div>
@@ -301,7 +241,7 @@ const MyRequests = () => {
           technicianName={firstName(rating.request.technician.name)}
           initialRating={rating.stars}
           detail={detailOf(rating.request)}
-          onSuccess={() => setRated((ids) => [...ids, requestId(rating.request)])}
+          onSuccess={() => markRated(requestId(rating.request))}
         />
       ) : null}
     </div>

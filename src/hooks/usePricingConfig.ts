@@ -231,5 +231,7 @@ export function usePricingConfig() {
     staleTime: 5 * 60 * 1000,
     retry: 1,
     initialData: DEFAULT_PRICING_CONFIG,
+    // The built-in figures only stand in until the server answers. Without this they counted as fresh and were kept.
+    initialDataUpdatedAt: 0,
   });
 }

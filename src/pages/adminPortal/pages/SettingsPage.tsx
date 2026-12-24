@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { getPortalSettings, listEmailTemplates, saveEmailTemplate, type EmailTemplate } from "../api/portalApi";
 import { dateLong } from "../format";
 import { Btn, Card, Empty, ErrorState, Icon, Loading, Note, Pill, usePortalHeader } from "../ui";
+import WebsiteSettings from "./WebsiteSettings";
 
 // How the platform works for everyone: the real values in use, and the emails it sends.
 
@@ -17,15 +18,16 @@ const words = (eventType: string) => eventType.toLowerCase().replace(/_/g, " ").
 const fill = (text: string) => text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key: string) => SAMPLE[key] ?? `[${key}]`);
 const tokensIn = (text: string) => [...new Set([...text.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((match) => match[1]))];
 
-export default function SettingsPage({ section }: { section: "general" | "emails" }) {
+export default function SettingsPage({ section }: { section: "general" | "emails" | "website" }) {
   usePortalHeader("Settings", "How the platform works for everyone.");
   return (
     <div className="st-grid" data-testid="settings-page">
       <nav className="st-nav" aria-label="Settings">
         <Link to="/admin/settings" className={section === "general" ? "is-on" : undefined} aria-current={section === "general" ? "page" : undefined}><Icon name="tune" />General, dispatch and alerts</Link>
         <Link to="/admin/settings/emails" className={section === "emails" ? "is-on" : undefined} aria-current={section === "emails" ? "page" : undefined}><Icon name="mail" />Email templates</Link>
+        <Link to="/admin/settings/website" className={section === "website" ? "is-on" : undefined} aria-current={section === "website" ? "page" : undefined}><Icon name="web" />Company website</Link>
       </nav>
-      {section === "general" ? <General /> : <Emails />}
+      {section === "general" ? <General /> : section === "emails" ? <Emails /> : <WebsiteSettings />}
     </div>
   );
 }

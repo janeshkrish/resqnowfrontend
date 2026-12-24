@@ -36,6 +36,8 @@ const spring = (t: number, speed: number, damping: number) => {
 };
 const bump = (t: number, at: number, wide: number) => Math.exp(-Math.pow((t - at) / wide, 2));
 
+/** The most his rise moves on in one picture, in seconds. */
+const LONGEST_STEP = 0.1;
 /** How long after the last movement he keeps watching the finger. */
 const WATCHES = 1.4;
 const BIG = 0.92, DROP = 62; // .vt-charbtn while it says hello: its scale, and how far below its box it stands
@@ -69,7 +71,7 @@ export class ThozhanMotion {
   private calm = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
 
   // Clocks, in seconds. `woke` counts from the moment he was called; far ahead when he wasn't.
-  private started = 0;
+  private started = false;
   private woke = 99;
   private since = 0;
   private time = 4;
@@ -195,7 +197,7 @@ export class ThozhanMotion {
   private step = (ms: number) => {
     this.frame = 0;
     // The first picture sets the clock: on a slow phone he starts when he can be seen, not while the page is being made.
-    if (!this.started) this.started = this.last = this.lastTick = ms - 16;
+    if (!this.started) { this.started = true; this.last = this.lastTick = ms - 16; }
     const gap = ms - this.lastTick;
     if (!this.slept && gap > 3) this.beat = Math.min(this.beat, gap);
     this.watchPace(gap - this.slept);
@@ -206,10 +208,11 @@ export class ThozhanMotion {
     // Every frame while he travels or a finger is down; 60 a second for the light; half that when it only drifts.
     const wait = travels || touched ? 0 : lively ? 12.5 : 28;
     if (ms - this.last < wait) { this.frame = requestAnimationFrame(this.step); return; }
-    const dt = Math.min((ms - this.last) / 1000, 0.05);
+    const passed = (ms - this.last) / 1000, dt = Math.min(passed, 0.05);
     this.last = ms;
     this.since += dt; this.quiet += dt; this.press += dt; this.tapped += dt; this.age += dt;
-    if (this.options.from) this.wake((ms - this.started) / 1000);
+    // When the phone stalls while the page is being made, his rise waits: he never skips the middle of the screen.
+    if (this.options.from) this.wake(this.woke + Math.min(passed, LONGEST_STEP));
 
     const look = LOOKS[this.moment], rests = this.moment === "rest";
     this.now.strength = near(this.now.strength, look.strength, dt, this.moment === "away" ? 0.12 : 0.42);
@@ -283,7 +286,8 @@ export class ThozhanMotion {
     let sx = breath * (1 - press), sy = breath * (1 + press), move = "";
     if (this.options.from && t < POPPED + 1.4) {
       const from = this.options.from, middle = [this.width / 2, this.height * 0.53];
-      const x = this.stand[0], y = this.stand[1] + (this.small ? 0 : DROP);
+      // Always from his big place: .vt-charbtn itself brings him to the small one, so he makes no jump when the talk begins.
+      const x = this.stand[0], y = this.stand[1] + DROP;
       const home = spring(t - POPPED, 9.5, 1), size = spring(t - 0.06, 14, 0.66), rise = spring(t - 0.06, 13, 0.8), across = spring(t - 0.06, 15, 1);
       const cx = from[0] + (middle[0] - from[0]) * across, cy = from[1] + (middle[1] - from[1]) * rise;
       const grown = (0.1 + 1.06 * size) * (1 - home) + home, give = 0.1 * bump(t, 0.17, 0.08) - 0.045 * bump(t, 0.38, 0.08);

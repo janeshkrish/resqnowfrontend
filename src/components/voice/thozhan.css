@@ -110,7 +110,8 @@
 /* Above the words, so all of him can be tapped: they used to lie over his lower half. */
 .vt-charbox { position: relative; z-index: 3; flex-shrink: 0; height: 112px; }
 .vt-charbtn { position: absolute; left: 50%; top: 50%; width: 160px; height: 160px; margin: -80px 0 0 -80px; padding: 0; border: 0; border-radius: 50%; background: transparent; transform: translate3d(0, 62px, 0) scale(0.92); transition: transform 0.8s var(--vt-ease); }
-.vt.is-talking-phase .vt-charbtn { transform: translate3d(0, 0, 0) scale(0.56); }
+/* Called by name with the problem in the same breath, he stays big until he has opened. */
+.vt.is-talking-phase:not(.is-up) .vt-charbtn { transform: translate3d(0, 0, 0) scale(0.56); }
 .vt-pop { display: block; width: 160px; height: 160px; will-change: transform; }
 .vt-pop > .thz { animation: thzEnter 0.6s var(--vt-ease) both; }
 .vt.is-called .vt-pop > .thz { animation: none; }

@@ -7,6 +7,7 @@ import type { ServiceSpec } from "@/config/requestQuestions";
 import { apiFetch } from "@/lib/api";
 import { formatPlate } from "@/lib/garage";
 import type { Attachment } from "@/lib/requestForm";
+import { MAX_UPLOAD_BYTES, smallerPhoto } from "@/lib/smallerPhoto";
 import { cn } from "@/lib/utils";
 
 export type ContactFields = { name: string; phone: string; email?: string };
@@ -211,10 +212,16 @@ export function NotesBlock({
     recorderRef.current?.stream.getTracks().forEach((track) => track.stop());
   }, []);
 
-  const add = async (blob: Blob, type: Attachment["type"], name: string) => {
+  const add = async (chosen: Blob, type: Attachment["type"], chosenName: string) => {
     setUploading((count) => count + 1);
     try {
-      const url = await uploadFile(blob, name);
+      const file = type === "photo" ? await smallerPhoto(chosen) : chosen;
+      if (type === "photo" && file.size > MAX_UPLOAD_BYTES) {
+        toast.error("That photo is over 10 MB");
+        return;
+      }
+      const name = file instanceof File && file.name ? file.name : chosenName;
+      const url = await uploadFile(file, name);
       onAttachments([...attachmentsRef.current, { type, url, name }]);
     } catch {
       toast.error(type === "photo" ? "The photo didn’t upload" : "The voice note didn’t upload", { description: "Check your connection and try again." });
@@ -229,10 +236,6 @@ export function NotesBlock({
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
       toast.error("Use a JPG, PNG or WEBP photo");
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("That photo is over 10 MB");
       return;
     }
     void add(file, "photo", file.name || "photo.jpg");

@@ -13,6 +13,7 @@ import { useSocket } from "@/contexts/SocketContext";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
 import { apiFetch, apiUrl } from "@/lib/api";
 import { serviceArt, serviceOf } from "@/lib/services";
+import { MAX_UPLOAD_BYTES, smallerPhoto } from "@/lib/smallerPhoto";
 import { TECH_SUPPORT_PHONE, techInitials } from "@/lib/technicianApp";
 import { techRupees, techServiceName, useTechText } from "@/lib/technicianLanguage";
 import { setTechnicianNavSettings } from "@/lib/technicianNavSettings";
@@ -210,12 +211,14 @@ const TechnicianProfile = () => {
     }, [hydrateForm, refreshTechnician]);
 
     const handleProfilePhotoSelection = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
+        const chosen = event.target.files?.[0];
         event.target.value = "";
-        if (!file) return;
+        if (!chosen) return;
 
         setIsUploadingPhoto(true);
         try {
+            const file = await smallerPhoto(chosen);
+            if (file.size > MAX_UPLOAD_BYTES) throw new Error("Choose an image smaller than 10 MB.");
             const formData = new FormData();
             formData.append("file", file);
 

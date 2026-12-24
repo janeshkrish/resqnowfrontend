@@ -445,7 +445,6 @@ const SettingsPage = () => {
       </Inner>
     );
   } else if (view === "security") {
-    const viaSupport = (title: string) => setSupport({ title, sub: "This isn’t in the app yet. Our support team will do it for you." });
     body = (
       <Inner title="Privacy and security" sub="Your password and your data." onBack={back}>
         <RecoveryEmailSettings role='user' accountId={String(user?.id || '')} />
@@ -467,9 +466,9 @@ const SettingsPage = () => {
           </Link>
         </div>
         <div className="rq-ac-group rq-ac-next">
-          <button type="button" className="rq-ac-row is-danger" onClick={() => viaSupport("Delete my account")}>
-            <MaterialSymbol name="delete" /><span className="rq-ac-row-text"><b>Delete my account</b><span>Removes your details, vehicles and request history</span></span>
-          </button>
+          <Link to="/delete-account" className="rq-ac-row is-danger">
+            <MaterialSymbol name="delete" /><span className="rq-ac-row-text"><b>Delete my account</b><span>Removes your details, vehicles and request history</span></span><MaterialSymbol name="chevron_right" className="rq-ac-chev" />
+          </Link>
         </div>
         <p className="rq-ac-note">Deleting can’t be undone. We ask you to confirm before anything is removed.</p>
       </Inner>

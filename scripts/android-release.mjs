@@ -13,9 +13,10 @@ export function prepareAndroidVersion({floor,runNumber,latestVersionCode}){
 }
 const REQUIRED=['VITE_API_URL','VITE_FRONTEND_ONLY','VITE_APP_UPDATES_ENABLED','VITE_NATIVE_BUILD','VITE_NATIVE_WAKE_ENABLED','VITE_FIREBASE_API_KEY','VITE_FIREBASE_AUTH_DOMAIN','VITE_FIREBASE_PROJECT_ID','VITE_FIREBASE_MESSAGING_SENDER_ID','VITE_FIREBASE_APP_ID','VITE_RAZORPAY_KEY_ID'];
 const OPTIONAL=['VITE_FIREBASE_STORAGE_BUCKET','VITE_FIREBASE_VAPID_KEY','VITE_GOOGLE_MAPS_API_KEY'];
-export function validateProductionSettings(settings){
+/** `play`: the Google Play build, which must not carry the in-app updater. */
+export function validateProductionSettings(settings,{play=false}={}){
   for(const name of REQUIRED){const v=settings?.[name];if(typeof v!=='string'||!v.trim()||v!==v.trim()||/[\r\n\u0000]/.test(v)||/e2e|synthetic|placeholder|example\.(?:test|com)|localhost|(?:^|[._-])demo(?:$|[._-])|rzp_test_/i.test(v))throw Error('Missing or non-production public setting: '+name);}
-  if(settings.VITE_API_URL!=='https://resqnowbackend-production-c392.up.railway.app'||settings.VITE_FRONTEND_ONLY!=='false'||settings.VITE_NATIVE_BUILD!=='true'||settings.VITE_APP_UPDATES_ENABLED!=='true')throw Error('Production Android build flags/origin are not approved');
+  if(settings.VITE_API_URL!=='https://resqnowbackend-production-c392.up.railway.app'||settings.VITE_FRONTEND_ONLY!=='false'||settings.VITE_NATIVE_BUILD!=='true'||settings.VITE_APP_UPDATES_ENABLED!==(play?'false':'true'))throw Error('Production Android build flags/origin are not approved');
   // Counting installs in the app: 1.4.8 went out without it, because this list dropped the setting even when it was given.
   // On unless 'false'; the app still reports only after its owner allows it.
   const analytics=settings.VITE_APP_ANALYTICS_ENABLED||'true';

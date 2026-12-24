@@ -59,12 +59,13 @@ export async function verifyThozhanDist({dist, publicDir}) {
   return files;
 }
 
-/** Inspect the APK bytes Gradle produced, including the native speech plugin. */
+/** Inspect the APK (or app bundle, .aab) bytes Gradle produced, including the native speech plugin. */
 export async function verifyThozhanApk({root, apk}) {
   const dist = path.join(root, 'dist');
   const files = await verifyThozhanDist({dist, publicDir: path.join(root, 'public')});
-  const prefix = 'assets/public/';
-  const dex = /^classes(?:[2-9]|[1-9][0-9]+)?\.dex$/;
+  const bundle = apk.endsWith('.aab');
+  const prefix = bundle ? 'base/assets/public/' : 'assets/public/';
+  const dex = bundle ? /^base\/dex\/classes(?:[2-9]|[1-9][0-9]+)?\.dex$/ : /^classes(?:[2-9]|[1-9][0-9]+)?\.dex$/;
   const archive = unzipSync(await fs.readFile(apk), {
     filter: ({name}) => dex.test(name) || (name.startsWith(prefix) && files.has(name.slice(prefix.length))),
   });

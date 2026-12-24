@@ -341,6 +341,7 @@ const en = {
   "security.title": "Password and app data",
   "security.password": "Change password",
   "security.clear": "Clear app data",
+  "security.delete": "Delete my account",
   "security.note": "Clearing app data removes what is saved on this phone. Your jobs and money are safe.",
 
   "verify.title": "Your documents",
@@ -834,6 +835,7 @@ const ta: Words = {
   "security.title": "கடவுச்சொல் மற்றும் ஆப் தரவு",
   "security.password": "கடவுச்சொல்லை மாற்று",
   "security.clear": "ஆப் தரவை அழி",
+  "security.delete": "என் கணக்கை நீக்கு",
   "security.note": "ஆப் தரவை அழித்தால் இந்த ஃபோனில் சேமித்தவை நீங்கும். உங்கள் வேலைகளும் பணமும் பாதுகாப்பாக இருக்கும்.",
 
   "verify.title": "உங்கள் ஆவணங்கள்",
@@ -1324,6 +1326,7 @@ const hi: Words = {
   "security.title": "पासवर्ड और ऐप डेटा",
   "security.password": "पासवर्ड बदलें",
   "security.clear": "ऐप डेटा साफ़ करें",
+  "security.delete": "मेरा खाता हटाएँ",
   "security.note": "ऐप डेटा साफ़ करने से इस फ़ोन पर सेव चीज़ें हट जाती हैं। आपके काम और पैसा सुरक्षित रहते हैं।",
 
   "verify.title": "आपके दस्तावेज़",

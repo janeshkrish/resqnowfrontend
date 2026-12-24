@@ -60,6 +60,7 @@ const WhyResQNow = lazyWithReload(() => import("./pages/WhyResQNow"));
 const Contact = lazyWithReload(() => import("./pages/Contact"));
 const Emergency = lazyWithReload(() => import("./pages/Emergency"));
 const PrivacyPolicy = lazyWithReload(() => import("./pages/PrivacyPolicy"));
+const DeleteAccount = lazyWithReload(() => import("./pages/DeleteAccount"));
 const TermsOfService = lazyWithReload(() => import("./pages/TermsOfService"));
 const VehicleServiceSelector = lazyWithReload(() => import("./components/VehicleServiceSelector"));
 const CarServiceRequest = lazyWithReload(() => import("./components/vehicle-services/CarServiceRequest"));
@@ -271,6 +272,8 @@ const App = () => {
                               <Route path="contact" element={<Contact />} />
                               <Route path="emergency" element={<Emergency />} />
                               <Route path="privacy-policy" element={<PrivacyPolicy />} />
+                              {/* Google Play links here, so it opens without signing in. */}
+                              <Route path="delete-account" element={<DeleteAccount />} />
                               <Route path="terms-of-service" element={<TermsOfService />} />
 
                               <Route path="request-service/:serviceId" element={<VehicleServiceSelector />} />

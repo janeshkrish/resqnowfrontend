@@ -9,6 +9,12 @@ def acceptanceEnabled = (project.findProperty('RESQNOW_UPDATER_ACCEPTANCE') ?: '
 if (!(acceptanceEnabled in ['true', 'false']) || (acceptanceEnabled == 'true' && System.getenv('RESQNOW_UPDATER_ACCEPTANCE_ONLY') != 'true')) {
     throw new GradleException('Updater acceptance variants require explicit fixture-only configuration')
 }
+// The Google Play build ("play" build type). Google Play updates its own apps and forbids any other
+// way, so this build has no updater code and no permission to install apps. Website builds are "release".
+def playEnabled = (project.findProperty('RESQNOW_PLAY_BUILD') ?: 'false').toString()
+if (!(playEnabled in ['true', 'false']) || (playEnabled == 'true' && (updatesEnabled == 'true' || acceptanceEnabled == 'true'))) {
+    throw new GradleException('A Google Play build cannot contain the in-app updater')
+}
 def fixtureSigning = ['RESQNOW_ACCEPTANCE_KEYSTORE_PATH', 'RESQNOW_ACCEPTANCE_KEY_ALIAS', 'RESQNOW_ACCEPTANCE_STORE_PASSWORD', 'RESQNOW_ACCEPTANCE_KEY_PASSWORD'].collectEntries { name -> [(name): System.getenv(name)] }
 def hasFixtureSigning = fixtureSigning.values().every { value -> value != null && !value.isEmpty() }
 def suppliedCode = project.findProperty('RESQNOW_ANDROID_VERSION_CODE')
@@ -82,6 +88,19 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+        if (playEnabled == 'true') {
+            play {
+                initWith release
+                matchingFallbacks = ['release']
+            }
+        }
+    }
+    if (playEnabled == 'true') {
+        // src/play holds an empty AppUpdaterPlugin in place of the real one.
+        sourceSets.main.java.exclude 'com/resqnow1/app/AppUpdaterPlugin.java'
+        file('src/main/java/com/resqnow1/app/updates').list().findAll { it.startsWith('Update') && it != 'UpdateNativeGate.java' }.each { name ->
+            sourceSets.main.java.exclude "com/resqnow1/app/updates/${name}"
+        }
     }
 }
 
@@ -96,6 +115,14 @@ gradle.taskGraph.whenReady { graph ->
         }
         if (!hasOwnerSigning || !file(signingValues.RESQNOW_ANDROID_KEYSTORE_PATH).isFile()) {
             throw new GradleException('Release requires the existing owner signing key through environment-only configuration')
+        }
+    }
+    if (graph.allTasks.any { task -> task.project == project && task.name in ['assemblePlay', 'bundlePlay', 'packagePlay', 'signPlayBundle', 'packagePlayBundle'] }) {
+        if (suppliedCode == null || System.getenv('VITE_NATIVE_BUILD') != 'true' || System.getenv('VITE_APP_UPDATES_ENABLED') != 'false') {
+            throw new GradleException('Google Play builds require checked version overrides and the updater switched off')
+        }
+        if (!hasOwnerSigning || !file(signingValues.RESQNOW_ANDROID_KEYSTORE_PATH).isFile()) {
+            throw new GradleException('Google Play builds require the existing owner signing key through environment-only configuration')
         }
     }
 }
@@ -120,6 +147,27 @@ def verifyReleaseThozhanAssets = tasks.register('verifyReleaseThozhanAssets', Ex
 }
 tasks.matching { it.name == 'packageRelease' }.configureEach {
     finalizedBy verifyReleaseThozhanAssets
+}
+
+// The same two checks for the Google Play bundle, plus: nothing of the updater is inside it.
+def verifyPlayBuildMode = tasks.register('verifyPlayBuildMode', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'node', 'scripts/android-build-mode.mjs', '--play'
+    setEnvironment(System.getenv().findAll { name, value ->
+        name.toUpperCase(Locale.ROOT) in ['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP']
+    })
+}
+tasks.matching { it.name == 'prePlayBuild' }.configureEach { dependsOn verifyPlayBuildMode }
+
+def verifyPlayBundle = tasks.register('verifyPlayBundle', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'node', 'scripts/play-bundle.mjs', 'android/app/build/outputs/bundle/play/app-play.aab'
+    setEnvironment(System.getenv().findAll { name, value ->
+        name.toUpperCase(Locale.ROOT) in ['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP']
+    })
+}
+tasks.matching { it.name == 'signPlayBundle' }.configureEach {
+    finalizedBy verifyPlayBundle
 }
 
 repositories {

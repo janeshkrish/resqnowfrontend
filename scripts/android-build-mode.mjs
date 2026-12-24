@@ -8,21 +8,23 @@ export function createNativeBuildModePlugin(env){
   return {name:'resqnow-native-build-mode',apply:'build',generateBundle(){this.emitFile({type:'asset',fileName:NAME,source:JSON.stringify(mode)+'\n'});}};
 }
 async function read(file){try{const s=await fs.lstat(file);if(!s.isFile()||s.size<1||s.size>4096)fail();return await fs.readFile(file);}catch{fail();}}
-export async function verifyNativeBuildMode({root,apk}){
-  const expected={schemaVersion:2,nativeBuild:true,updatesEnabled:true};
+/** `play`: the Google Play build, where the updater must be off. `apk` may also be an app bundle (.aab). */
+export async function verifyNativeBuildMode({root,apk,play=false}){
+  const expected={schemaVersion:2,nativeBuild:true,updatesEnabled:!play};
   const bytes=await read(path.join(root,'dist',NAME));
   let mode;try{mode=JSON.parse(bytes);}catch{fail();}
   if(!mode||Object.keys(mode).length!==3||Object.keys(expected).some(key=>mode[key]!==expected[key]))fail();
   if(!(await read(path.join(root,'android/app/src/main/assets/public',NAME))).equals(bytes))fail();
   if(apk){
-    let archive,found=0;
+    let archive,found=0;const packed=(apk.endsWith('.aab')?'base/':'')+'assets/public/'+NAME;
     try{const s=await fs.lstat(apk);if(!s.isFile()||s.size<1||s.size>200*1024*1024)fail();archive=unzipSync(await fs.readFile(apk),{filter:({name,originalSize})=>{
-      if(name!=='assets/public/'+NAME)return false;if(++found!==1||originalSize<1||originalSize>4096)fail();return true;
+      if(name!==packed)return false;if(++found!==1||originalSize<1||originalSize>4096)fail();return true;
     }});}catch{fail();}
-    if(!archive['assets/public/'+NAME]||!Buffer.from(archive['assets/public/'+NAME]).equals(bytes))fail();
+    if(!archive[packed]||!Buffer.from(archive[packed]).equals(bytes))fail();
   }
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  if(process.argv.length!==2){console.error('This check takes no arguments');process.exitCode=1;}
-  else verifyNativeBuildMode({root:fileURLToPath(new URL('../',import.meta.url))}).then(()=>console.log('Packaged native/updater mode verified.')).catch(error=>{console.error(error.message);process.exitCode=1;});
+  const play=process.argv[2]==='--play';
+  if(process.argv.length!==(play?3:2)){console.error('This check takes no arguments except --play');process.exitCode=1;}
+  else verifyNativeBuildMode({root:fileURLToPath(new URL('../',import.meta.url)),play}).then(()=>console.log('Packaged native/updater mode verified.')).catch(error=>{console.error(error.message);process.exitCode=1;});
 }

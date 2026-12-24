@@ -95,7 +95,10 @@ public final class NotificationChannels {
             manager.createNotificationChannel(updates);
         }
 
-        if (manager.getNotificationChannel(APP_UPDATES) == null) {
+        if (!com.resqnow1.app.updates.UpdateNativeGate.enabled(context)) {
+            // The Google Play app never updates itself, so its settings don't list this channel.
+            manager.deleteNotificationChannel(APP_UPDATES);
+        } else if (manager.getNotificationChannel(APP_UPDATES) == null) {
             NotificationChannel appUpdates = new NotificationChannel(APP_UPDATES, "App updates", NotificationManager.IMPORTANCE_HIGH);
             appUpdates.setDescription("Once per version, when a new ResQNow has downloaded and is ready to install.");
             appUpdates.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);

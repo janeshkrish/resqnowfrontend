@@ -526,6 +526,10 @@ const TechnicianProfile = () => {
                             {t("security.clear")}
                         </button>
                         <p className="tp-fine">{t("security.note")}</p>
+                        <button type="button" className="tp-big is-warn tp-press" style={{ marginTop: 16 }} onClick={() => navigate("/delete-account?for=technician")}>
+                            <MaterialSymbol name="delete" />
+                            {t("security.delete")}
+                        </button>
                     </div>
                 );
             default:

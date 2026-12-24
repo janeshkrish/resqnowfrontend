@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import { AppAnalyticsConsent } from '@/components/AppAnalyticsConsent';
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -88,6 +89,9 @@ const PrivacyPolicy = () => {
                         <h2 className="text-xl font-semibold mb-3 text-primary">6. User Rights</h2>
                         <p className="text-muted-foreground leading-relaxed">
                             You have the right to access, correct, or delete your personal information. You can manage your account settings within the app or contact us directly to exercise these rights.
+                        </p>
+                        <p className="text-muted-foreground leading-relaxed mt-4">
+                            To close your account and delete your data, use <Link to="/delete-account" className="text-red-600 hover:underline">Delete your ResQNow account</Link>. That page also lists what we delete and what is kept.
                         </p>
                     </section>
 

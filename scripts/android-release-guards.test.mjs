@@ -17,14 +17,23 @@ test('every release producer keeps its updater and signing gates, and the valid 
     calls.push({args,env:options.env});
     return graphResult(args,options.env);
   }});
-  assert.equal(result.checked,11);
-  assert.equal(calls.filter(c=>c.env.VITE_APP_UPDATES_ENABLED==='false').length,5);
-  assert.equal(calls.filter(c=>!c.env.RESQNOW_ANDROID_KEYSTORE_PATH).length,5);
+  assert.equal(result.checked,15);
+  const play=calls.filter(c=>c.args.includes('-PRESQNOW_PLAY_BUILD=true')),release=calls.filter(c=>!play.includes(c));
+  assert.equal(release.length,11);assert.equal(play.length,4);
+  assert.equal(release.filter(c=>c.env.VITE_APP_UPDATES_ENABLED==='false').length,5);
+  assert.equal(release.filter(c=>!c.env.RESQNOW_ANDROID_KEYSTORE_PATH).length,5);
+  assert.ok(play.every(c=>c.args.includes(':app:bundlePlay')));
   assert.ok(calls.some(c=>c.env.VITE_APP_UPDATES_ENABLED==='true'&&c.env.RESQNOW_ANDROID_KEYSTORE_PATH));
   assert.ok(calls.every(c=>c.args.includes('--dry-run')&&!c.args.some(a=>/MAPPLS/.test(a))));
 }));
 
 function graphResult(args,env){
+  if(args.includes('-PRESQNOW_PLAY_BUILD=true')){
+    if(args.includes('-PRESQNOW_APP_UPDATES_ENABLED=true'))return {code:1,output:'A Google Play build cannot contain the in-app updater'};
+    if(env.VITE_APP_UPDATES_ENABLED!=='false')return {code:1,output:'Google Play builds require checked version overrides and the updater switched off'};
+    if(!env.RESQNOW_ANDROID_KEYSTORE_PATH)return {code:1,output:'Google Play builds require the existing owner signing key through environment-only configuration'};
+    return {code:0,output:'BUILD SUCCESSFUL'};
+  }
   if(env.VITE_APP_UPDATES_ENABLED!=='true')return {code:1,output:'Release requires checked version overrides and enabled packaged/native updater build flags'};
   if(!env.RESQNOW_ANDROID_KEYSTORE_PATH)return {code:1,output:'Release requires the existing owner signing key through environment-only configuration'};
   return {code:0,output:'BUILD SUCCESSFUL'};
@@ -37,11 +46,11 @@ test('negative release checks exercise every direct producer without real signin
     assert.equal(options.env.GITHUB_TOKEN,undefined);assert.notEqual(options.env.RESQNOW_ANDROID_STORE_PASSWORD,'owner-do-not-forward');
     if(options.env.RESQNOW_ANDROID_KEYSTORE_PATH){fixtureKey=options.env.RESQNOW_ANDROID_KEYSTORE_PATH;assert.ok((await fs.readFile(fixtureKey,'utf8')).startsWith('Not a keystore.'));}
     assert.ok(!JSON.stringify(args).includes('password'));
-    if(options.env.VITE_APP_UPDATES_ENABLED==='false')tasks.push(args.find(arg=>arg.startsWith(':app:')));
+    if(options.env.VITE_APP_UPDATES_ENABLED==='false'&&!args.includes('-PRESQNOW_PLAY_BUILD=true'))tasks.push(args.find(arg=>arg.startsWith(':app:')));
     return graphResult(args,options.env);
   }});
   assert.deepEqual(tasks,[':app:assembleRelease',':app:bundleRelease',':app:packageRelease',':app:signReleaseBundle',':app:packageReleaseBundle']);
-  assert.equal(result.checked,11);await assert.rejects(()=>fs.stat(fixtureKey));
+  assert.equal(result.checked,15);await assert.rejects(()=>fs.stat(fixtureKey));
 }));
 test('a successful graph or an unrelated failure never passes the release guard check and cleans its fixture',()=>fixture(async root=>{
   assert.equal(typeof api.verifyAndroidReleaseGuards,'function');

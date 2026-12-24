@@ -33,8 +33,13 @@ export async function verifyAndroidReleaseGuards({root,env=process.env,run=execu
     const cases=producers.map(task=>({task,patch:{VITE_APP_UPDATES_ENABLED:'false'},code:1,message:'Release requires checked version overrides and enabled packaged/native updater build flags'}));
     cases.push(...producers.map(task=>({task,withoutSigning:true,code:1,message:'Release requires the existing owner signing key through environment-only configuration'})));
     cases.push({task:'assembleRelease',code:0,message:'BUILD SUCCESSFUL'});
+    // The Google Play bundle: never with the updater, never unsigned.
+    cases.push({task:'bundlePlay',play:true,updater:true,code:1,message:'A Google Play build cannot contain the in-app updater'});
+    cases.push({task:'bundlePlay',play:true,code:1,message:'Google Play builds require checked version overrides and the updater switched off'});
+    cases.push({task:'bundlePlay',play:true,patch:{VITE_APP_UPDATES_ENABLED:'false'},withoutSigning:true,code:1,message:'Google Play builds require the existing owner signing key through environment-only configuration'});
+    cases.push({task:'bundlePlay',play:true,patch:{VITE_APP_UPDATES_ENABLED:'false'},code:0,message:'BUILD SUCCESSFUL'});
     for(const check of cases){
-      const args=['-classpath',path.join(root,'android/gradle/wrapper/gradle-wrapper.jar'),'org.gradle.wrapper.GradleWrapperMain','-p','android',`:app:${check.task}`,'-PRESQNOW_ANDROID_VERSION_CODE=112','-PRESQNOW_ANDROID_VERSION_NAME=1.4.112','-PRESQNOW_APP_UPDATES_ENABLED=true','--dry-run','--offline','--no-daemon'];
+      const args=['-classpath',path.join(root,'android/gradle/wrapper/gradle-wrapper.jar'),'org.gradle.wrapper.GradleWrapperMain','-p','android',`:app:${check.task}`,'-PRESQNOW_ANDROID_VERSION_CODE=112','-PRESQNOW_ANDROID_VERSION_NAME=1.4.112',`-PRESQNOW_APP_UPDATES_ENABLED=${!check.play||Boolean(check.updater)}`,...(check.play?['-PRESQNOW_PLAY_BUILD=true']:[]),'--dry-run','--offline','--no-daemon'];
       const scoped={...childEnv,...check.patch};
       if(check.withoutSigning)for(const name of ['RESQNOW_ANDROID_KEYSTORE_PATH','RESQNOW_ANDROID_KEY_ALIAS','RESQNOW_ANDROID_STORE_PASSWORD','RESQNOW_ANDROID_KEY_PASSWORD'])delete scoped[name];
       const result=await run(path.join(env.JAVA_HOME,'bin',process.platform==='win32'?'java.exe':'java'),args,{cwd:root,env:scoped});

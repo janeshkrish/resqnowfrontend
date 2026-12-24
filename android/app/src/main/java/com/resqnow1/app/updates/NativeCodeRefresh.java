@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.webkit.WebView;
 import com.getcapacitor.WebViewListener;
+import com.resqnow1.app.BuildConfig;
 import com.resqnow1.app.R;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
@@ -18,7 +19,7 @@ public final class NativeCodeRefresh extends WebViewListener {
  @Override public void onPageLoaded(WebView view){
   if(!local(view))return;
   try{
-   long code=UpdateInstaller.installed(context).versionCode;if(preferences.getLong("version",-1)==code)return;
+   long code=BuildConfig.VERSION_CODE;if(preferences.getLong("version",-1)==code)return;
    String script;try(InputStream input=context.getResources().openRawResource(R.raw.native_update_bootstrap);ByteArrayOutputStream bytes=new ByteArrayOutputStream()){byte[] buffer=new byte[2048];int n;while((n=input.read(buffer))!=-1){if(bytes.size()+n>16384)return;bytes.write(buffer,0,n);}script=new String(bytes.toByteArray(),StandardCharsets.UTF_8).replace("__NATIVE_VERSION__",Long.toString(code));}
    view.evaluateJavascript(script,ignored->poll(view,code,0));
   }catch(Exception ignored){/* Retry at next local page load; never break startup. */}

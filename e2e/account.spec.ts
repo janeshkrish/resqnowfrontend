@@ -306,14 +306,11 @@ test("Privacy and security, and reaching support", async ({ page }) => {
   await expect(page.getByRole("link", { name: "How we use your data Privacy policy" })).toHaveAttribute("href", "/privacy-policy");
   await shot(page, "security");
 
-  // Password recovery now has a real flow; deletion still goes through support.
+  // Password recovery has its own flow, and so does deletion (delete-account.spec.ts).
   const recovery = page.getByRole("region", { name: "Password recovery" });
   await expect(recovery).toContainText("Recovery email verified: asha@example.test");
   await expect(recovery.getByRole("link", { name: "Reset password by email" })).toHaveAttribute("href", "/forgot-password");
-  await page.getByRole("button", { name: /Delete my account/ }).click();
-  const remove = page.getByRole("dialog", { name: "Delete my account" });
-  await expect(remove.getByRole("link", { name: /Email us/ })).toHaveAttribute("href", "mailto:resqnow01@gmail.com");
-  await remove.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("link", { name: /Delete my account/ })).toHaveAttribute("href", "/delete-account");
 
   // Help, from Account: four ways to reach us.
   await page.getByRole("button", { name: "Back to Account" }).click();
@@ -335,7 +332,7 @@ test("someone signed in with Google has no password to change", async ({ page })
   await openAccount(page, { me: { googleId: "g-123" }, path: "/settings?tab=privacy" });
 
   await expect(page.getByText("Signed in with Google")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Delete my account/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Delete my account/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Change password" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Reset password by email" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Password recovery" })).toContainText("This account has no password to reset.");

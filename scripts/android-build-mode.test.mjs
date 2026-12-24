@@ -25,3 +25,13 @@ test('the final APK must retain the same verified updater mode marker',()=>fixtu
   await assert.rejects(()=>api.verifyNativeBuildMode({root,apk}),/mode/i);
   await fs.writeFile(apk,zipSync({'assets/public/resqnow-build-mode.json':Buffer.from(value)}));await api.verifyNativeBuildMode({root,apk});
 }));
+test('the Google Play bundle must be built with the updater off, and the website app with it on',()=>fixture(async root=>{
+  const play=JSON.stringify({...enabled,updatesEnabled:false});
+  for(const file of ['dist/resqnow-build-mode.json','android/app/src/main/assets/public/resqnow-build-mode.json'])await fs.writeFile(path.join(root,file),play);
+  await api.verifyNativeBuildMode({root,play:true});await assert.rejects(()=>api.verifyNativeBuildMode({root}),/mode/i);
+  const bundle=path.join(root,'app-play.aab');
+  await fs.writeFile(bundle,zipSync({'base/assets/public/resqnow-build-mode.json':Buffer.from(play)}));await api.verifyNativeBuildMode({root,apk:bundle,play:true});
+  await fs.writeFile(bundle,zipSync({'assets/public/resqnow-build-mode.json':Buffer.from(play)}));await assert.rejects(()=>api.verifyNativeBuildMode({root,apk:bundle,play:true}),/mode/i);
+  for(const file of ['dist/resqnow-build-mode.json','android/app/src/main/assets/public/resqnow-build-mode.json'])await fs.writeFile(path.join(root,file),JSON.stringify(enabled));
+  await assert.rejects(()=>api.verifyNativeBuildMode({root,play:true}),/mode/i);
+}));

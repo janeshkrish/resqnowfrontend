@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { startTransition, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -108,7 +108,7 @@ export default function ApplicationsPage() {
         ) : null}
       </div>
       {selected?.kind === "form" ? <Detail key={selected.id} row={selected.row} onDone={open} nextId={nextId} />
-        : selected ? <JoinRequestDetail key={selected.id} row={selected.row} onApproved={() => { setFilter("approved"); open(selected.id); }} onRejected={() => open(nextId)} />
+        : selected ? <JoinRequestDetail key={selected.id} row={selected.row} onApproved={() => startTransition(() => { setFilter("approved"); open(selected.id); })} onRejected={() => open(nextId)} />
           : alone.isFetching ? <Loading height={420} label="Loading the application" /> : <Empty icon="inbox" title={params.technicianId && alone.isError ? "This application could not be found" : "Pick an application"} />}
     </div>
   );

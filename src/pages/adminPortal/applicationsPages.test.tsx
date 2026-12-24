@@ -8,10 +8,10 @@ import { rootApi } from "./api/portalApi";
 
 // LOAD-024: the office's list of applications read every technician there is, once a minute.
 
-const calls = vi.hoisted(() => ({ joinRequests: vi.fn(), get: vi.fn() }));
+const calls = vi.hoisted(() => ({ joinRequests: vi.fn(), get: vi.fn(), decide: vi.fn() }));
 vi.mock("./api/portalApi", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  listJoinRequests: calls.joinRequests, getPricingTemplate: async () => ({ services: [], categories: [], subcategories: [], pricingFields: [] }), getPriceMedians: async () => [],
+  listJoinRequests: calls.joinRequests, decideJoinRequest: calls.decide, getPricingTemplate: async () => ({ services: [], categories: [], subcategories: [], pricingFields: [] }), getPriceMedians: async () => [],
 }));
 vi.mock("@/pages/adminExtended/monitor/adminLive", () => ({ useAdminEvents: () => undefined }));
 
@@ -64,6 +64,22 @@ it("counts the short requests in, and puts whoever asked first on top", async ()
   const { container } = open();
   expect(await screen.findByRole("radio", { name: "Waiting · 61" })).toBeTruthy();
   expect(container.querySelector(".pp-li")?.textContent).toContain("Senthil Kumar");
+});
+
+it("goes to Approved with somebody just approved, however late the new list comes", async () => {
+  const request = { id: uuid(900), name: "Senthil Kumar", phone: "9876543210", services: [], area: null, lat: null, lng: null, language: "ta", status: "waiting", note: null, askedCount: 1, askedAt: "2025-12-30T00:00:00Z", decidedAt: null, decidedBy: null, technician: null };
+  calls.joinRequests.mockResolvedValue([request]);
+  calls.decide.mockResolvedValue({});
+  open();
+  const link = await screen.findByRole("link", { name: "Approve and send form" });
+  let newList = (_rows: unknown[]) => {};
+  calls.joinRequests.mockImplementation(() => new Promise((resolve) => { newList = resolve; }));
+  fireEvent.click(link);
+  await waitFor(() => expect(calls.joinRequests).toHaveBeenCalledTimes(2));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  newList([{ ...request, status: "selected" }]);
+  await waitFor(() => expect(screen.getByRole("radio", { name: "Approved · 5001" }).getAttribute("aria-checked")).toBe("true"));
+  expect(screen.getByTestId("join-request").textContent).toContain("Senthil Kumar");
 });
 
 it("opens an application by its address when it is not on the first page", async () => {

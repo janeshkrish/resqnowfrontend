@@ -217,7 +217,7 @@ const defaultEmailTemplates = () => [
 const MOCK_PRICING_CONFIG = {
   currency: "INR",
   platform_fee_percent: 0.1,
-  payment_fee_percent: 0.02,
+  payment_fee: SERVICE_REQUEST_RAZORPAY_FEE,
   welcome_coupon_code: "RESQ10",
   welcome_coupon_discount_percent: 0.1,
   welcome_coupon_max_uses_per_user: 2,

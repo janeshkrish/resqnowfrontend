@@ -24,6 +24,7 @@ test("saying “Hey ResQNow” on the home screen opens Thozhan, which starts li
 test("called by name, he comes up out of the badge over the page the customer is on, and is listening before he has opened", async ({ page }) => {
   const { errors } = await openApp(page, "/", { heard: ["Ennoda bike puncture aayiduchu"] });
   await expect(badge(page)).toHaveAttribute("aria-label", "Listening for Hey ResQNow", { timeout: 30_000 });
+  await expect(page.locator("#root").getByRole("heading").first()).toBeVisible();
   await page.evaluate(() => {
     const w = window as unknown as Record<string, unknown>;
     // At once: the app scrolls smoothly by default, and this must not still be moving when it is measured.

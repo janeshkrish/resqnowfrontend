@@ -1279,7 +1279,6 @@ const RequestTracking = () => {
           quoteBreakdown?.discount_amount ?? summaryPaymentDetails.discountAmount
         ),
         platformFee: summaryPaymentDetails.platformFee,
-        paymentFeePercent: 0,
         paymentFee: summaryPaymentDetails.razorpayFee,
         totalAmount: Number(
           summaryPaymentDetails.finalAmount ?? summaryPaymentDetails.totalAmount ?? requestAmount
@@ -1327,7 +1326,6 @@ const RequestTracking = () => {
         isLoadingBill={isFetchingQuote && !quotePaymentDetails}
         paymentMethod={selectedPaymentMethod}
         platformFeePercent={SERVICE_REQUEST_PLATFORM_FEE_PERCENT}
-        paymentFeePercent={0}
         currency={currency}
         breakdown={summaryBreakdown}
         technicianFirst={technician?.name ? technicianFirst : "your technician"}

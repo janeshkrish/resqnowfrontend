@@ -4,6 +4,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { formatTrackingMoney } from "@/lib/customerTracking";
 import { cn } from "@/lib/utils";
+import { SERVICE_REQUEST_RAZORPAY_FEE } from "@/utils/serviceRequestPayment";
 
 type PaymentBreakdown = {
   baseAmount: number;
@@ -13,7 +14,6 @@ type PaymentBreakdown = {
   originalPlatformFee: number;
   discountAmount: number;
   platformFee: number;
-  paymentFeePercent?: number;
   paymentFee?: number;
   paymentMode?: "cash" | "upi" | null;
   totalAmount: number;
@@ -52,7 +52,6 @@ interface PaymentSummaryDialogProps {
   isLoadingBill?: boolean;
   paymentMethod?: "online" | "cash";
   platformFeePercent?: number;
-  paymentFeePercent?: number;
   currency?: string;
   breakdown?: PaymentBreakdown | null;
   technicianFirst?: string;
@@ -83,7 +82,6 @@ export function PaymentSummaryDialog({
   isLoadingBill = false,
   paymentMethod = "online",
   platformFeePercent = 0.1,
-  paymentFeePercent = 0.02,
   currency = "INR",
   breakdown = null,
   technicianFirst = "your technician",
@@ -114,8 +112,7 @@ export function PaymentSummaryDialog({
   const originalPlatformFee = pick(breakdown?.originalPlatformFee, roundMoney(base * feePercent));
   const discount = Math.max(0, pick(breakdown?.discountAmount, 0));
   const platformFee = pick(breakdown?.platformFee, roundMoney(originalPlatformFee - discount));
-  const gatewayPercent = pick(breakdown?.paymentFeePercent, paymentFeePercent);
-  const gatewayFee = isCash ? 0 : pick(breakdown?.paymentFee, roundMoney(base * gatewayPercent));
+  const gatewayFee = isCash ? 0 : pick(breakdown?.paymentFee, SERVICE_REQUEST_RAZORPAY_FEE);
   const total = pick(breakdown?.totalAmount, roundMoney(base + platformFee + gatewayFee));
   const money = (amount: number) => formatTrackingMoney(amount, breakdown?.currency || currency);
   const totalLabel = isLoadingBill ? "…" : money(total);
@@ -207,7 +204,7 @@ export function PaymentSummaryDialog({
                   <div>
                     <dt>
                       Online payment fee
-                      <small>{gatewayPercent > 0 ? `${percent(gatewayPercent)}, for paying through Razorpay` : "Fixed fee for paying through Razorpay"}</small>
+                      <small>Fixed fee for paying through Razorpay</small>
                     </dt>
                     <dd>{money(gatewayFee)}</dd>
                   </div>

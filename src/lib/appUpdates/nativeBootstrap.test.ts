@@ -19,6 +19,11 @@ it('removes only packaged code caches and reloads once without touching API/user
   expect(unregister).toHaveBeenCalledTimes(1);expect(remove.mock.calls.map(c=>c[0])).toEqual(['workbox-precache-v2-https://localhost/','resqnow-static-cache','resqnow-pages-cache']);expect(reload).toHaveBeenCalledTimes(1);
   context.window={};await run(context);expect(reload).toHaveBeenCalledTimes(1);expect(context.window.__resqnowNativeCode.phase).toBe('done');
 });
+it('clears a cache the old worker opened again before the reload, without a second reload',async()=>{
+  const {context,reload,remove}=browser();await run(context);remove.mockClear();
+  context.window={};context.navigator.serviceWorker.getRegistrations=async()=>[];context.caches.keys=async()=>['workbox-precache-v2-https://localhost/','resqnow-api-cache'];await run(context);
+  expect(remove.mock.calls.map(c=>c[0])).toEqual(['workbox-precache-v2-https://localhost/']);expect(reload).toHaveBeenCalledTimes(1);expect(context.window.__resqnowNativeCode.phase).toBe('done');
+});
 it('cannot clean an OAuth/external origin',async()=>{
   const {context,remove,reload}=browser('https://accounts.google.com');await run(context);expect(remove).not.toHaveBeenCalled();expect(reload).not.toHaveBeenCalled();
 });

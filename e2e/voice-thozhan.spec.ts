@@ -199,8 +199,11 @@ test.describe.configure({ timeout: 150_000 });
 
 test('hiding during the first reply cancels speech and a resumed description still fills the draft', async ({page}) => {
   const {errors} = await openVoice(page, '/thozhan');
-  await typeToThozhan(page, 'My car battery is dead');
-  await page.evaluate(() => {
+  await page.getByRole('button', { name: 'Type instead' }).click();
+  await page.getByLabel('Type to ResQNow-Thozhan').fill('My car battery is dead');
+  // Sent and hidden in one step: on a slow computer he would have started to speak in between.
+  await page.getByRole('button', { name: 'Send', exact: true }).evaluate((send: HTMLElement) => {
+    send.click();
     Object.defineProperty(document, 'visibilityState', {configurable:true, value:'hidden'});
     document.dispatchEvent(new Event('visibilitychange'));
   });

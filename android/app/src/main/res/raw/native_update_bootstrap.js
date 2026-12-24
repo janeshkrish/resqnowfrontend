@@ -6,7 +6,8 @@
   const status = window.__resqnowNativeCode = { version, phase: 'pending' };
   const key = 'resqnow:native-code-reload';
   try {
-    if (sessionStorage.getItem(key) === version) { status.phase = 'done'; return; }
+    // Until its last page is gone, the old worker can open its cache again. So the page after the reload clears once more.
+    const reloaded = sessionStorage.getItem(key) === version;
     let changed = false;
     if (navigator.serviceWorker) {
       const registrations = await navigator.serviceWorker.getRegistrations();
@@ -25,7 +26,7 @@
         }
       }
     }
-    if (changed) { sessionStorage.setItem(key, version); status.phase = 'reloading'; location.reload(); }
+    if (changed && !reloaded) { sessionStorage.setItem(key, version); status.phase = 'reloading'; location.reload(); }
     else status.phase = 'done';
   } catch { status.phase = 'failed'; }
 })();

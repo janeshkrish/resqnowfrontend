@@ -8,8 +8,8 @@ import { ThozhanVisitContext, useThozhanVisit } from "@/hooks/useThozhanVisit";
  * `children` are the app's pages; `thozhan` is Thozhan's own page.
  */
 export default function ThozhanVisits({ thozhan, children }: { thozhan: ReactNode; children: ReactNode }) {
-  const { page, visit, from, leaving } = useThozhanVisit();
-  const value = useMemo(() => ({ from, leaving }), [from, leaving]);
+  const { page, visit, from, leaving, opened } = useThozhanVisit();
+  const value = useMemo(() => ({ from, leaving, opened }), [from, leaving, opened]);
   return (
     <>
       <LocationContext.Provider value={page}>{children}</LocationContext.Provider>

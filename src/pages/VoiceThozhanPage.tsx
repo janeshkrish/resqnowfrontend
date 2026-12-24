@@ -154,6 +154,8 @@ function Conversation({ voice, calledFrom, leaving, onRestart }: { voice: VoiceS
   const moment: Moment = leaving ? "away" : phase === "handing" ? "send" : speaking ? "say" : listening || opening ? "open" : thinking ? "think" : talking ? "tell" : "rest";
   const [from] = useState(calledFrom);
   const { root, light, pop, stage, nudge, ringFrom } = useThozhanMotion({ from, moment, small: !hello });
+  const { opened } = useContext(ThozhanVisitContext);
+  useEffect(() => { if (stage === "open") opened(); }, [stage, opened]);
   const [glad, setGlad] = useState(false);
   const gladTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(gladTimer.current), []);

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
 import { cn } from "@/lib/utils";
 
@@ -273,7 +273,8 @@ export function Empty({ icon = "inbox", title, sub }: { icon?: string; title: Re
 }
 
 function useEscape(onClose: () => void) {
-  useEffect(() => {
+  // In the same step as the panel itself, so that not even the first moment misses the key.
+  useLayoutEffect(() => {
     const handler = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);

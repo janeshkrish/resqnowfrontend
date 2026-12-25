@@ -2,12 +2,13 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
+import { toast } from "sonner";
 import ActiveJob from "./ActiveJob";
 
 const capture = vi.hoisted(() => ({ mapProps: null as Record<string, unknown> | null }));
 const refreshActiveJob = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const activeJobState = vi.hoisted(() => ({ value: null as Record<string, unknown> | null }));
-const acceptance = vi.hoisted(() => ({ acceptJob: vi.fn(), acceptedJobId: null as string | null, pendingAcceptanceId: null as string | null, acceptanceMessage: null as string | null, retryAcceptance: vi.fn(), canRetryAcceptance: false }));
+const acceptance = vi.hoisted(() => ({ acceptJob: vi.fn(), acceptedJobId: null as string | null, clearAcceptedJobId: vi.fn(), pendingAcceptanceId: null as string | null, acceptanceMessage: null as string | null, retryAcceptance: vi.fn(), canRetryAcceptance: false }));
 const assignedOffers = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock("@/lib/technicianJobOffer", () => ({ fetchTechnicianOffer: assignedOffers.fetch }));
 vi.mock("@/contexts/TechnicianJobContext", () => ({ useTechnicianJob: () => acceptance }));
@@ -162,6 +163,45 @@ describe("technician active-job navigation", () => {
       body: JSON.stringify({ requestId: 'request-42', intentId: 'intent-42', amountPaise: 55000, currency: 'INR', received: true }),
     })));
     await waitFor(() => expect(refreshActiveJob).toHaveBeenCalled());
+  });
+
+  const openJob = () => render(
+    <MemoryRouter initialEntries={["/technician/active-job/request-42"]}><Routes>
+      <Route path="/technician/active-job/:requestId" element={<ActiveJob />} />
+      <Route path="/technician/dashboard" element={<p>dashboard</p>} />
+    </Routes></MemoryRouter>,
+  );
+  const sentSteps = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/technician-status")).map(([, init]) => JSON.parse(String(init?.body)));
+
+  it("asks why before a job is handed to another technician, and sends the reason (T-11)", async () => {
+    openJob();
+    fireEvent.click(await screen.findByRole("button", { name: "I can’t continue this job" }));
+    expect(sentSteps()).toEqual([]);
+    const send = screen.getByRole("button", { name: "Give the job to another technician" });
+    expect(send).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "My vehicle broke down" }));
+    fireEvent.click(send);
+    expect(await screen.findByText("dashboard")).toBeInTheDocument();
+    expect(sentSteps()).toEqual([{ status: "cancelled", reason: "My vehicle broke down" }]);
+    expect(acceptance.clearAcceptedJobId).toHaveBeenCalled();
+  });
+
+  it("keeps the job when the server refuses to hand it over", async () => {
+    vi.mocked(fetch).mockResolvedValue({ ok: false, status: 409, json: async () => ({ code: "job_paid", error: "The customer has already paid. Call us." }) } as Response);
+    openJob();
+    fireEvent.click(await screen.findByRole("button", { name: "I can’t continue this job" }));
+    fireEvent.click(screen.getByRole("radio", { name: "My vehicle broke down" }));
+    fireEvent.click(screen.getByRole("button", { name: "Give the job to another technician" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The customer has already paid. Call us.", expect.objectContaining({ action: expect.objectContaining({ label: "Call" }) })));
+    expect(screen.queryByText("dashboard")).toBeNull();
+    expect(screen.getByRole("button", { name: "I can’t continue this job" })).toBeEnabled();
+  });
+
+  it("does not offer to give up a job whose work has started", async () => {
+    activeJobState.value = { ...activeJobState.value, status: "in-progress" };
+    openJob();
+    await screen.findByText("You earn");
+    expect(screen.queryByRole("button", { name: /can’t continue|Cancel Job/ })).toBeNull();
   });
 
   it("uses the promised earnings when celebrating completion", async () => {

@@ -39,7 +39,7 @@ const towing: Job = {
 
 /** Answers the API from one live job, and from the route the backend would calculate. */
 async function openActiveJob(page: Page, job: Job, route = { distanceKm: 3.4, durationMinutes: 9 }, dues = 15) {
-  const state = { job: { ...job } as Job | null, routeDown: false, eta: null as LiveEtaAnswer | null };
+  const state = { job: { ...job } as Job | null, routeDown: false, eta: null as LiveEtaAnswer | null, farAway: "" };
   /** Every time the page asked the backend for its ETA, and for which request. */
   const etaRequests: string[] = [];
   const calls: Call[] = [];
@@ -83,7 +83,14 @@ async function openActiveJob(page: Page, job: Job, route = { distanceKm: 3.4, du
     if (path === "/api/technicians/me/location") return reply(200, { success: true });
     if (request.method() === "PATCH" && /^\/api\/service-requests\/\d+\/technician-status$/.test(path)) {
       // The customer still has to pay after the work is done.
-      const asked = String(request.postDataJSON()?.status);
+      const { status, reason, asksReason } = request.postDataJSON() as { status: string; reason?: string; asksReason?: boolean };
+      const asked = String(status);
+      // Marking an arrival from far away needs a reason (resqnowbackend/routes/service_requests.js).
+      if (state.farAway && asked === "arrived" && asksReason && !reason) return reply(409, { code: "too_far", needsReason: true, distanceMeters: 3400, error: state.farAway });
+      if (asked === "cancelled") {
+        state.job = null;
+        return reply(200, { success: true, status: "pending" });
+      }
       const next = asked === "completed" ? "payment_pending" : asked;
       if (state.job) state.job = { ...state.job, status: next, jobStatus: next };
       return reply(200, { success: true, status: next, request: { id: state.job?.id, amount: state.job?.amount } });
@@ -188,6 +195,55 @@ test("the job keeps its steps: start navigation, I've arrived, complete work, pa
   // It leaves by itself for the existing dashboard.
   await expect(page).toHaveURL(/\/technician\/dashboard$/, { timeout: 12_000 });
   await expect(page.getByRole("heading", { name: /Arun Kumar/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a technician who cannot go on hands the job over with a reason, and can change their mind first", async ({ page }) => {
+  await fakeSocketServer(page);
+  const { calls, errors } = await openActiveJob(page, lockout);
+  await page.goto("/technician/active-job/7201");
+  const stop = page.getByRole("button", { name: "I can’t continue this job" });
+  await stop.click();
+  const ask = page.getByRole("dialog", { name: "Why can’t you continue?" });
+  await expect(ask).toContainText("The job goes to another technician now.");
+  await expect(ask.getByRole("button", { name: "Give the job to another technician" })).toBeDisabled();
+  if (process.env.REQUEST_SHOTS_DIR) await page.screenshot({ path: `${process.env.REQUEST_SHOTS_DIR}/${test.info().project.name}-job-hand-over.png`, animations: "disabled" });
+  await ask.getByRole("button", { name: "Keep the job" }).click();
+  await expect(ask).toHaveCount(0);
+  expect(calls.filter((call) => call.path.endsWith("/technician-status"))).toEqual([]);
+
+  await stop.click();
+  await ask.getByRole("radio", { name: "My vehicle broke down" }).click();
+  await ask.getByRole("button", { name: "Give the job to another technician" }).click();
+  await expect(page).toHaveURL(/\/technician\/dashboard$/);
+  await expect(page.getByText("Other technicians are being asked now.")).toBeVisible();
+  expect(calls.filter((call) => call.path.endsWith("/technician-status")).map((call) => call.body)).toEqual([{ status: "cancelled", reason: "My vehicle broke down" }]);
+  expect(errors).toEqual([]);
+});
+
+test("an arrival marked from far away is not saved until the technician says why", async ({ page }) => {
+  await fakeSocketServer(page);
+  const { state, calls, errors } = await openActiveJob(page, { ...lockout, status: "en-route", jobStatus: "en-route" });
+  state.farAway = "You are 3.4 km from the pickup point. Go closer, or tell us why you are marking it now.";
+  await page.goto("/technician/active-job/7201");
+  const card = page.getByRole("region", { name: "Active job" });
+  await card.getByRole("button", { name: "I've arrived" }).click();
+  const ask = page.getByRole("dialog", { name: "You look far away" });
+  await expect(ask).toContainText("You are 3.4 km from the pickup point.");
+  if (process.env.REQUEST_SHOTS_DIR) await page.screenshot({ path: `${process.env.REQUEST_SHOTS_DIR}/${test.info().project.name}-job-too-far.png`, animations: "disabled" });
+  await ask.getByRole("button", { name: "Go closer first" }).click();
+  // The job is still on its way.
+  await expect(card.getByRole("button", { name: "I've arrived" })).toBeEnabled();
+
+  await card.getByRole("button", { name: "I've arrived" }).click();
+  await ask.getByRole("radio", { name: "Another reason" }).click();
+  await ask.getByLabel("Tell us in a few words").fill("The customer moved to the main road");
+  await ask.getByRole("button", { name: "Mark it now" }).click();
+  await expect(card.getByRole("button", { name: "Complete work" })).toBeVisible();
+  expect(calls.filter((call) => call.path.endsWith("/technician-status")).map((call) => call.body)).toEqual([
+    { status: "arrived", asksReason: true }, { status: "arrived", asksReason: true },
+    { status: "arrived", asksReason: true, reason: "The customer moved to the main road" },
+  ]);
   expect(errors).toEqual([]);
 });
 

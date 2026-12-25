@@ -22,6 +22,7 @@ import { tripTokenFromPath } from "@/lib/fleetTrips";
 import { FleetJobsGoToBoard } from "@/components/technician/app/FleetJobsGoToBoard";
 
 import PageLoading from "@/components/loading/PageLoading";
+import { WhilePlansAreSold } from "@/components/routing/WhilePlansAreSold";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import ScrollToTop from "@/components/ScrollToTop";
 import ThozhanVisits from "@/components/voice/ThozhanVisits";
@@ -296,7 +297,7 @@ const App = () => {
                               <Route path="service-summary/:serviceId" element={<ProtectedRoute><RequestTracking /></ProtectedRoute>} />
                               <Route path="settings" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="settings" />} phone={<Settings />} /></ProtectedRoute>} />
                               <Route path="profile" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="profile" />} phone={<Settings />} /></ProtectedRoute>} />
-                              <Route path="subscription" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="plans" />} phone={<Subscription />} /></ProtectedRoute>} />
+                              <Route path="subscription" element={<ProtectedRoute><WhilePlansAreSold><ByScreen desktop={<SiteAccount pane="plans" />} phone={<Subscription />} /></WhilePlansAreSold></ProtectedRoute>} />
                               <Route path="my-requests" element={<ProtectedRoute><ByScreen desktop={<SiteAccount pane="requests" />} phone={<MyRequests />} /></ProtectedRoute>} />
                               {/* Checklist #21: these addresses showed made-up updates and a "sent" message that went nowhere. */}
                               <Route path="notifications" element={<Navigate to="/my-requests" replace />} />

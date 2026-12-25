@@ -43,7 +43,7 @@ type Call = { method: string; path: string; body: unknown };
 // Shaped like a real technician login token: accepting a job reads the technician id from it.
 const TECHNICIAN_TOKEN = ["e30", Buffer.from(JSON.stringify({ type: "technician", id: 7 })).toString("base64url"), "e2e"].join(".");
 
-async function signInTechnician(page: Page, options: { onJob?: boolean } = {}) {
+async function signInTechnician(page: Page, options: { onJob?: boolean; openOffer?: boolean } = {}) {
   const errors: string[] = [];
   const calls: Call[] = [];
   let accepted = false;
@@ -66,6 +66,8 @@ async function signInTechnician(page: Page, options: { onJob?: boolean } = {}) {
       if (options.onJob) return reply(200, { id: "5900", requestId: "5900", status: "arrived", serviceType: "battery", customerName: "Ravi", address: "Gandhipuram" });
       return reply(200, null);
     }
+    // The offers this technician can still take: one was sent while the app was closed.
+    if (path === "/api/technicians/me/offers") return reply(200, { offers: options.openOffer && !accepted ? [{ requestId: "6101", offerId: "7101", serviceType: "flat-tyre", sentAt: new Date().toISOString(), expiresIn: 24 }] : [] });
     if (path === "/api/service-requests/6101/technician-offer") {
       // The offer lookup measures the distance itself and carries no travel time (routes/service_requests.js).
       return reply(200, { available: true, request: { ...offer, eta: undefined, distance: 2.4, locationDistance: "2.4 km", status: "pending", offer_status: "pending" } });
@@ -133,6 +135,22 @@ test.describe("web app", () => {
     expect(calls).toContainEqual({ method: "POST", path: "/api/jobs/accept", body: { jobId: "6101", offerId: "7101" } });
     expect(errors).toEqual([]);
   });
+
+  for (const path of ["/technician/dashboard", "/technician/earnings"]) {
+    test(`a request sent while the app was closed shows its card when the app opens: ${path}`, async ({ page }) => {
+      await fakeSocketServer(page);
+      const { errors, calls } = await signInTechnician(page, { openOffer: true });
+      await page.goto(path);
+      const card = page.getByRole("dialog");
+      await expect(card.getByRole("heading", { name: /flat tyre/i })).toBeVisible();
+      await expect(stripValue(card, "You earn")).toHaveText("₹350");
+      await expect(page.getByRole("dialog")).toHaveCount(1);
+      await slideToAccept(card);
+      await expect(page).toHaveURL(/\/technician\/active-job\/6101$/);
+      expect(calls).toContainEqual({ method: "POST", path: "/api/jobs/accept", body: { jobId: "6101", offerId: "7101" } });
+      expect(errors).toEqual([]);
+    });
+  }
 
   test("the request card rings the landline ring that ships with the app", async ({ page }) => {
     // Records what the page plays; a headless browser may refuse to make the sound itself.

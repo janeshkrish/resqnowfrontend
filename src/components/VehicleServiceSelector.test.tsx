@@ -1,5 +1,5 @@
 import DynamicPricingStep from "./technician/DynamicPricingStep";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch } from "@/lib/api";
@@ -256,7 +256,15 @@ describe('technician application preview', () => {
       fireEvent.change(city, { target: { value: 'Coimbatore' } });
       fireEvent.change(state, { target: { value: 'Tamil Nadu' } });
     }
-    if (locationEntry !== 'manual') {
+    if (locationEntry === 'manual') {
+      // Jobs go to the garages near the customer, so the shop needs its place on the map (T-55).
+      next();
+      expect(await screen.findByText(/Place your shop on the map: use GPS/)).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'What do you work on?' })).not.toBeInTheDocument();
+      // A tap on the map does it too, and leaves the typed address alone.
+      fireEvent.click(document.querySelector('.leaflet-container')!);
+      await waitFor(() => expect(screen.queryByText(/Place your shop on the map: use GPS/)).not.toBeInTheDocument());
+    } else {
       fireEvent.click(screen.getByRole('button', { name: 'Detect My Location (GPS)' }));
       if (addressLookupFailed) await screen.findByText(/could not fill in the address/);
       else await screen.findByDisplayValue(gpsAddress);
@@ -320,7 +328,7 @@ describe('technician application preview', () => {
       address: expectedAddress,
       region: 'Coimbatore',
       state: 'Tamil Nadu',
-      ...(locationEntry === 'manual' ? { latitude: null, longitude: null } : point),
+      ...(locationEntry === 'manual' ? { latitude: expect.any(Number), longitude: expect.any(Number) } : point),
     });
     scrollSpy.mockRestore();
   }, 15_000);

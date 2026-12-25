@@ -98,7 +98,7 @@ export function countEnabledVehicleTypes(vehicleTypes: unknown): number {
 export function countJobsDoneToday(orders: DashboardOrderRecord[], now = new Date()): number {
   return orders.filter((order) => {
     const status = normalizeTechnicianStatus(order?.status);
-    if (!["paid", "completed"].includes(status)) return false;
+    if (!["paid", "completed", "closed"].includes(status)) return false;
     const finished = toDate(order?.completed_at) || toDate(order?.updated_at);
     return Boolean(
       finished &&
@@ -115,9 +115,9 @@ export function buildOrderOverviewCounts(orders: DashboardOrderRecord[]): OrderO
       const status = normalizeTechnicianStatus(order?.status);
       if (status === "pending") summary.newOrders += 1;
       else if (status === "assigned") summary.assigned += 1;
-      else if (["accepted", "arrived"].includes(status)) summary.acknowledged += 1;
-      else if (["en-route", "in-progress", "payment_pending"].includes(status)) summary.inProgress += 1;
-      else if (["paid", "completed"].includes(status)) summary.completed += 1;
+      else if (["accepted", "arrived", "arrived_pickup"].includes(status)) summary.acknowledged += 1;
+      else if (["en-route", "en_route_pickup", "vehicle_loaded", "enroute_drop", "arrived_drop", "service_completed", "in-progress", "payment_pending"].includes(status)) summary.inProgress += 1;
+      else if (["paid", "completed", "closed"].includes(status)) summary.completed += 1;
       return summary;
     },
     {

@@ -11,6 +11,7 @@ import { filterSignupPricing, getSelectedSignupVehicleTypes, getSignupPricingErr
 import { applicationStatus, approveTechnician, getPriceMedians, getPricingTemplate, getTechnicianApprovalAudit, getTechnicianProfile, getTechnicianServicePricing, listApplications, listJoinRequests, rejectTechnician, type ApplicationStatus } from "../api/portalApi";
 import { JoinRequestDetail, JoinRequestItem } from "../JoinRequest";
 import { ago, dateLong, dayAndTime, initials, rupees } from "../format";
+import { ShopPinDialog } from "../ShopPin";
 import { Btn, Dialog, Empty, ErrorState, Icon, Loading, Note, Pill, usePortalHeader } from "../ui";
 
 // People who want to join as technicians: check, call, then decide. Two kinds stand together here: the short
@@ -139,6 +140,7 @@ function Detail({ row, onDone, nextId }: { row: Applicant; onDone: (nextId: Reco
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [asking, setAsking] = useState(false);
+  const [pinning, setPinning] = useState(false);
   const [error, setError] = useState("");
 
   const docs = json<Record<string, string>>(row.documents, {});
@@ -187,6 +189,8 @@ function Detail({ row, onDone, nextId }: { row: Applicant; onDone: (nextId: Reco
   const decided = (Array.isArray(audit.data) ? audit.data : []) as { action: string; reason: string | null; admin_email: string | null; created_at: string }[];
 
   const decide = async (kind: "approve" | "reject") => {
+    // Jobs could never reach a garage without a place on the map; the server refuses it as well (T-55).
+    if (kind === "approve" && !pinned) { setPinning(true); return; }
     if (kind === "reject" && !note.trim()) { setError("Write the reason first. It is sent to the applicant."); return; }
     setBusy(kind);
     setError("");
@@ -252,6 +256,7 @@ function Detail({ row, onDone, nextId }: { row: Applicant; onDone: (nextId: Reco
           {high.length ? <Note tone="warn"><b>{high.length} price{high.length === 1 ? " is" : "s are"} more than 15% above</b> the city usual, for example the {high[0].service.toLowerCase()} {high[0].what.toLowerCase()} for {high[0].for} ({high[0].above}% above). Worth asking before approving.</Note> : null}
         </div>
       </div>
+      {status === "pending" && !pinned ? <div style={{ padding: "0 20px 12px" }}><Note tone="warn" icon="location_off"><b>No shop location.</b> Jobs cannot reach them until the shop has a place on the map, so set it before you approve. <button type="button" className="ap-link" onClick={() => setPinning(true)}>Set the shop pin</button></Note></div> : null}
       {error ? <div style={{ padding: "0 20px 12px" }}><Note tone="bad" icon="error">{error}</Note></div> : null}
       {status === "pending" ? (
         <div className="pp-dfoot">
@@ -266,6 +271,7 @@ function Detail({ row, onDone, nextId }: { row: Applicant; onDone: (nextId: Reco
           {status === "approved" ? <Link className="ap-btn is-dark" to={`/admin/technicians/${row.id}?tab=profile`}><Icon name="open_in_new" />Open their record</Link> : null}
         </div>
       )}
+      {pinning ? <ShopPinDialog technician={{ id, name: text(row.name), phone: text(row.phone), address: text(row.address), locality: text(row.locality), district: text(row.district), state: text(row.state) }} onClose={() => setPinning(false)} /> : null}
       {asking ? <AskDialog row={row} missing={[aadhaar.length !== 12 ? "your 12-digit Aadhaar number" : "", photos < 4 ? `shop photos (${4 - photos} missing)` : "", !text(row.gst_number) ? "your GST certificate, if you have one" : ""].filter(Boolean)} onClose={() => setAsking(false)} /> : null}
     </section>
   );

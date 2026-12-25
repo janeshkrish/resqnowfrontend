@@ -49,14 +49,14 @@ export function TechBack({ to, onClick }: { to?: string; onClick?: () => void })
     : <button type="button" className="tp-back tp-press" onClick={onClick}>{inner}</button>;
 }
 
-/** A sheet that rises from the bottom on phones and sits in the middle on larger screens. */
-export function TechSheet({ open, onClose, title, sub, children }: { open: boolean; onClose: () => void; title: string; sub?: string; children: ReactNode }) {
+/** A sheet that rises from the bottom on phones and sits in the middle on larger screens. `over` puts it above full-screen navigation. */
+export function TechSheet({ open, onClose, title, sub, over = false, children }: { open: boolean; onClose: () => void; title: string; sub?: string; over?: boolean; children: ReactNode }) {
   const { lang } = useTechText();
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="tp-sheet-scrim" />
-        <Dialog.Content className="tp-sheet" lang={lang} aria-describedby={undefined}>
+        <Dialog.Overlay className={cn("tp-sheet-scrim", over && "is-over")} />
+        <Dialog.Content className={cn("tp-sheet", over && "is-over")} lang={lang} aria-describedby={undefined}>
           <div className="tp-grab" aria-hidden="true" />
           <Dialog.Title className="tp-sheet-title tp-pj">{title}</Dialog.Title>
           {sub ? <p className="tp-sheet-sub">{sub}</p> : null}

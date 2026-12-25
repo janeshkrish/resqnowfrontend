@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { MapPin, AlertCircle, Search, Store } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { apiUrl } from "@/lib/api";
@@ -75,6 +75,12 @@ const LocationMarker = ({ position, onDragEnd }: { position: { lat: number, lng:
             <Popup>Your Location</Popup>
         </Marker>
     );
+};
+
+/** Without GPS or a search result, a tap on the map places the pin. */
+const MapTap = ({ onTap }: { onTap: (lat: number, lng: number) => void }) => {
+    useMapEvents({ click: (event) => onTap(event.latlng.lat, event.latlng.lng) });
+    return null;
 };
 
 const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected, defaultLocation }) => {
@@ -254,6 +260,7 @@ const LocationDetector: React.FC<LocationDetectorProps> = ({ onLocationDetected,
                             attribution={TOMTOM_ATTRIBUTION}
                             url={tomTomTileUrl()}
                         />
+                        <MapTap onTap={handleMarkerDragEnd} />
                         <LocationMarker position={markerPosition} onDragEnd={handleMarkerDragEnd} />
                     </MapContainer>
                 </div>

@@ -5,6 +5,7 @@ import "./styles/company.css";
 import { LoadingLine } from "@/components/loading/LoadingLine";
 import PageLoading from "@/components/loading/PageLoading";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePlansOnSale } from "@/hooks/usePricingConfig";
 import { isThozhanPath } from "@/hooks/useThozhanVisit";
 import { isLiveMapPath } from "@/lib/appShellRoutes";
 import { Footer } from "./Footer";
@@ -24,6 +25,11 @@ type Menu = "" | "platform" | "solutions" | "company" | "account";
 const item = (path: string, title: string, text: string) => <Link to={path}>{title}<span>{text}</span></Link>;
 const middle = { left: "50%", marginLeft: -94, top: 6 };
 
+/** Only while the office sells a plan (T-06). */
+function PlansLink() {
+  return usePlansOnSale().plans.length ? <Link to={to.plans}>Subscription</Link> : null;
+}
+
 function AccountMenu({ open, toggle }: { open: boolean; toggle: () => void }) {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
@@ -39,7 +45,7 @@ function AccountMenu({ open, toggle }: { open: boolean; toggle: () => void }) {
           <Link to={to.requests}>My requests</Link>
           <Link to="/profile">Profile</Link>
           <Link to="/my-garage">My garage</Link>
-          <Link to="/subscription">Subscription</Link>
+          <PlansLink />
           <Link to="/settings">Settings</Link>
           <button type="button" onClick={async () => { await logout(); navigate(to.home); }}>Log out</button>
         </div>

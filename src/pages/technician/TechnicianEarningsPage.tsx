@@ -12,9 +12,15 @@ import { techDate, techDayLabel, techRupees, techServiceName, techTime, techWeek
 import type { TechTextKey } from "@/lib/technicianText";
 import { cn } from "@/lib/utils";
 
+/** Paid in the app and paid in cash. Null from a server that does not tell them apart. */
+type Split = { online: number; cash: number } | null;
+const readSplit = (online: unknown, cash: unknown): Split =>
+  online == null && cash == null ? null : { online: Number(online || 0), cash: Number(cash || 0) };
+
 interface EarningsHistoryPoint {
   date: string;
   amount: number;
+  split: Split;
 }
 
 interface WalletActivityRow {
@@ -47,7 +53,9 @@ interface WithdrawalRequestRow {
 
 type TechnicianFinancials = {
   today: number;
+  todaySplit: Split;
   total: number;
+  allSplit: Split;
   withdrawable_balance: number;
   total_paid_out: number;
   total_earnings: number;
@@ -77,7 +85,9 @@ const TechnicianEarningsPage = () => {
   const [withdrawals, setWithdrawals] = useState<WithdrawalRequestRow[]>([]);
   const [stats, setStats] = useState<TechnicianFinancials>({
     today: 0,
+    todaySplit: null,
     total: 0,
+    allSplit: null,
     withdrawable_balance: 0,
     total_paid_out: 0,
     total_earnings: 0,
@@ -108,6 +118,7 @@ const TechnicianEarningsPage = () => {
             earningsData.map((row: any) => ({
               date: String(row?.date || ""),
               amount: Number(row?.amount || 0),
+              split: readSplit(row?.online, row?.cash),
             }))
           );
         }
@@ -118,7 +129,9 @@ const TechnicianEarningsPage = () => {
         setStats((prev) => ({
           ...prev,
           today: Number(dashStats?.todayEarnings || 0),
+          todaySplit: readSplit(dashStats?.todayOnline, dashStats?.todayCash),
           total: Number(dashStats?.totalEarnings || 0),
+          allSplit: readSplit(dashStats?.onlineEarnings, dashStats?.cashEarnings),
         }));
       }
 
@@ -231,6 +244,16 @@ const TechnicianEarningsPage = () => {
     (total, request) => (NOT_GIVEN.includes(String(request.status || "").toLowerCase()) ? total + Number(request.amount || 0) : total),
     0
   );
+  const weekSplit = earningsHistory.length > 0 && earningsHistory.every((point) => point.split)
+    ? readSplit(earningsHistory.reduce((sum, point) => sum + (point.split?.online ?? 0), 0), earningsHistory.reduce((sum, point) => sum + (point.split?.cash ?? 0), 0))
+    : null;
+  /** One line of what was earned, with how much of it came online and how much in cash. */
+  const earnedRow = (label: string, amount: number, split: Split) => (
+    <div className="tp-row">
+      <span className="is-label">{label}{split && amount > 0 ? <small>{t("money.split", { online: techRupees(split.online), cash: techRupees(split.cash) })}</small> : null}</span>
+      <b>{techRupees(amount)}</b>
+    </div>
+  );
   const weekTotal = earningsHistory.reduce((total, point) => total + Number(point.amount || 0), 0);
   const tallest = Math.max(1, ...earningsHistory.map((point) => Number(point.amount || 0)));
   // The history runs oldest to newest and ends today.
@@ -291,12 +314,11 @@ const TechnicianEarningsPage = () => {
                 ))}
               </div>
             ) : null}
-            <div className="tp-row"><span className="is-label">{t("money.today")}</span><b>{techRupees(stats.today)}</b></div>
-            {earningsHistory.length > 0 ? (
-              <div className="tp-row"><span className="is-label">{t("money.week", { n: earningsHistory.length })}</span><b>{techRupees(weekTotal)}</b></div>
-            ) : null}
-            <div className="tp-row"><span className="is-label">{t("money.all")}</span><b>{techRupees(stats.total_earnings || stats.total)}</b></div>
+            {earnedRow(t("money.today"), stats.today, stats.todaySplit)}
+            {earningsHistory.length > 0 ? earnedRow(t("money.week", { n: earningsHistory.length }), weekTotal, weekSplit) : null}
+            {earnedRow(t("money.all"), stats.total_earnings || stats.total, stats.allSplit)}
           </div>
+          {stats.allSplit?.cash ? <p className="tp-fine">{t("money.cashNote")}</p> : null}
 
           <h2 className="tp-h2 tp-pj">{t("money.asked")}</h2>
           <div className="tp-list" data-testid="money-asked">

@@ -478,7 +478,7 @@
 .pp-check>div.is-off>.rq-symbol{color:#98A2B3}
 .pp-check>div.is-warn>.rq-symbol{color:#DC6803}
 .pp-check>div>span:nth-child(2){flex:1 1 auto;min-width:0}
-.pp-check>div>small{color:var(--faint);font-size:12px;font-weight:600;white-space:nowrap}
+.pp-check>div>small{max-width:62%;color:var(--faint);font-size:12px;font-weight:600;text-align:right}
 .pp-docs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .pp-docs>.ap-photo{height:64px}
 .pp-mini{display:grid;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #F2F4F7;color:var(--ink);font-size:12.5px;font-weight:700}

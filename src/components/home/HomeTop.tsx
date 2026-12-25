@@ -75,17 +75,6 @@ const BANNERS: Banner[] = [
     art: { src: "/images/vehicles/ev.webp", className: "rq-h-bn-art-ev" },
   },
   {
-    id: "smart-care",
-    kicker: "Smart Care · ₹99/month",
-    icon: "workspace_premium",
-    title: "Priority help, zero fees",
-    text: "Faster technician assignment.",
-    cta: "View plan",
-    to: "/subscription",
-    tone: "is-slate",
-    art: { src: "/images/vehicles/bike.webp", className: "rq-h-bn-art-bike" },
-  },
-  {
     id: "partner",
     kicker: "Partner with us",
     icon: "handshake",

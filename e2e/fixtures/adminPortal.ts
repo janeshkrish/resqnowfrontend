@@ -510,6 +510,10 @@ export async function openPortal(page: Page, path: string, { world = portalWorld
     }
     if (p === "/api/technicians/90/service-pricing") return reply(200, w.pricing.map((row) => ({ ...row, pricing_json: JSON.stringify(row.pricing_json) })));
     if (p === "/api/technicians/91/service-pricing") return reply(200, []);
+    if (p === "/api/technicians/91/profile" && method === "PUT") {
+      w.applicants = w.applicants.map((row) => (row.id === "91" ? { ...row, ...(body as object) } : row));
+      return reply(200, { success: true, id: "91" });
+    }
     if (/^\/api\/technicians\/\d+\/approval-audit$/.test(p) && !p.includes("/42/")) return reply(200, []);
     if (/^\/api\/technicians\/\d+\/(approve|reject)$/.test(p) && method === "PATCH") {
       const id = p.split("/")[3];

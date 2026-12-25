@@ -14,6 +14,7 @@ import { serviceArt } from "@/lib/services";
 import { techDayLabel, techRupees, techServiceName, techTime, useTechText } from "@/lib/technicianLanguage";
 import type { TechTextKey } from "@/lib/technicianText";
 import { buildOrderOverviewCounts, type DashboardOrderRecord } from "@/utils/technicianDashboard";
+import { normalizeTechnicianStatus, type TechnicianStatus } from "@/utils/technicianStatus";
 import { cn } from "@/lib/utils";
 
 type JobHistoryItem = {
@@ -42,13 +43,34 @@ async function fetchOpenJobs(signal?: AbortSignal): Promise<DashboardOrderRecord
     return Array.isArray(jobs) ? jobs : [];
 }
 
-// How a job's state reads at the end of its row. Any other state shows as the server names it.
-const STATE_LOOK: Record<string, { label: TechTextKey; icon: string; tone: string }> = {
-    completed: { label: "jobs.state.done", icon: "check_circle", tone: "is-ok" },
-    paid: { label: "jobs.state.done", icon: "check_circle", tone: "is-ok" },
+type StateLook = { label: TechTextKey; icon: string; tone: string };
+const DONE: StateLook = { label: "jobs.state.done", icon: "check_circle", tone: "is-ok" };
+const going = (label: TechTextKey, icon: string): StateLook => ({ label, icon, tone: "is-wait" });
+/** How a job's state reads at the end of its row: always in words, never the server's code (T-49). */
+const STATE_LOOK: Record<TechnicianStatus, StateLook> = {
+    completed: DONE,
+    paid: DONE,
+    closed: DONE,
     cancelled: { label: "jobs.state.cancelled", icon: "cancel", tone: "is-void" },
     rejected: { label: "jobs.state.rejected", icon: "block", tone: "is-off" },
-    "in-progress": { label: "jobs.state.working", icon: "build", tone: "is-wait" },
+    pending: going("jobs.new", "schedule"),
+    assigned: going("jobs.assigned", "schedule"),
+    accepted: going("jobs.accepted", "schedule"),
+    "en-route": going("road.status.en_route_pickup", "navigation"),
+    en_route_pickup: going("road.status.en_route_pickup", "navigation"),
+    arrived: going("road.status.arrived_pickup", "location_on"),
+    arrived_pickup: going("road.status.arrived_pickup", "location_on"),
+    vehicle_loaded: going("road.status.vehicle_loaded", "local_shipping"),
+    enroute_drop: going("road.status.enroute_drop", "local_shipping"),
+    arrived_drop: going("road.status.arrived_drop", "location_on"),
+    service_completed: going("road.status.service_completed", "build"),
+    "in-progress": going("jobs.state.working", "build"),
+    payment_pending: going("jobs.state.payment", "payments"),
+};
+/** The status helper turns a word it does not know into "pending"; such a job is simply under way. */
+const stateLook = (raw: string) => {
+    const state = normalizeTechnicianStatus(raw);
+    return state === "pending" && !["pending", "requested"].includes(raw) ? going("road.status.other", "build") : STATE_LOOK[state];
 };
 
 const TechnicianHistoryPage = () => {
@@ -154,7 +176,7 @@ const TechnicianHistoryPage = () => {
                         <div className="tp-list" style={day.label ? undefined : { marginTop: 14 }}>
                             {day.jobs.map((job) => {
                                 const status = String(job.status || "").toLowerCase();
-                                const look = STATE_LOOK[status];
+                                const look = stateLook(status);
                                 const art = serviceArt(job.service_type);
                                 const kind = String(job.vehicle_type || "");
                                 const vehicle = [kind ? kind[0].toUpperCase() + kind.slice(1) : "", job.vehicle_model].filter(Boolean).join(" · ");
@@ -171,9 +193,9 @@ const TechnicianHistoryPage = () => {
                                         </span>
                                         <span className="tp-end is-in">
                                             {amount ? <b>{techRupees(amount)}</b> : null}
-                                            <span className={cn("tp-state", look?.tone ?? "is-wait")}>
-                                                {look ? <MaterialSymbol name={look.icon} /> : null}
-                                                {look ? t(look.label) : job.status}
+                                            <span className={cn("tp-state", look.tone)}>
+                                                <MaterialSymbol name={look.icon} />
+                                                {t(look.label)}
                                             </span>
                                         </span>
                                     </div>

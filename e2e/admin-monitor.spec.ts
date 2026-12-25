@@ -238,6 +238,24 @@ test("Live requests: each job's live line, the day's numbers, tabs and search, a
   expect(errors).toEqual([]);
 });
 
+test("a search that found nobody says so and asks for the admin, instead of searching for ever (T-54)", async ({ page }) => {
+  const { w, socket, errors } = await openAdmin(page, "/admin/extended/requests");
+  const deepak = page.getByTestId("live-row-5503");
+  await expect(deepak).toContainText("Searching");
+  w.live = { ...w.live, requests: w.live.requests.map((r) => (r.id === 5503 ? { ...r, search: { ...r.search, declined: 1, expired: 2, pending: 0, endedAt: iso(-MIN) } } : r)) };
+  socket.send("admin:request_event", { requestId: 5503, eventType: "no_technician", status: "pending" });
+  await expect(deepak.locator(".am-chip")).toHaveText(/No technician found/);
+  await expect(deepak).toContainText("Search ended");
+  await expect(deepak).toContainText("offered to 3, nobody accepted");
+  await expect(deepak).not.toContainText("Searching");
+  await shot(page, "requests-search-ended");
+  await page.getByRole("tab", { name: /^Finding/ }).click();
+  await expect(deepak).toHaveCount(0);
+  await page.getByRole("tab", { name: /attention/i }).click();
+  await expect(deepak).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("Monitor: one job on its live map, the live feed moves the ETA, and the timeline takes notes", async ({ page }) => {
   const { w, socket, errors } = await openAdmin(page, "/admin/extended/requests");
   await page.getByTestId("live-row-5502").getByRole("button", { name: "Monitor" }).click();

@@ -433,7 +433,7 @@
 .cz-wait { min-height: 100vh; }
 .cz-going { position: fixed; inset: 0 0 auto; z-index: 80; }
 :where(.cz) .bad { margin-top: 8px; font-size: 15px; line-height: 1.4; font-weight: 500; color: var(--red); }
-.cz .bad.top { margin: 0; padding: 14px 18px; border-radius: 14px; background: #FBEBEE; }
+.cz .bad.top { display: block; margin: 0; padding: 14px 18px; border-radius: 14px; background: #FBEBEE; }
 .cz input[aria-invalid], .cz textarea[aria-invalid] { box-shadow: inset 0 0 0 2px var(--red); }
 .cz .btn:disabled { background: #8A93A5; box-shadow: none; cursor: default; }
 /* a link to a part of a page stops below the glass bar */

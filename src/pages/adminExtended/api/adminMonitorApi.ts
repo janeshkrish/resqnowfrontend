@@ -61,7 +61,11 @@ export type MonitorRequest = {
   arrivedAt: string | null;
   workStartedAt: string | null;
   completedAt: string | null;
-  search: { sent: number; declined: number; expired: number; pending: number; accepted: number; startedAt: string | null };
+  search: {
+    sent: number; declined: number; expired: number; pending: number; accepted: number; startedAt: string | null;
+    /** When the search gave up while nobody has the request yet; null while it still looks. */
+    endedAt?: string | null;
+  };
   alerts: MonitorAlert[];
   live: MonitorLive | null;
 };
@@ -87,6 +91,8 @@ export type TimelineItem = {
   description: string | null;
   actorType: string | null;
   actorId: string | null;
+  /** The admin's name, on what an admin did. */
+  by?: string | null;
   meta: Record<string, unknown>;
   source: "timeline" | "stored" | "offers" | "alerts" | "actions";
 };

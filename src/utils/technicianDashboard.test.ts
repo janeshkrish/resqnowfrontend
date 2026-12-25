@@ -17,8 +17,9 @@ describe("jobs done today", () => {
       { id: 1, status: "completed", completed_at: at(13, 10) },
       { id: 2, status: "paid", completed_at: at(13, 0, 1) },
       { id: 3, status: "completed", completed_at: at(12, 23, 59) },
+      { id: 4, status: "closed", completed_at: at(13, 11) },
     ];
-    expect(countJobsDoneToday(orders, now)).toBe(2);
+    expect(countJobsDoneToday(orders, now)).toBe(3);
   });
 
   it("uses the last update when a job has no finish time", () => {

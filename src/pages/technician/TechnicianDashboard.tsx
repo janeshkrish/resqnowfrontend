@@ -1,5 +1,5 @@
 import { loadRazorpay } from '@/lib/razorpayLoader';
-import React, { useEffect, useMemo, useState, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
 import { TechnicianJobModal, JobRequest } from "@/components/technician/TechnicianJobModal";
 import MaterialSymbol from "@/components/home/MaterialSymbol";
@@ -7,7 +7,9 @@ import { JobKeyStrip, JobLocationBox, JobSays, JobVehicleRow } from "@/component
 import { formatKm, formatMinutes, formatRupees, sentenceCase } from "@/lib/technicianJobCard";
 import { readJobDetails } from "@/lib/technicianJobDetails";
 import { fetchTechnicianOffer, offerDeadline, readOfferNumber } from "@/lib/technicianJobOffer";
-import { offerRequestId, onClosedJobOffer, onPushedJobOffer } from "@/lib/jobOfferEvents";
+import { announcePushedJobOffer, offerRequestId, onClosedJobOffer, onPushedJobOffer } from "@/lib/jobOfferEvents";
+import { canHandJobOver, jobStepBody, tooFarAsk, type ReasonAsk } from "@/lib/technicianJobSteps";
+import { useTechText } from "@/lib/technicianLanguage";
 import { JOB_ALERT_SOUND_URL } from "@/lib/jobAlertSound";
 import JobAlertsBanner from "@/components/technician/JobAlertsBanner";
 import { toast } from "sonner";
@@ -18,6 +20,7 @@ import TechnicianJobCompletion from "@/components/technician/TechnicianJobComple
 import io, { Socket } from "socket.io-client";
 import TechnicianJobMap from "@/components/technician/TechnicianJobMap";
 import CancelledJobCard, { CancelledJobDetails } from "@/components/technician/CancelledJobCard";
+import JobReasonSheet from "@/components/technician/JobReasonSheet";
 import { apiFetch, apiUrl, FRONTEND_ONLY_MODE, getRequiredApiBaseUrl, readJsonSafely } from "@/lib/api";
 import TechFleet from "@/components/technician/app/TechFleet";
 import TechHome from "@/components/technician/app/TechHome";
@@ -45,6 +48,7 @@ import { isTowingTechnician as isTowingTechnicianRole } from "@/utils/technician
 import { useTechnicianJob } from "@/contexts/TechnicianJobContext";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { pollWhileVisible, useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { useOpenJobOffers } from "@/hooks/useOpenJobOffers";
 import { getTowingAction } from "@/lib/towingActionState";
 import {
   getTechnicianActiveJobNavigation,
@@ -62,7 +66,7 @@ const TechnicianDashboard = () => {
   const { technician, isOnline, setIsOnline, isLoading } = useTechnicianAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [stats, setStats] = useState({ jobs: 0, earnings: 0, today: 0 });
+  const [stats, setStats] = useState<{ jobs: number; earnings: number; today: number; todayJobs?: number }>({ jobs: 0, earnings: 0, today: 0 });
   const [incomingJob, setIncomingJob] = useState<JobRequest | null>(null);
   const [incomingJobUnavailable, setIncomingJobUnavailable] = useState(false);
   const [incomingJobUnavailableMessage, setIncomingJobUnavailableMessage] = useState("This job has already been taken by another technician.");
@@ -72,6 +76,8 @@ const TechnicianDashboard = () => {
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [lastEarned, setLastEarned] = useState(0);
   const [isJobActionLoading, setIsJobActionLoading] = useState(false);
+  const [reasonAsk, setReasonAsk] = useState<ReasonAsk | null>(null);
+  const { t } = useTechText();
 
   const [jobHistory, setJobHistory] = useState<any[]>([]);
   const [earningsHistory, setEarningsHistory] = useState<any[]>([]);
@@ -532,7 +538,8 @@ const TechnicianDashboard = () => {
         setStats({
           jobs: statsData.completedJobs || 0,
           earnings: statsData.totalEarnings || 0,
-          today: statsData.todayEarnings || 0
+          today: statsData.todayEarnings || 0,
+          todayJobs: statsData.todayJobs,
         });
       }
 
@@ -573,6 +580,15 @@ const TechnicianDashboard = () => {
     if (technician) void fetchData();
   }, [technician, fetchData]);
   useLiveRefresh(fetchData, { enabled: Boolean(technician), live: socketLive, everyMs: 15_000, liveMs: 60_000 });
+
+  // The messages are read once the Messages page has shown them (T-20). If that is not saved, they simply stay new.
+  const markMessagesRead = useCallback((ids: string[]) => {
+    void apiFetch("/api/technicians/me/notifications/read", { method: "POST", technician: true, body: JSON.stringify({ ids }) })
+      .then((response) => {
+        if (response.ok) setNotifications((rows) => rows.map((row) => (ids.includes(String(row?.id)) ? { ...row, is_read: true } : row)));
+      })
+      .catch(() => {});
+  }, []);
 
   // Socket Effect
   useEffect(() => { // Start socket effect
@@ -917,6 +933,7 @@ const TechnicianDashboard = () => {
               jobs: statsData.completedJobs || 0,
               earnings: statsData.totalEarnings || 0,
               today: statsData.todayEarnings || 0,
+              todayJobs: statsData.todayJobs,
             });
           }
           if (historyRes.ok) {
@@ -1028,6 +1045,17 @@ const TechnicianDashboard = () => {
     };
   }, [technician?.id]);
 
+  // An offer that came while the app was closed, reloading or without signal (T-07).
+  useOpenJobOffers({
+    enabled: Boolean(technician?.id),
+    live: socketLive,
+    // A link that opens one job (a tapped alert) brings its own card.
+    busy: () => Boolean(
+      (incomingJobRef.current && !incomingJobUnavailable) || pendingAcceptanceRef.current
+        || new URLSearchParams(location.search).get("jobId") || (location.state as { jobId?: string } | null)?.jobId,
+    ),
+  });
+
   useEffect(() => {
     const trackedJobId = String(activeJob?.id || acceptedJobId || "").trim();
     if (!trackedJobId || cancelledJob || activeJob) return;
@@ -1078,7 +1106,7 @@ const TechnicianDashboard = () => {
   const updateJobStatus = async (
     status: string,
     jobId: string,
-    options?: { useAcceptEndpoint?: boolean; offerId?: string }
+    options?: { useAcceptEndpoint?: boolean; offerId?: string; reason?: string }
   ) => {
     try {
       const normalizedJobId = String(jobId || "").trim();
@@ -1094,7 +1122,7 @@ const TechnicianDashboard = () => {
         : `/api/service-requests/${encodeURIComponent(normalizedJobId)}/technician-status`;
 
       const method = useAcceptEndpoint ? 'POST' : 'PATCH';
-      const body = useAcceptEndpoint ? { jobId: normalizedJobId } : { status };
+      const body = useAcceptEndpoint ? { jobId: normalizedJobId } : jobStepBody(status, options?.reason);
 
       const res = await apiFetch(endpoint, {
         method,
@@ -1124,7 +1152,8 @@ const TechnicianDashboard = () => {
     } catch (e: any) {
       const statusCode = Number(e?.status || 0);
       // 409 on accept is handled by the caller so we can keep modal state visible and disabled.
-      if (status !== "accepted") {
+      // An arrival marked from far away is not a failure: the technician is asked why.
+      if (status !== "accepted" && e?.code !== "too_far") {
         toast.error(`Failed: ${e.message || "Unknown error"}`);
       }
       throw e;
@@ -1506,10 +1535,12 @@ const TechnicianDashboard = () => {
     }
   };
 
-  const handleStatusChange = async (newStatus: string) => {
+  const handleStatusChange = async (newStatus: string, reason?: string) => {
     if (!activeJob) return;
     try {
-      const data = await updateJobStatus(newStatus, activeJob.id);
+      setIsJobActionLoading(true);
+      const data = await updateJobStatus(newStatus, activeJob.id, { reason });
+      setReasonAsk(null);
       const resolvedStatus = normalizeTechnicianStatus(data?.status ?? newStatus);
       if (isTechnicianCompletionStatus(resolvedStatus)) {
         const earned = Number(data?.request?.technicianEstimatedEarning ?? data?.request?.technician_estimated_earning ?? activeJob?.technicianEstimatedEarning ?? activeJob?.technician_estimated_earning ?? activeJob?.estimatedEarnings ?? activeJob?.amount ?? data?.request?.amount ?? 0);
@@ -1521,11 +1552,35 @@ const TechnicianDashboard = () => {
         if (isOnline) startLocationTracking();
       } else {
         setActiveJob(prev => (prev ? { ...prev, status: resolvedStatus } : prev));
-        toast.success(`Status updated to: ${resolvedStatus}`);
+        toast.success(`Status updated to: ${formatTechnicianStatus(resolvedStatus)}`);
       }
     } catch (error) {
+      const failure = error as { code?: string; message?: string };
+      const farAway = tooFarAsk(newStatus, { code: failure?.code, error: failure?.message });
+      setReasonAsk(farAway);
+      if (farAway) return;
       console.error("Status update failed", error);
       toast.error(error instanceof Error && error.message ? error.message : "The status was not saved. Please try again.");
+    } finally {
+      setIsJobActionLoading(false);
+    }
+  };
+
+  /** The technician cannot go on: the job goes to another one, and this phone is free again (T-11). */
+  const handOverJob = async (reason: string) => {
+    if (!activeJob) return;
+    try {
+      setIsJobActionLoading(true);
+      await updateJobStatus("cancelled", activeJob.id, { reason });
+      setReasonAsk(null);
+      clearAcceptedJobId();
+      setActiveJob(null);
+      toast.success(t("why.handedOver"));
+      void fetchData();
+    } catch (error) {
+      console.error("The job was not handed over", error);
+    } finally {
+      setIsJobActionLoading(false);
     }
   };
 
@@ -1742,21 +1797,6 @@ const TechnicianDashboard = () => {
     return <Navigate to="/technician/verification" replace />;
   }
 
-  const handleCancelJob = async () => {
-    if (!activeJob) return;
-    if (!confirm("Are you sure you want to cancel this job? This logic will be recorded.")) return;
-    try {
-      await updateJobStatus("cancelled", activeJob.id);
-      toast.info("Job Cancelled");
-      clearAcceptedJobId();
-      setActiveJob(null);
-      stopLocationTracking();
-      if (isOnline) startLocationTracking();
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
   // Derived state for "Busy"
   const isBusy = Boolean(showActiveJobCard && !["completed", "closed", "cancelled", "rejected"].includes(activeJobStatus));
 
@@ -1912,7 +1952,7 @@ const TechnicianDashboard = () => {
           isOnline={isOnline}
           unread={unreadNotifications}
           todayEarnings={Number(stats.today || 0)}
-          jobsDoneToday={countJobsDoneToday(jobHistory)}
+          jobsDoneToday={stats.todayJobs ?? countJobsDoneToday(jobHistory)}
           points={pointsBalance}
           withdrawable={earningsBreakdown.withdrawable}
           jobsDone={Number(stats.jobs || 0)}
@@ -1940,7 +1980,7 @@ const TechnicianDashboard = () => {
         />
       ) : null}
 
-      {homeView === "messages" ? <TechMessages messages={notifications} onBack={closeHomeView} /> : null}
+      {homeView === "messages" ? <TechMessages messages={notifications} onBack={closeHomeView} onSeen={markMessagesRead} onOpenOffer={(requestId) => announcePushedJobOffer({ requestId })} /> : null}
 
       {homeView === "road" ? <TechRoad onBack={closeHomeView} onOpenTeam={() => openHomeView("team")} /> : null}
 
@@ -2097,7 +2137,7 @@ const TechnicianDashboard = () => {
                 )}
 
                 {activeJobIsTowing && activeJobTowingAction && !['pending', 'assigned'].includes(activeJobStatus) && !pendingAcceptanceId && (
-                  <button type="button" className="tj-cta" onClick={() => handleStatusChange(activeJobTowingAction.status)}>
+                  <button type="button" className="tj-cta" disabled={isJobActionLoading} onClick={() => handleStatusChange(activeJobTowingAction.status)}>
                     {sentenceCase(activeJobTowingAction.label)}
                   </button>
                 )}
@@ -2116,13 +2156,13 @@ const TechnicianDashboard = () => {
                 )}
 
                 {!activeJobIsTowing && activeJobStatus === 'en-route' && (
-                  <button type="button" className="tj-cta" onClick={() => handleStatusChange('in-progress')}>
-                    Arrived
+                  <button type="button" className="tj-cta" disabled={isJobActionLoading} onClick={() => handleStatusChange('arrived')}>
+                    I&apos;ve arrived
                   </button>
                 )}
 
-                {!activeJobIsTowing && activeJobStatus === 'in-progress' && (
-                  <button type="button" className="tj-cta is-dark" onClick={() => handleStatusChange('completed')}>
+                {!activeJobIsTowing && ['arrived', 'in-progress'].includes(activeJobStatus) && (
+                  <button type="button" className="tj-cta is-dark" disabled={isJobActionLoading} onClick={() => handleStatusChange('completed')}>
                     Complete work
                   </button>
                 )}
@@ -2140,11 +2180,25 @@ const TechnicianDashboard = () => {
                     Finish job
                   </button>
                 )}
+
+                {canHandJobOver(activeJobStatus) && !pendingAcceptanceId && (
+                  <button type="button" className="tj-ghost is-danger" disabled={isJobActionLoading} onClick={() => setReasonAsk({ kind: "hand-over" })}>
+                    <MaterialSymbol name="close" />
+                    {t("why.cannot")}
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </>
       ) : null}
+
+      <JobReasonSheet
+        ask={reasonAsk}
+        busy={isJobActionLoading}
+        onClose={() => setReasonAsk(null)}
+        onSend={(reason) => void (reasonAsk?.kind === "too-far" ? handleStatusChange(reasonAsk.status, reason) : handOverJob(reason))}
+      />
 
       <TechnicianJobModal
         isOpen={showJobModal && !!incomingJob}

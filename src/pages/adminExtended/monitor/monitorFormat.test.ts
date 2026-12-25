@@ -29,6 +29,24 @@ describe("admin monitor wording", () => {
     expect(line.sub).toBe("seen 8 s ago");
   });
 
+  it("a search that ended says so, needs attention, and its timer stops (T-54)", () => {
+    const looking = request({ phase: "finding", status: "pending", technician: null, live: null, acceptedAt: null, promisedAt: null });
+    expect(liveLine(looking, NOW).main).toBe("Searching 10:00");
+    expect(attentionOf(looking, NOW)).toBeNull();
+    expect(inTab(looking, "finding", NOW)).toBe(true);
+
+    const ended = { ...looking, search: { ...looking.search, sent: 3, endedAt: at(-120_000) } };
+    expect(attentionOf(ended, NOW)).toEqual({ code: "no_technician", label: "No technician found", tone: "bad" });
+    expect(chipOf(ended, NOW).label).toBe("No technician found");
+    expect(liveLine(ended, NOW).main).toMatch(/^Search ended \d/);
+    expect(liveLine(ended, NOW + 600_000).main).toBe(liveLine(ended, NOW).main);
+    expect(liveLine(ended, NOW).sub).toBe("offered to 3, nobody accepted");
+    expect(inTab(ended, "attention", NOW)).toBe(true);
+    expect(inTab(ended, "finding", NOW)).toBe(false);
+    // Taken after all: an old end time no longer counts.
+    expect(attentionOf({ ...request(), search: ended.search }, NOW)).toBeNull();
+  });
+
   it("a fleet job is its driver's: named, and never placed by the driver before them", () => {
     const fleet = { company: "Sri Murugan Towing", driverSent: true, driverName: "Kumar S", vehicleNumber: "TN37TR1002", sentAt: at(-300_000) };
     expect(doerName(request({ fleet }))).toBe("Kumar S");

@@ -1,5 +1,6 @@
 
 import { useState, useRef, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { MessageCircle, HelpCircle, Send, X } from "lucide-react";
@@ -8,14 +9,20 @@ import { apiFetch } from "@/lib/api";
 type Message = {
   sender: "user" | "bot";
   text: string;
+  /** A page of the app that belongs to the answer, such as My requests (T-22). */
+  link?: string;
 };
+
+/** Only a page of this app: never an address of another site. */
+const appPage = (link: unknown) => (typeof link === "string" && /^\/(?![/\\])/.test(link) ? link : undefined);
+const LINK_NAMES: Record<string, string> = { "/my-requests": "Open my requests" };
 
 const Chatbot = () => {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       sender: "bot",
-      text: "Hi there! 👋 I'm ResQBot. I can help with services, pricing, tracking, or subscriptions. How can I assist you?",
+      text: "Hi there! 👋 I'm ResQBot. I can help with services, prices, or tracking your request. How can I assist you?",
     },
   ]);
   const [input, setInput] = useState("");
@@ -68,7 +75,7 @@ const Chatbot = () => {
 
       if (!response.ok) throw new Error(data.error || "Failed to get response");
 
-      setMessages((prev) => [...prev, { sender: "bot", text: data.text }]);
+      setMessages((prev) => [...prev, { sender: "bot", text: data.text, link: appPage(data.link) }]);
 
     } catch (error) {
       console.error("Chat Error:", error);
@@ -131,6 +138,7 @@ const Chatbot = () => {
                     }`}
                 >
                   {m.text}
+                  {m.link ? <Link to={m.link} onClick={() => setOpen(false)} className="mt-3 flex min-h-11 items-center justify-center rounded-full bg-red-600 px-4 font-semibold text-white hover:bg-red-700">{LINK_NAMES[m.link] ?? "Open this page"}</Link> : null}
                 </div>
               </div>
             ))}

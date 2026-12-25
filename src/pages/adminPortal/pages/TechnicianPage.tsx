@@ -205,7 +205,7 @@ function ProfileTab({ technicianId, profile, onDelete }: { technicianId: RecordI
           <div className="ap-field"><textarea aria-label="New note" placeholder="Write a note for the team" value={note} onChange={(event) => setNote(event.target.value)} /></div>
           <div className="ap-row"><span className="ap-grow" /><Btn size="sm" icon="add" disabled={!note.trim() || saving} onClick={() => void saveNote()}>Save note</Btn></div>
           <div className="pp-notes">
-            {(notes.data || []).filter((row) => row.noteType !== "visibility").slice(0, 6).map((row) => <div key={row.id}><b>{row.adminId} · {day(row.createdAt)}</b>{row.note}</div>)}
+            {(notes.data || []).filter((row) => row.noteType !== "visibility").slice(0, 6).map((row) => <div key={row.id}><b>{row.by || "Admin"} · {day(row.createdAt)}</b>{row.note}</div>)}
           </div>
         </Card>
         <Card>

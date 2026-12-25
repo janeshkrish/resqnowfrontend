@@ -82,7 +82,7 @@ export default function RequestsPage() {
       }
       const head = ["Request", "Created", "Status", "Service", "Vehicle", "Area", "Customer", "Technician", "Promised", "Arrived", "Late minutes", "Work minutes", "Fare", "ResQNow margin", "Payment", "Payment state", "Refunded", "Priority"];
       const lines = [head.join(",")].concat(rows.map((row) => [
-        row.id, row.createdAt, statusOf(row.phase, row.status).label, service(row.service), row.vehicleModel || row.vehicleType, row.area, row.customer?.name, row.technician?.name,
+        row.id, row.createdAt, statusOf(row.phase, row.status, row.searchEndedAt).label, service(row.service), row.vehicleModel || row.vehicleType, row.area, row.customer?.name, row.technician?.name,
         row.promisedAt, row.arrivedAt, row.lateMinutes, row.workMinutes, row.fare, row.margin, paymentMethod(row.payment.method), row.payment.state, row.payment.refunded, row.priority,
       ].map(csvCell).join(",")));
       const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
@@ -121,7 +121,7 @@ export default function RequestsPage() {
           head={["Request", "Customer", "Service and area", "Technician", "Arrived", "Work", "Fare", "Payment", "Status", ""]}
           foot={<><span>{(data.page - 1) * data.limit + 1}–{Math.min(data.total, data.page * data.limit)} of {data.total} in {range}</span><Pager page={data.page} totalPages={data.totalPages} onPage={setPage} /></>}>
           {data.rows.map((row) => {
-            const state = statusOf(row.phase, row.status);
+            const state = statusOf(row.phase, row.status, row.searchEndedAt);
             const pay = paymentPill(row);
             return (
               <Row key={row.id} cols={COLS} selected={openId != null && String(openId) === String(row.id)} label={`Request ${shortId(row.id)}`} onClick={() => navigate(`/admin/requests/${row.id}`)}>

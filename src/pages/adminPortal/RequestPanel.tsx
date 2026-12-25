@@ -19,22 +19,23 @@ import { shortId, type RecordId } from "@/lib/recordId";
 type Tab = "story" | "dispatch" | "payment";
 const LIVE_DONE = new Set(["done", "cancelled"]);
 
-export function statusOf(phase: string, status: string): { label: string; tone: Tone } {
+/** `searchEndedAt`: the search gave up and nobody has the request yet (T-54). */
+export function statusOf(phase: string, status: string, searchEndedAt?: string | null): { label: string; tone: Tone } {
   if (phase === "done") return { label: "Completed", tone: "ok" };
   if (phase === "cancelled") return { label: "Cancelled", tone: "" };
   if (phase === "payment_due") return { label: "Payment due", tone: "warn" };
-  if (phase === "finding" || phase === "offered") return { label: "Finding", tone: "hot" };
+  if (phase === "finding" || phase === "offered") return searchEndedAt ? { label: "No technician found", tone: "bad" } : { label: "Finding", tone: "hot" };
   if (phase === "arrived" || phase === "working" || phase === "towing") return { label: "Working", tone: "go" };
   return { label: status === "assigned" ? "Assigned" : "On the way", tone: "go" };
 }
 
 function storyOf(items: MonitorItem[]): TimelineItem[] {
   return items.filter((item) => item.kind !== "admin_note").map((item) => {
-    const tone: TimelineItem["tone"] = item.kind === "alert" ? "warn" : item.kind === "cancelled" ? "bad" : ["completed", "work_done", "payment_completed", "paid"].includes(item.kind) ? "ok" : item.kind === "admin_action" || item.source === "actions" ? "note" : "";
+    const tone: TimelineItem["tone"] = item.kind === "alert" ? "warn" : item.kind === "cancelled" || item.kind === "no_technician" ? "bad" : ["completed", "work_done", "payment_completed", "paid"].includes(item.kind) ? "ok" : item.kind === "admin_action" || item.source === "actions" ? "note" : "";
     let sub = item.description || "";
     if (item.kind === "offer") sub = ({ accepted: "Accepted", declined: "Declined", expired: "Missed · time ran out", pending: "Waiting for an answer" } as Record<string, string>)[String(item.meta.result)] || String(item.meta.result || "");
     if (item.kind === "accepted" && typeof item.meta.promisedAt === "string") sub = [sub, `Promised by ${clock(item.meta.promisedAt)}`].filter(Boolean).join(" · ");
-    if (item.actorType === "admin" && item.actorId) sub = [sub, `by ${item.actorId}`].filter(Boolean).join(" · ");
+    if (item.actorType === "admin") sub = [sub, `by ${item.by || "Admin"}`].filter(Boolean).join(" · ");
     return { time: clock(item.at), tone, title: item.title, sub };
   });
 }
@@ -70,7 +71,7 @@ export default function RequestPanel({ requestId, onClose, initialTab = "story" 
   if (!r) return <Panel label={`Request ${requestId}`} title={`#${shortId(requestId)}`} onClose={onClose} testId="request-panel"><div className="ap-pcol"><Loading height={360} label="Loading the request" /></div></Panel>;
 
   const live = !LIVE_DONE.has(r.phase);
-  const state = statusOf(r.phase, r.status);
+  const state = statusOf(r.phase, r.status, r.search.endedAt);
   const high = d?.request.priority === "High";
   const paid = wasPaid(r.bill.paymentStatus || r.paymentStatus);
   const vehicle = [d?.vehicle.model || r.vehicleModel, d?.vehicle.number].filter(Boolean).join(" · ");
@@ -198,7 +199,7 @@ function Story({ r, d, onNote }: { r: ReplayDetail; d: RequestDetails | undefine
             </div>
           ) : <p className="ap-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>None sent</p>}
           <p className="ap-cap">Notes</p>
-          {notes.map((item, index) => <div key={index} className="rq-noteby"><b>{item.actorId || "Admin"} · {clock(item.at)}</b>{item.description}</div>)}
+          {notes.map((item, index) => <div key={index} className="rq-noteby"><b>{item.by || "Admin"} · {clock(item.at)}</b>{item.description}</div>)}
           {d?.customer.notes ? <div className="rq-noteby"><b>From the customer</b>{d.customer.notes}</div> : null}
           <div className="ap-field"><textarea aria-label="New note" placeholder="Write a note for the team" value={note} onChange={(event) => setNote(event.target.value)} /></div>
           <div className="ap-row" style={{ justifyContent: "flex-end" }}><Btn size="sm" icon="edit_note" disabled={!note.trim() || saving} onClick={() => void save()}>{saving ? "Saving…" : "Add note"}</Btn></div>

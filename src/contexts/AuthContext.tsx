@@ -25,6 +25,8 @@ interface AuthContextType {
   register: (name: string, email: string, password: string) => Promise<any>;
   verifyOtp: (email: string, otp: string, name: string, password: string) => Promise<any>;
   logout: () => Promise<void>;
+  /** Forgets the customer on this device without leaving the page: the server has already ended the account. */
+  endSession: () => void;
   updateProfile: (data: Partial<UserProfile>) => Promise<void>;
   refreshUser: () => Promise<UserProfile | null>;
 }
@@ -41,6 +43,7 @@ const AuthContext = createContext<AuthContextType>({
   register: async () => ({}),
   verifyOtp: async () => ({}),
   logout: async () => { },
+  endSession: () => { },
   updateProfile: async () => { },
   refreshUser: async () => null,
 });
@@ -280,6 +283,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const endSession = () => {
+    clearCustomerSession();
+    void forgetPushDevice("user");
+  };
+
   const updateProfile = async (data: Partial<UserProfile>) => {
     if (!user) return;
     const version = sessionVersion.current;
@@ -317,6 +325,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         verifyOtp,
         logout,
+        endSession,
         updateProfile,
         refreshUser,
       }}

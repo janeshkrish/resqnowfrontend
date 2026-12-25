@@ -79,6 +79,8 @@ const employees = [
 type Call = { method: string; path: string; body: unknown };
 type Options = {
   technician?: Record<string, unknown>;
+  /** Added to the numbers of the home and money pages. */
+  stats?: Record<string, unknown>;
   pendingDues?: number;
   notification?: NotificationPermission;
   language?: "ta" | "hi";
@@ -89,6 +91,7 @@ async function signIn(page: Page, options: Options = {}) {
   if (!baseURL) throw new Error("Technician session fixture requires the configured app origin");
   const errors: string[] = [];
   const calls: Call[] = [];
+  let messages = notifications;
   const technician = { ...TECHNICIAN, technician_id: "RQT-0007", rating: 4.7, upi_id: "arun@upi", address: "14 Gandhipuram, Coimbatore", service_area_range: 10, experience: 6, ...options.technician };
   const settings = {
     appearance: { theme: "light" },
@@ -130,11 +133,15 @@ async function signIn(page: Page, options: Options = {}) {
 
     if (path === "/api/technicians/me") return reply(200, { ...technician, is_active: online });
     if (path === "/api/technicians/me/active-job" || path === "/api/technician/active-job/7") return reply(200, null);
-    if (path === "/api/technicians/dashboard-stats") return reply(200, { totalEarnings: 12840, withdrawableBalance: 3120, totalPaidOut: 9220, completedJobs: 38, todayEarnings: 494 });
+    if (path === "/api/technicians/dashboard-stats") return reply(200, { totalEarnings: 12840, withdrawableBalance: 3120, totalPaidOut: 9220, completedJobs: 38, todayEarnings: 494, ...options.stats });
     if (path === "/api/technicians/requests") return reply(200, requests);
     if (path === "/api/technicians/earnings-history") return reply(200, earningsHistory);
     if (path === "/api/technicians/me/reviews") return reply(200, reviews);
-    if (path === "/api/technicians/me/notifications") return reply(200, notifications);
+    if (path === "/api/technicians/me/notifications") return reply(200, messages);
+    if (path === "/api/technicians/me/notifications/read") {
+      messages = messages.map((message) => ((body as { ids: string[] }).ids.includes(message.id) ? { ...message, is_read: true } : message));
+      return reply(200, { success: true });
+    }
     if (path === "/api/technicians/me/financials") return reply(200, { total_earnings: 12840, pending_dues: dues });
     if (path === "/api/technicians/me/wallet") return reply(200, wallet);
     if (path === "/api/technicians/jobs/history") return reply(200, history);
@@ -325,7 +332,7 @@ test.describe("technician app", () => {
 
   test("messages: the bell opens them, new ones first, and Back returns home", async ({ page }) => {
     await fakeSocketServer(page);
-    const { errors } = await signIn(page);
+    const { errors, calls } = await signIn(page);
     await page.goto("/technician/dashboard");
     await page.getByRole("button", { name: "Messages, 1 new" }).click();
     await expect(page).toHaveURL(/\/technician\/dashboard\?view=messages$/);
@@ -338,7 +345,10 @@ test.describe("technician app", () => {
     await shot(page, "messages");
     await expect(page.getByTestId("technician-home")).toHaveCount(0);
 
+    // Opening the page reads them: only the new one is sent, and the bell stops counting it (T-20).
+    await expect.poll(() => calls.filter((call) => call.path === "/api/technicians/me/notifications/read").map((call) => call.body)).toEqual([{ ids: ["n1"] }]);
     await messages.getByRole("button", { name: "Back" }).click();
+    await expect(page.getByRole("button", { name: "Messages", exact: true })).toBeVisible();
     await expect(page.getByTestId("technician-home")).toBeVisible();
     await expect(page).toHaveURL(/\/technician\/dashboard$/);
     expect(errors).toEqual([]);
@@ -364,6 +374,21 @@ test.describe("technician app", () => {
     await expect.poll(() => calls.filter((call) => call.path === "/api/technicians/me/pay-dues/order").length).toBe(1);
     // The server says nothing is owed any more: the note goes.
     await expect(fee).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("money: what was paid online and what came as cash are shown apart", async ({ page }) => {
+    await fakeSocketServer(page);
+    const { errors } = await signIn(page, { stats: { onlineEarnings: 9000, cashEarnings: 3840, todayOnline: 315, todayCash: 179 } });
+    await page.goto("/technician/earnings");
+    const rows = page.getByTestId("money-earned").locator(".tp-row");
+    await expect(rows.nth(0)).toContainText("Online ₹315 · Cash ₹179");
+    await expect(rows.nth(2)).toContainText("Online ₹9,000 · Cash ₹3,840");
+    // The days have no such figures here: no guess is made for the week.
+    await expect(rows.nth(1)).not.toContainText("Cash");
+    await expect(page.getByTestId("technician-money")).toContainText("Customers gave you the cash themselves");
+    expect(await fitsWidth(page)).toBe(true);
+    await shot(page, "money-split");
     expect(errors).toEqual([]);
   });
 
@@ -403,6 +428,9 @@ test.describe("technician app", () => {
     // 620 + 890 + 710 + 269 + 442 + 449 + 494.
     await expect(earned.locator(".tp-row").nth(1)).toHaveText("Last 7 days₹3,874");
     await expect(earned.locator(".tp-row").nth(2)).toHaveText("All time₹12,840");
+
+    // The server did not say how it was paid, so nothing is claimed about it.
+    await expect(earned).not.toContainText("Cash ₹");
 
     const asked = page.getByTestId("money-asked").locator(".tp-row");
     await expect(asked).toHaveCount(3);

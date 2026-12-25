@@ -2495,7 +2495,6 @@
 .rq-h-bn-slide > .rq-h-bn { flex: 1 1 auto; }
 .rq-h-bn.is-photo { background: #FFFFFF; }
 .rq-h-bn.is-mint { background: #EDF6F3; }
-.rq-h-bn.is-slate { background: #F1F3F8; }
 .rq-h-bn.is-sand { background: #FBF4EC; }
 
 .rq-h-bn-photo {
@@ -2527,7 +2526,6 @@
 }
 
 .rq-h-bn-art-ev { right: -12px; bottom: 14px; height: 70px; }
-.rq-h-bn-art-bike { right: 2px; bottom: 12px; height: 92px; }
 .rq-h-bn-art-truck { right: -44px; bottom: 14px; height: 66px; }
 
 .rq-h-bn-title {
@@ -7669,6 +7667,7 @@ button.bl-offer:disabled { cursor: default; }
 .tp-big.is-plain:hover { border: 2px solid #D0D5DD; background: #FFFFFF; color: #283048; box-shadow: none; }
 .tp-big.is-red,
 .tp-big.is-red:hover { background: #B01F2A; color: #FFFFFF; box-shadow: 0 12px 22px -14px rgba(176, 31, 42, 0.9); }
+.tp-big.is-red:disabled { background: #E4E7EC; color: #98A2B3; box-shadow: none; }
 .tp-big.is-ink,
 .tp-big.is-ink:hover { background: #283048; color: #FFFFFF; box-shadow: none; }
 .tp-big.is-warn,
@@ -7784,6 +7783,7 @@ a.tp-row:hover { color: #283048; }
 .tp-val { flex-shrink: 0; color: #475467; font-size: 15px; font-weight: 700; }
 .tp-amounts .tp-row { min-height: 60px; }
 .tp-amounts .tp-row > span.is-label { font-size: 16px; font-weight: 700; }
+.tp-amounts .tp-row > span.is-label small { display: block; margin-top: 2px; color: #475467; font-size: 13.5px; line-height: 18px; font-weight: 600; }
 .tp-amounts .tp-row > b { margin-left: auto; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* The week, a bar for each day with its amount on top */
@@ -7919,6 +7919,9 @@ fieldset.tp-field { min-width: 0; padding: 0; border: 0; }
 /* Sheets: from the bottom on a phone, in the middle on a wide screen */
 .tp-sheet-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(16, 24, 40, 0.45); animation: rqgFadeIn 0.25s ease both; }
 .tp-sheet { position: fixed; right: 0; bottom: 0; left: 0; z-index: 71; max-height: calc(100dvh - 24px); box-sizing: border-box; padding: 10px 20px calc(env(safe-area-inset-bottom, 0px) + 22px); overflow-y: auto; border-radius: 28px 28px 0 0; background: #FFFFFF; color: #283048; font-family: "Manrope", "Noto Sans Tamil", "Noto Sans Devanagari", "Inter", system-ui, sans-serif; box-shadow: 0 -20px 40px -20px rgba(16, 24, 40, 0.4); animation: rqgSheetIn 0.38s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+/* Navigation fills the screen at 1000. */
+.tp-sheet-scrim.is-over { z-index: 1001; }
+.tp-sheet.is-over { z-index: 1002; }
 .tp-sheet:focus { outline: none; }
 .tp-grab { width: 40px; height: 5px; margin: 0 auto 16px; border-radius: 999px; background: #D0D5DD; }
 .tp-sheet-title { margin: 0; font-size: 24px; line-height: 30px; font-weight: 800; letter-spacing: -0.02em; }
@@ -8715,7 +8718,7 @@ a.lg-go { box-sizing: border-box; color: #FFFFFF; }
 .am-table { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--hair); border-radius: 18px; background: #FFFFFF; }
 .am-head, .am-row { display: grid; grid-template-columns: 136px minmax(170px, 1.1fr) minmax(150px, 0.9fr) minmax(220px, 1.6fr) 88px 150px; align-items: center; gap: 16px; padding: 0 18px; }
 .am-head { height: 40px; border-bottom: 1px solid var(--hair); background: #FAFBFC; color: var(--faint); font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.am-row { min-height: 70px; border-bottom: 1px solid #F2F4F7; }
+.am-row { min-height: 70px; padding-top: 9px; padding-bottom: 9px; box-sizing: border-box; border-bottom: 1px solid #F2F4F7; }
 .am-row:last-child { border-bottom: 0; }
 .am-row.is-risk { background: #FFFCF5; }
 .am-row.is-sel { background: #F6F7FB; box-shadow: inset 3px 0 0 var(--ink); }
@@ -8740,6 +8743,7 @@ a.lg-go { box-sizing: border-box; color: #FFFFFF; }
 .am-av .rq-symbol { font-size: 19px; }
 .am-live { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .am-live-top, .am-live-bot { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.am-live-top.is-wrap { flex-wrap: wrap; row-gap: 3px; }
 .am-live-txt { overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .am-live-bot > span { flex-shrink: 0; color: var(--faint); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 .am-chip { display: inline-flex; align-items: center; flex-shrink: 0; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; background: #F2F4F7; color: var(--ink); font-size: 12px; font-weight: 800; white-space: nowrap; }

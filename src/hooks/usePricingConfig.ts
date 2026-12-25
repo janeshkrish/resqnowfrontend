@@ -57,6 +57,7 @@ const DEFAULT_PRICING_CONFIG: PricingConfig = {
     "ev-charging": { car: 499, bike: 299, commercial: 899, ev: 299 },
     other: { car: 500, bike: 500, commercial: 500, ev: 500 },
   },
+  // Only the free plan: a paid one is shown when the server says it is on sale, never from here (T-06).
   subscription_plans: [
     {
       id: "free",
@@ -81,50 +82,6 @@ const DEFAULT_PRICING_CONFIG: PricingConfig = {
       recommended: false,
       active: true,
       display_order: 0,
-    },
-    {
-      id: "basic",
-      name: "SMART CARE",
-      amount: 99,
-      period: "per month",
-      description: "Save money. Get priority. Stay worry-free.",
-      features: [
-        "Everything in Free, plus:",
-        "Zero platform fee on all services",
-        "Faster technician assignment",
-        "Priority support during breakdowns",
-        "Service history & invoices",
-        "Exclusive offers & discounts",
-      ],
-      notIncluded: [],
-      idealFor: ["Daily commuters", "Students & office-goers", "Two-wheeler & car owners"],
-      footer: "One small fee. Big peace of mind.",
-      color: "blue",
-      recommended: true,
-      active: true,
-      display_order: 1,
-    },
-    {
-      id: "premium",
-      name: "TOTAL CARE",
-      amount: 149,
-      period: "per month",
-      description: "Maximum coverage. Zero stress.",
-      features: [
-        "Everything in Smart Care, plus:",
-        "Highest priority technician matching",
-        "Free or discounted emergency services",
-        "Extended service coverage (late night / peak hours)",
-        "Dedicated customer support",
-        "Family vehicle coverage (up to 2 vehicles)",
-      ],
-      notIncluded: [],
-      idealFor: [],
-      footer: "Subject to fair usage policy",
-      color: "purple",
-      recommended: false,
-      active: true,
-      display_order: 2,
     },
   ],
 };
@@ -234,4 +191,11 @@ export function usePricingConfig() {
     // The built-in figures only stand in until the server answers. Without this they counted as fresh and were kept.
     initialDataUpdatedAt: 0,
   });
+}
+
+/** The paid plans the office sells today. While there are none, the app shows no plan, no price and no promise (T-06). */
+export function usePlansOnSale() {
+  const { data, dataUpdatedAt, isError } = usePricingConfig();
+  const plans = (data?.subscription_plans ?? []).filter((plan) => plan.active !== false && Number(plan.amount) > 0);
+  return { plans, settled: dataUpdatedAt > 0 || isError };
 }

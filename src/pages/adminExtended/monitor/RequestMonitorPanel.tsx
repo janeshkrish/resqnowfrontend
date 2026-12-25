@@ -15,13 +15,13 @@ import {
 } from "../api/adminExtendedApi";
 import { addRequestNote, getRequestMonitor, type MonitorDetail, type TimelineItem } from "../api/adminMonitorApi";
 import { useAdminEvents, useNow, useRequestLive } from "./adminLive";
-import { ago, attentionOf, chipOf, clock, driverPoint, initials, minutesLabel, money, PHASE_LABEL, runningFor, service } from "./monitorFormat";
+import { ago, attentionOf, chipOf, clock, driverPoint, initials, minutesLabel, money, NO_TECHNICIAN, PHASE_LABEL, runningFor, searchEnded, service } from "./monitorFormat";
 import { shortId, type RecordId } from "@/lib/recordId";
 
 const ACTIVE = new Set(["accepted", "on_the_way", "arrived", "working", "towing"]);
 
 function timelineTone(item: TimelineItem) {
-  if (item.kind === "alert") return "is-warn";
+  if (item.kind === "alert" || item.kind === "no_technician") return "is-warn";
   if (item.kind === "cancelled" || item.kind === "declined") return "is-muted";
   if (item.kind === "offer") return item.meta.result === "accepted" ? "is-done" : "is-muted";
   return "is-done";
@@ -33,7 +33,7 @@ function timelineSub(item: TimelineItem) {
     return { pending: "Waiting for an answer", accepted: "Accepted", rejected: "Declined", expired: "Let it expire" }[result] || result;
   }
   if (item.kind === "accepted" && typeof item.meta.promisedAt === "string") return `Promised arrival ${clock(item.meta.promisedAt)}`;
-  if (item.kind === "admin_note" || item.kind === "admin_action") return [item.description, item.actorId ? `by ${item.actorId}` : null].filter(Boolean).join(" · ");
+  if (item.kind === "admin_note" || item.kind === "admin_action") return [item.description, `by ${item.by || "Admin"}`].filter(Boolean).join(" · ");
   if (item.actorType === "technician") return item.description || "By the technician";
   if (item.actorType === "user") return item.description || "By the customer";
   return item.description || (item.source === "stored" ? "From the request's stored times" : "");
@@ -111,7 +111,7 @@ export default function RequestMonitorPanel({ requestId, onClose }: { requestId:
     ? [
         active
           ? { label: "Arrives", value: arrivesAt != null ? clock(arrivesAt) : data.arrivedAt ? `Arrived ${clock(data.arrivedAt)}` : "—", cls: late != null && late > 0 ? "is-warn" : arrivesAt != null ? "is-ok" : "", sub: data.promisedAt ? `promised ${clock(data.promisedAt)}${late != null && late > 0 ? ` · ${late} min late` : ""}` : "no promise recorded" }
-          : { label: "Status", value: PHASE_LABEL[data.phase], cls: "", sub: `since ${clock(data.updatedAt)}` },
+          : searchEnded(data) ? { label: "Status", value: NO_TECHNICIAN, cls: "is-warn", sub: `since ${clock(data.search.endedAt)}` } : { label: "Status", value: PHASE_LABEL[data.phase], cls: "", sub: `since ${clock(data.updatedAt)}` },
         { label: "Distance left", value: distanceKm != null ? `${distanceKm} km` : "—", cls: "", sub: liveEta?.trafficAware || data.live?.trafficAware ? "live traffic" : data.live?.distanceSource === "straight" ? "straight line" : "" },
         { label: "Accepted in", value: acceptedIn != null ? (acceptedIn < 120 ? `${acceptedIn} s` : `${Math.round(acceptedIn / 60)} min`) : "—", cls: "", sub: data.search.sent ? `${data.search.sent} offer${data.search.sent === 1 ? "" : "s"} sent` : "" },
         { label: "Last GPS", value: point ? ago(point.at, now) ?? "—" : "—", cls: point && now - point.at > 120_000 ? "is-warn" : "", sub: point ? `${live.subscribed ? "live feed" : "stored"}${live.point?.speedKmh != null ? ` · ${live.point.speedKmh} km/h` : ""}` : "no position yet" },

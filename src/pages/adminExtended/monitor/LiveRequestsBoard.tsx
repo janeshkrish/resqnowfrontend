@@ -6,7 +6,7 @@ import { toast } from "@/components/ui/sonner";
 import { getLiveRequests, type MonitorRequest } from "../api/adminMonitorApi";
 import { useAdminEvents, useNow, useWatchList, WATCH_LIMIT } from "./adminLive";
 import {
-  TABS, attentionOf, chipOf, dayAndTime, doerName, fleetLine, inTab, initials, liveLine, money, service, servicePicture, stepClasses, type TabKey,
+  TABS, attentionOf, chipOf, dayAndTime, doerName, fleetLine, inTab, initials, liveLine, money, searchEnded, service, servicePicture, stepClasses, type TabKey,
 } from "./monitorFormat";
 import RequestMonitorPanel from "./RequestMonitorPanel";
 import { shortId, type RecordId } from "@/lib/recordId";
@@ -46,9 +46,9 @@ function Row({ request, now, pinned, selected, onPin, onOpen }: { request: Monit
         </div>
       </div>
       <div className="am-tech">
-        <span className={`am-av${finding ? " is-find" : ""}`}>{finding ? <MaterialSymbol name="radar" /> : fleet ? <MaterialSymbol name="local_shipping" /> : initials(request.technician?.name)}</span>
+        <span className={`am-av${finding ? " is-find" : ""}`}>{finding ? <MaterialSymbol name={searchEnded(request) ? "block" : "radar"} /> : fleet ? <MaterialSymbol name="local_shipping" /> : initials(request.technician?.name)}</span>
         <div>
-          <b className={fleet && !fleet.driverSent ? "is-warn" : undefined}>{finding ? "Finding a technician" : fleet && !fleet.driverSent ? "No driver yet" : doerName(request) || "—"}</b>
+          <b className={(fleet && !fleet.driverSent) || searchEnded(request) ? "is-warn" : undefined}>{finding ? (searchEnded(request) ? "Nobody yet" : "Finding a technician") : fleet && !fleet.driverSent ? "No driver yet" : doerName(request) || "—"}</b>
           <span title={fleet ? fleetLine(fleet) : undefined}>
             {finding ? (
               `${request.search.sent} offered${request.search.declined ? ` · ${request.search.declined} declined` : ""}`
@@ -64,7 +64,7 @@ function Row({ request, now, pinned, selected, onPin, onOpen }: { request: Monit
         </div>
       </div>
       <div className="am-live">
-        <div className="am-live-top">
+        <div className={`am-live-top${searchEnded(request) ? " is-wrap" : ""}`}>
           <span className={chip.cls}>
             <MaterialSymbol name={chip.icon} />
             {chip.label}
@@ -124,7 +124,7 @@ export default function LiveRequestsBoard({ initialOpenId = null }: { initialOpe
     <div className="am" data-testid="live-requests">
       <div className="am-kpis">
         <Kpi label="Live now" value={k ? String(k.live) : "—"} />
-        <Kpi label="Finding a technician" value={k ? String(k.finding) : "—"} />
+        <Kpi label="Finding a technician" value={k ? String(counts.finding) : "—"} />
         <Kpi label="Needs attention" value={String(counts.attention)} warn={counts.attention > 0} />
         <Kpi label="Time to accept, today" value={k?.acceptSecondsToday != null ? String(k.acceptSecondsToday) : "—"} unit={k?.acceptSecondsToday != null ? "s avg" : undefined} />
         <Kpi label="Arrival, today" value={k?.arrivalMinutesToday != null ? String(k.arrivalMinutesToday) : "—"} unit={k?.arrivalMinutesToday != null ? `min avg · ${k.arrivalsMeasuredToday} jobs` : undefined} />

@@ -69,3 +69,15 @@ it("does not say there are no jobs when they could not be loaded", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Load again" }));
   await waitFor(() => expect(screen.getAllByTestId("job-row")).toHaveLength(30));
 });
+
+// T-49: the page printed the server's own words, such as "payment_pending" and "enroute_drop".
+it.each([
+  ["closed", "Done"], ["payment_pending", "Waiting for payment"], ["en-route", "Going to customer"], ["enroute_drop", "Towing to drop"],
+  ["assigned", "Assigned"], ["accepted", "Accepted"], ["something_new", "On the job"],
+])("says a job's state in words: %s", async (status, words) => {
+  state.api.mockImplementation(async (path: string) => new Response(JSON.stringify(path.startsWith("/api/technicians/requests") ? [] : { items: [job(1, status)], next: null, counts })));
+  open();
+  const row = await screen.findByTestId("job-row");
+  expect(row.textContent).toContain(words);
+  expect(row.textContent).not.toContain(status);
+});

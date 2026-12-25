@@ -248,7 +248,7 @@ test("the sign-up form says which number is for logging in", async ({ page }) =>
   await shot(page, "7-sign-up");
 });
 
-test("signing up asks for a password before anything else can be filled in", async ({ page }) => {
+test("signing up asks for a password and the shop's place on the map before anything else can be filled in", async ({ page }) => {
   await openLogin(page, { path: "/technician/login" });
   await page.goto("/technician/register/form");
   await page.getByLabel(/Your Name/).fill("Arun Kumar");
@@ -269,6 +269,11 @@ test("signing up asks for a password before anything else can be filled in", asy
   await expect(page.getByText("The passwords do not match", { exact: true })).toBeVisible();
   await expect(services).toHaveCount(0);
   await page.getByLabel(/Confirm Password/).fill("road-side-9");
+  // Jobs go to the garages near the customer, so the shop needs a place on the map: a tap is enough (T-55).
+  await next.click();
+  await expect(page.getByText("Place your shop on the map: use GPS, search for it, or tap the map.")).toBeVisible();
+  await expect(services).toHaveCount(0);
+  await page.locator(".leaflet-container").click();
   await next.click();
   await expect(services).toBeVisible();
 });

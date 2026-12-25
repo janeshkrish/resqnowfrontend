@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getLiveRequests, type MonitorRequest } from "@/pages/adminExtended/api/adminMonitorApi";
 import { useAdminEvents, useNow } from "@/pages/adminExtended/monitor/adminLive";
-import { ALERT_SHORT, attentionOf, liveLine } from "@/pages/adminExtended/monitor/monitorFormat";
+import { ALERT_SHORT, attentionOf, inTab, liveLine } from "@/pages/adminExtended/monitor/monitorFormat";
 import { getToday, type Today } from "../api/portalApi";
 import { CityMap, type CityPin } from "../CityMap";
 import { ago, count, rupees, service } from "../format";
@@ -58,13 +58,13 @@ export default function TodayPage() {
 
   const moving = requests.filter((request) => ["accepted", "on_the_way", "towing"].includes(request.phase) && !attentionOf(request, now)).length;
   const atVehicle = requests.filter((request) => ["arrived", "working", "payment_due"].includes(request.phase) && !attentionOf(request, now)).length;
-  const finding = requests.filter((request) => request.phase === "finding" || request.phase === "offered").length;
+  const finding = requests.filter((request) => inTab(request, "finding", now)).length;
   const lastWeekDay = WEEKDAY[india(now).getUTCDay()];
 
   return (
     <div className="adm-stack" data-testid="today">
       <Kpis items={[
-        { label: "Live now", value: k ? count(k.live) : "—", note: k ? `${k.finding} finding a technician` : undefined, testId: "kpi-live" },
+        { label: "Live now", value: k ? count(k.live) : "—", note: k ? `${finding} finding a technician` : undefined, testId: "kpi-live" },
         { label: "Needs attention", value: String(attention.length), note: attention.length ? attention.slice(0, 2).map((r) => attentionOf(r, now)?.label).join(", ") : "nothing right now", warn: attention.length > 0, testId: "kpi-attention" },
         { label: "Completed today", value: t ? count(t.completed.today) : "—", note: t ? `${t.completed.today - t.completed.sameTimeLastWeek >= 0 ? "+" : ""}${t.completed.today - t.completed.sameTimeLastWeek} on last ${lastWeekDay}` : undefined, tone: t && t.completed.today >= t.completed.sameTimeLastWeek ? "up" : "down", testId: "kpi-completed" },
         { label: "Collected today", value: t ? rupees(t.money.collected) : "—", note: t ? `${rupees(t.money.cash.amount)} of it in cash` : undefined, testId: "kpi-collected" },
@@ -151,7 +151,7 @@ function NeedsYou({ now, attention, today, loading }: { now: number; attention: 
     const line = liveLine(request, now);
     items.push({
       key: `r${request.id}`, tone: "is-warn", icon: flag?.code.includes("gps") ? "location_off" : "warning",
-      title: `#${shortId(request.id)} · ${request.technician?.name || "Technician"}: ${flag ? ALERT_SHORT[flag.code] || flag.label : ""}`.replace(/: $/, ""),
+      title: flag?.code === "no_technician" ? `#${shortId(request.id)} · ${flag.label}` : `#${shortId(request.id)} · ${request.technician?.name || "Technician"}: ${flag ? ALERT_SHORT[flag.code] || flag.label : ""}`.replace(/: $/, ""),
       sub: `${service(request.serviceType)} for ${request.customer.name || "a customer"} · ${line.main}`,
       action: "Open", go: () => navigate(`/admin/live?open=${request.id}`),
     });

@@ -273,8 +273,14 @@ const TechnicianSignupWizard = ({ variant = "public" }: { variant?: "public" | "
     const hasScheduledHours = Boolean(hours.opening_time || hours.closing_time);
     const consentAgreed = watch("consent.agreed");
 
+    // The pin fills in the address, but never over one that was typed.
+    const filledAddress = React.useRef("");
     const handleLocationDetected = React.useCallback((loc: Partial<LocationState>) => {
-        setValue("location", { ...getValues("location"), ...loc }, { shouldValidate: true, shouldDirty: true });
+        const current = getValues("location");
+        const typed = Boolean(current.address.trim()) && current.address !== filledAddress.current;
+        const address = typed || !loc.address ? current.address : loc.address;
+        if (!typed) filledAddress.current = address;
+        setValue("location", { ...current, ...loc, address }, { shouldValidate: true, shouldDirty: true });
     }, [getValues, setValue]);
 
     // Scroll to top on step change
@@ -538,7 +544,7 @@ const TechnicianSignupWizard = ({ variant = "public" }: { variant?: "public" | "
                                         <div>
                                             <h3 className="font-bold text-lg leading-tight">Operating Area</h3>
                                             <p className="text-[11px] text-muted-foreground">
-                                                {isAdmin ? "Use GPS to place the shop's pin." : "Enter your shop address manually or use optional GPS detection to autofill it."}
+                                                {isAdmin ? "Use GPS to place the shop's pin." : "Place your shop on the map, so we can send you the jobs near you. The address fills in from it."}
                                             </p>
                                         </div>
                                     </div>
@@ -559,7 +565,7 @@ const TechnicianSignupWizard = ({ variant = "public" }: { variant?: "public" | "
 
                                     <div className="pt-2">
                                         <LocationDetector onLocationDetected={handleLocationDetected} defaultLocation={watch("location")} />
-                                        {isAdmin && errors.location?.latitude?.message && (
+                                        {errors.location?.latitude?.message && (
                                             <p className="mt-2 text-sm text-destructive" role="alert">{errors.location.latitude.message}</p>
                                         )}
                                     </div>

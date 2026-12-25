@@ -12,7 +12,7 @@ import { AppUpdatePanel } from '@/components/AppUpdatePanel';
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccountSettings, type ThemeMode } from "@/hooks/use-account-settings";
 import { useRequestNumbers } from "@/hooks/use-request-numbers";
-import { usePricingConfig } from "@/hooks/usePricingConfig";
+import { usePlansOnSale } from "@/hooks/usePricingConfig";
 import { GARAGE_QUERY_KEY, listVehicles } from "@/lib/garage";
 import { MONTHS } from "@/lib/myRequests";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,8 @@ const birthdayText = (value?: string) => {
 const capital = (text?: string) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : "");
 // Plans are named in capitals ("SMART CARE") and priced "per month".
 const planName = (name?: string) => String(name || "").toLowerCase().replace(/(^|[\s-])\w/g, (letter) => letter.toUpperCase());
+// The plans sold until December 2026, for the people who are still on one.
+const EARLIER_PLANS: Record<string, string> = { basic: "Smart Care", premium: "Total Care" };
 const planPeriod = (period?: string) => String(period || "month").replace(/^per\s+/i, "");
 
 /** A sheet that rises from the bottom on phones and sits in the middle on larger screens. */
@@ -109,7 +111,7 @@ const SettingsPage = () => {
   const {
     user, me, theme, settings, settingsLoading, disabled, updateSettings, saveProfile, wakeAvailable, heyOn, heyBusy, micRefused, flipHey, learning, learn, learnSaved, learnBusy, changeLearning,
   } = useAccountSettings();
-  const { data: pricingConfig } = usePricingConfig();
+  const { plans } = usePlansOnSale();
 
   const tab = searchParams.get("tab") ?? "";
   const view: View = (VIEWS as Record<string, View>)[tab] ?? "main";
@@ -132,9 +134,9 @@ const SettingsPage = () => {
   const phone = user?.phone || "";
   const email = user?.email || "";
   const member = Boolean(user?.subscription) && user?.subscription !== "free" && user?.subscription !== "none";
-  const plans = pricingConfig?.subscription_plans ?? [];
   const ownPlan = plans.find((plan) => plan.id === user?.subscription);
-  const paidPlan = plans.find((plan) => plan.active !== false && Number(plan.amount) > 0);
+  const shownPlan = member ? ownPlan : plans[0];
+  const ownPlanName = planName(ownPlan?.name) || EARLIER_PLANS[String(user?.subscription)] || capital(user?.subscription);
 
   const startEdit = (field: Field) => {
     const current = field === "birthday" ? (user?.birthday ? new Date(user.birthday).toISOString().split("T")[0] : "") : String(user?.[field] ?? "");
@@ -307,7 +309,7 @@ const SettingsPage = () => {
         </div>
         <div className="rq-ac-group rq-ac-next">
           <Link to="/delete-account" className="rq-ac-row is-danger">
-            <MaterialSymbol name="delete" /><span className="rq-ac-row-text"><b>Delete my account</b><span>Removes your details, vehicles and request history</span></span><MaterialSymbol name="chevron_right" className="rq-ac-chev" />
+            <MaterialSymbol name="delete" /><span className="rq-ac-row-text"><b>Delete my account</b><span>Removes your details, vehicles and addresses for good</span></span><MaterialSymbol name="chevron_right" className="rq-ac-chev" />
           </Link>
         </div>
         <p className="rq-ac-note">Deleting can’t be undone. We ask you to confirm before anything is removed.</p>
@@ -323,7 +325,7 @@ const SettingsPage = () => {
             <h1 className="rq-pg-h1 rq-ac-name">{name}</h1>
             <span className={cn("rq-ac-pill", member && "is-member")}>
               <MaterialSymbol name={member ? "workspace_premium" : "payments"} />
-              {member ? `${planName(ownPlan?.name) || capital(user?.subscription)} member` : "Pay as you go"}
+              {member ? `${ownPlanName} member` : "Pay as you go"}
             </span>
           </div>
           <button type="button" className="rq-ac-face rq-press" aria-label="Your details" onClick={() => open("profile")}>{initialsOf(name)}</button>
@@ -355,16 +357,19 @@ const SettingsPage = () => {
           </button>
         </div>
 
-        <div className="rq-ac-plan">
-          <span className="rq-ac-plan-tag">
-            <MaterialSymbol name="workspace_premium" />
-            {member ? planName(ownPlan?.name) || "Your plan" : paidPlan ? `${planName(paidPlan.name)} · ₹${Math.round(paidPlan.amount)}/${planPeriod(paidPlan.period)}` : "Plans"}
-          </span>
-          <b>{member ? "You’re covered" : "Priority help, zero fees"}</b>
-          <span className="rq-ac-plan-text">{member ? "Priority help and zero fees are on." : "Faster technician assignment."}</span>
-          <Link to="/subscription" className="rq-ac-plan-cta rq-press">{member ? "Manage plan" : "View plan"}<MaterialSymbol name="chevron_right" /></Link>
-          <img src="/images/vehicles/bike.webp" alt="" draggable={false} />
-        </div>
+        {/* What a plan gives is said by the server, in the plan itself: this card promises nothing of its own. */}
+        {shownPlan ? (
+          <div className="rq-ac-plan">
+            <span className="rq-ac-plan-tag">
+              <MaterialSymbol name="workspace_premium" />
+              {member ? planName(shownPlan.name) : `${planName(shownPlan.name)} · ₹${Math.round(shownPlan.amount)}/${planPeriod(shownPlan.period)}`}
+            </span>
+            <b>{member ? "Your plan" : "Plans for your vehicle"}</b>
+            {shownPlan.description ? <span className="rq-ac-plan-text">{shownPlan.description}</span> : null}
+            <Link to="/subscription" className="rq-ac-plan-cta rq-press">{member ? "Manage plan" : "View plan"}<MaterialSymbol name="chevron_right" /></Link>
+            <img src="/images/vehicles/bike.webp" alt="" draggable={false} />
+          </div>
+        ) : null}
 
         <div className="rq-ac-group rq-ac-list">
           <button type="button" className="rq-ac-row" onClick={() => open("profile")}>

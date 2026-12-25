@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTechnicianAuth } from "@/contexts/TechnicianAuthContext";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, readJsonSafely } from "@/lib/api";
+import { recoveryRequest } from "@/lib/passwordRecovery";
 
 export const DELETE_ACCOUNT_EMAIL = "resqnow01@gmail.com";
 
@@ -34,9 +35,15 @@ async function sendRequest({ kind, id, name, phone, email }: Account) {
   if (!res.ok) throw new Error("not sent");
 }
 
-/** Asking for an account to be deleted, signed in or not. Shared by the phone page and the desktop page. */
+/** What a customer types so that nobody else can delete the account: their password, or the word DELETE without one. */
+type Proof = "password" | "word";
+
+/**
+ * Closing an account. Shared by the phone page and the desktop page. A signed-in customer's account is deleted right
+ * away (T-44). A technician's, and that of someone who is not signed in, is a request to our team.
+ */
 export function useDeleteAccount() {
-  const { user } = useAuth();
+  const { user, endSession } = useAuth();
   const { technician } = useTechnicianAuth();
   const [params] = useSearchParams();
   const askedAs: Kind = params.get("for") === "technician" ? "technician" : "customer";
@@ -49,8 +56,50 @@ export function useDeleteAccount() {
 
   const [kind, setKind] = useState<Kind>(askedAs);
   const [contact, setContact] = useState("");
-  const [step, setStep] = useState<"start" | "sure" | "sending" | "sent" | "failed">("start");
+  const [step, setStep] = useState<"start" | "sure" | "sending" | "sent" | "failed" | "deleted">("start");
   const [reachedAt, setReachedAt] = useState("");
+  const [proof, setProof] = useState<Proof | null>(null);
+  const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState<{ text: string; requests?: boolean } | null>(null);
+  const deletesNow = account?.kind === "customer";
+
+  /** The question before anything is sent. A customer is also asked for the password, if the account has one. */
+  const ask = () => {
+    setStep("sure");
+    if (!deletesNow || proof) return;
+    recoveryRequest("user", "status", undefined, true)
+      .then((status: { hasPassword?: boolean }) => setProof(status?.hasPassword ? "password" : "word"))
+      .catch(() => setProof("word")); // The server says so if it wants the password after all.
+  };
+  const keep = () => {
+    setStep("start");
+    setTyped("");
+    setProblem(null);
+  };
+
+  const deleteNow = async (event: FormEvent) => {
+    event.preventDefault();
+    if (step === "sending" || !typed.trim()) return;
+    setStep("sending");
+    setProblem(null);
+    try {
+      const res = await apiFetch("/api/users/me/delete", { method: "POST", body: JSON.stringify(proof === "password" ? { password: typed } : { confirm: typed.trim() }) });
+      if (res.ok) {
+        setStep("deleted");
+        endSession();
+        return;
+      }
+      const answer = await readJsonSafely<{ code?: string; error?: string }>(res).catch(() => null);
+      if (answer?.code === "PASSWORD_REQUIRED") {
+        setProof("password");
+        setTyped("");
+      }
+      setProblem({ text: answer?.error || "Your account could not be deleted. Nothing was changed. Please try again.", requests: ["BOOKING_OPEN", "PAYMENT_OPEN"].includes(String(answer?.code)) });
+    } catch {
+      setProblem({ text: "Could not connect. Nothing was changed. Check your connection and try again." });
+    }
+    setStep("sure");
+  };
 
   const send = async (request: Account) => {
     setStep("sending");
@@ -72,5 +121,5 @@ export function useDeleteAccount() {
     void send({ kind, name: "", phone: isEmail ? "" : value, email: isEmail ? value : "" });
   };
 
-  return { account, kind, setKind, contact, setContact, step, setStep, reachedAt, send, sendTyped };
+  return { account, kind, setKind, contact, setContact, step, reachedAt, send, sendTyped, deletesNow, ask, keep, proof, typed, setTyped, problem, deleteNow };
 }

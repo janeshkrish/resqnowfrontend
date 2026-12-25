@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { useAdminEvents } from "@/pages/adminExtended/monitor/adminLive";
 import {
-  downloadPayoutCsv, getCashDues, listPayouts, listUnsettled, listWallets, listWithdrawals, markWithdrawalPaid, payWholeWallet, rejectWithdrawal, sendToTechnicians, settleOnePayment,
+  downloadPayoutCsv, findUnsettled, getCashDues, listPayouts, listUnsettled, listWallets, listWithdrawals, markWithdrawalPaid, payWholeWallet, rejectWithdrawal, sendToTechnicians, settleOnePayment,
   type Wallet, type Withdrawal,
 } from "../api/portalApi";
 import { ago, clock, count, day, initials, paymentMethod, rupees } from "../format";
@@ -203,8 +203,13 @@ function PayDialog({ target, onClose }: { target: PayTarget; onClose: () => void
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const name = target.kind === "withdrawal" ? target.row.technicianName : target.kind === "wallet" ? target.row.technicianName : target.technician;
-  const upi = target.kind === "withdrawal" ? target.row.upiId : target.kind === "wallet" ? target.row.upiId : target.upi;
-  const amount = target.kind === "withdrawal" ? target.row.amount : target.kind === "wallet" ? target.row.withdrawableBalance : target.amount;
+  // One payment: look at it again before the admin sends money from the bank (T-52). The list may be some minutes old.
+  const paymentId = target.kind === "payment" ? target.id : null;
+  const check = useQuery({ queryKey: ["portal", "payouts", "due", paymentId], queryFn: () => findUnsettled(paymentId as RecordId), enabled: paymentId !== null, staleTime: 0, gcTime: 0, retry: 1 });
+  const nothingDue = paymentId !== null && !check.isFetching && check.data === null;
+  const mayPay = paymentId === null || (Boolean(check.data) && !check.isFetching && !check.isError);
+  const upi = target.kind === "withdrawal" ? target.row.upiId : target.kind === "wallet" ? target.row.upiId : check.data?.upiId ?? target.upi;
+  const amount = target.kind === "withdrawal" ? target.row.amount : target.kind === "wallet" ? target.row.withdrawableBalance : check.data?.technicianAmount ?? target.amount;
   const link = target.kind === "withdrawal" && target.row.upiLink ? target.row.upiLink : upiLink(upi, name, amount);
   const utrOk = /^[A-Za-z0-9]{10,22}$/.test(utr.trim());
   const save = async () => {
@@ -220,6 +225,7 @@ function PayDialog({ target, onClose }: { target: PayTarget; onClose: () => void
       onClose();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not mark it paid.");
+      if (target.kind === "payment") void queryClient.invalidateQueries({ queryKey: ["portal", "payouts"] });
     } finally {
       setBusy(false);
     }
@@ -228,19 +234,24 @@ function PayDialog({ target, onClose }: { target: PayTarget; onClose: () => void
   return (
     <Dialog label="Mark payout paid" title={`Mark ${rupees(amount)} paid to ${name || "the technician"}`} width={600} onClose={onClose} testId="pay-dialog"
       sub={target.kind === "withdrawal" ? `Asked ${ago(target.row.createdAt)}. Their wallet goes down by ${rupees(amount)} and the Partner app shows the payout with the UTR.` : `Pays ${what}. The Partner app shows the payout with the UTR.`}
-      footNote="Saved with your name" foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="dark" icon="check" disabled={!utrOk || busy} onClick={() => void save()}>{busy ? "Saving…" : `Mark ${rupees(amount)} paid`}</Btn></>}>
+      footNote="Saved with your name" foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="dark" icon="check" disabled={!utrOk || busy || !mayPay} onClick={() => void save()}>{busy ? "Saving…" : `Mark ${rupees(amount)} paid`}</Btn></>}>
       <div className="mn-sum">
         <div><span>Technician</span><b>{name || "—"}</b></div>
         <div><span>UPI ID</span><b style={{ fontSize: 14 }}>{upi || "None on file"}</b></div>
         <div><span>Amount</span><b>{rupees(amount)}</b><small>{what}</small></div>
       </div>
+      {error ? <Note tone="bad" icon="error">{error}</Note> : null}
+      {nothingDue ? <Note tone="bad" icon="block"><b>Do not send any money.</b> Nothing is due for this payment any more: it was already paid out, refunded, or never completed.</Note> : null}
+      {paymentId !== null && check.isError ? <Note tone="bad" icon="error"><b>Do not pay yet.</b> Could not check whether this is still unpaid. <button type="button" className="ap-link" onClick={() => void check.refetch()}>Check again</button></Note> : null}
+      {paymentId !== null && check.isFetching ? <Loading height={60} label="Checking that this is still unpaid" /> : null}
+      {mayPay ? <>
       <div className="mn-step"><i>1</i><div><b>Pay from the company account</b><div className="ap-row" style={{ gap: 8, flexWrap: "wrap" }}>
         {link ? <a className="ap-btn" href={link}><Icon name="open_in_new" />Open UPI app</a> : null}
         {upi ? <Btn icon="content_copy" onClick={() => void copy(upi, "UPI ID")}>Copy UPI ID</Btn> : <Note tone="warn">No UPI ID on file; pay to their bank account.</Note>}
       </div></div></div>
       <div className="mn-step"><i>2</i><div className="ap-field" style={{ flex: "1 1 auto" }}><label htmlFor="pay-utr">Paste the UTR from the bank</label><input id="pay-utr" className="ap-num" value={utr} onChange={(event) => setUtr(event.target.value.replace(/\s/g, ""))} placeholder="For example 429115306712" /><small>10 to 22 letters or digits. A UTR can only be used once.</small></div></div>
       <div className="mn-step"><i>3</i><div className="ap-field" style={{ flex: "1 1 auto" }}><label htmlFor="pay-note">Note, if any</label><input id="pay-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Optional" /></div></div>
-      {error ? <Note tone="bad" icon="error">{error}</Note> : null}
+      </> : null}
     </Dialog>
   );
 }

@@ -130,7 +130,8 @@ export const DISPATCH_REASON: Record<string, string> = {
 };
 export const dispatchReason = (code: string) => DISPATCH_REASON[code] || code.replace(/_/g, " ");
 
-/** Money came in for this payment, even if some or all of it was refunded since. */
-export const wasPaid = (status: unknown) => ["paid", "completed", "partially_refunded", "refunded"].includes(String(status || "").toLowerCase());
+/** Money came in for this payment, even if some or all of it was refunded since. "duplicate": the customer paid twice. */
+export const wasPaid = (status: unknown) => ["paid", "completed", "duplicate", "partially_refunded", "refunded"].includes(String(status || "").toLowerCase());
+const isDuplicate = (status: unknown) => String(status || "").toLowerCase() === "duplicate";
 /** The payment that was paid, or else the newest: every checkout that was opened and left behind is a row too. */
-export const mainPayment = (data: PaymentDiagnostics) => data.payments.find((row) => wasPaid(row.status)) || data.payments[0] || null;
+export const mainPayment = (data: PaymentDiagnostics) => data.payments.find((row) => wasPaid(row.status) && !isDuplicate(row.status)) || data.payments.find((row) => wasPaid(row.status)) || data.payments[0] || null;

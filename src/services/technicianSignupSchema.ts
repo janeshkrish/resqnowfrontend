@@ -97,18 +97,19 @@ const technicianRules = (data: z.infer<typeof technicianFields>, ctx: z.Refineme
     }
 };
 
+/** Jobs go to the garages near the customer: one without a place on the map would never get any (T-55). */
+const hasShopPin = ({ location }: z.infer<typeof technicianFields>) => location.latitude !== null && location.longitude !== null;
+const SHOP_PIN_NEEDED = { path: ["location", "latitude"], message: "Place your shop on the map: use GPS, search for it, or tap the map." };
+
 /** The admin's form: a technician can be added without a password, which is set later. */
 export const technicianSchema = technicianFields.superRefine(technicianRules);
 
 /** Sign-up: technicians log in with their mobile number and password, so they must set one. */
 export const technicianSignupSchema = technicianFields.extend({
     password: z.string().min(1, "Set a password. You need it to log in.").min(8, "Use at least 8 characters"),
-}).superRefine(technicianRules);
+}).superRefine(technicianRules).refine(hasShopPin, SHOP_PIN_NEEDED);
 
-export const technicianWithShopPinSchema = technicianSchema.refine(
-    ({ location }) => location.latitude !== null && location.longitude !== null,
-    { path: ["location", "latitude"], message: "GPS Location required" }
-);
+export const technicianWithShopPinSchema = technicianSchema.refine(hasShopPin, SHOP_PIN_NEEDED);
 
 export type TechnicianFormValues = z.infer<typeof technicianSchema>;
 export type TechnicianFormInput = z.input<typeof technicianSchema>;

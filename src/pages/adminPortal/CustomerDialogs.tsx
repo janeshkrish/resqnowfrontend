@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
+import { indianMobile } from "@/lib/profileChecks";
 import { createCustomer, deleteCustomer, updateCustomer } from "./api/portalApi";
 import { Btn, Dialog, Note } from "./ui";
 import { shortId, type RecordId } from "@/lib/recordId";
@@ -12,22 +14,27 @@ export function AddCustomerDialog({ onClose, onAdded }: { onClose: () => void; o
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  /** The customer who already has this number. */
+  const [taken, setTaken] = useState<RecordId | null>(null);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const problem = !name.trim() ? "Write their full name." : !/^\S+@\S+\.\S+$/.test(email.trim()) ? "Write a valid email." : password.length < 8 ? "Use a password of 8 or more characters." : password !== confirm ? "The passwords do not match." : "";
+  const problem = !name.trim() ? "Write their full name." : !indianMobile(phone) ? "Write their 10-digit mobile number." : !/^\S+@\S+\.\S+$/.test(email.trim()) ? "Write a valid email." : password.length < 8 ? "Use a password of 8 or more characters." : password !== confirm ? "The passwords do not match." : "";
   const save = async () => {
+    setTaken(null);
     if (problem) { setError(problem); return; }
     setBusy(true);
     setError("");
     try {
-      const created = await createCustomer({ name: name.trim(), email: email.trim().toLowerCase(), password });
+      const created = await createCustomer({ name: name.trim(), email: email.trim().toLowerCase(), phone: indianMobile(phone), password });
       toast.success(`${name.trim()} added · a confirmation email was sent`);
       await queryClient.invalidateQueries({ queryKey: ["portal", "customers"] });
       onAdded(created.id);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not add the customer.");
+      setTaken((failure as { data?: { customerId?: RecordId } })?.data?.customerId ?? null);
     } finally {
       setBusy(false);
     }
@@ -36,13 +43,14 @@ export function AddCustomerDialog({ onClose, onAdded }: { onClose: () => void; o
     <Dialog label="Add customer" title="Add customer" sub="For someone who called in. A confirmation email is sent to them." width={560} onClose={onClose} testId="add-customer"
       footNote="Saved with your name" foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="dark" icon="person_add" disabled={busy} onClick={() => void save()}>{busy ? "Adding…" : "Create customer"}</Btn></>}>
       <div className="ap-field"><label htmlFor="c-name">Full name *</label><input id="c-name" value={name} onChange={(event) => setName(event.target.value)} /></div>
+      <div className="ap-field"><label htmlFor="c-phone">Mobile number *</label><input id="c-phone" type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="10 digits" /><small>The technician calls this number</small></div>
       <div className="ap-field"><label htmlFor="c-email">Email *</label><input id="c-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></div>
       <div className="ad-row2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <div className="ap-field"><label htmlFor="c-pass">Password *</label><input id="c-pass" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /><small>8 or more characters</small></div>
         <div className="ap-field"><label htmlFor="c-pass2">Confirm password *</label><input id="c-pass2" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} /></div>
       </div>
       <Note>Share the password with them on the call; they can change it after signing in.</Note>
-      {error ? <Note tone="bad" icon="error">{error}</Note> : null}
+      {error ? <Note tone="bad" icon="error">{error}{taken != null ? <> <Link className="ap-link" to={`/admin/customers/${taken}`} onClick={onClose}>Open that customer</Link></> : null}</Note> : null}
     </Dialog>
   );
 }

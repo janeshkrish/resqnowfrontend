@@ -105,10 +105,16 @@ export function driverPoint<T extends { at: number }>(fleet: MonitorFleet | null
 // Alerts about the work itself, which stay true with or without a driver.
 const NOT_ABOUT_THE_DRIVER = new Set(["progress_delay", "scheduled_start_miss"]);
 
+/** The search gave up and nobody has the request: an admin has to step in (T-54). */
+export const searchEnded = (request: Pick<MonitorRequest, "phase" | "search">) =>
+  (request.phase === "finding" || request.phase === "offered") && Boolean(request.search.endedAt);
+export const NO_TECHNICIAN = "No technician found";
+
 export type Attention = { code: string; label: string; tone: "warn" | "bad" } | null;
 
 /** The one thing an admin should look at for this job, if any: alerts, silent GPS, a broken promise. */
 export function attentionOf(request: MonitorRequest, now = Date.now()): Attention {
+  if (searchEnded(request)) return { code: "no_technician", label: NO_TECHNICIAN, tone: "bad" };
   const top = request.alerts[0];
   if (top && request.fleet && !request.fleet.driverSent && !NOT_ABOUT_THE_DRIVER.has(top.code)) {
     return { code: "no_driver", label: "No driver sent", tone: top.level === "high" || top.level === "critical" ? "bad" : "warn" };
@@ -148,8 +154,9 @@ export function liveLine(request: MonitorRequest, now = Date.now()) {
   switch (request.phase) {
     case "finding":
     case "offered": {
-      const searching = runningFor(request.createdAt, now);
       const offers = request.search.sent;
+      if (searchEnded(request)) return { main: `Search ended ${clock(request.search.endedAt)}`, sub: offers ? `offered to ${offers}, nobody accepted` : "nobody was in reach" };
+      const searching = runningFor(request.createdAt, now);
       return {
         main: `Searching ${searching ?? ""}`.trim(),
         sub: offers ? `offered to ${offers}${request.search.declined ? ` · ${request.search.declined} declined` : ""}` : "no offers yet",
@@ -191,7 +198,7 @@ export type TabKey = (typeof TABS)[number]["key"];
 export function inTab(request: MonitorRequest, tab: TabKey, now = Date.now()) {
   switch (tab) {
     case "attention": return Boolean(attentionOf(request, now));
-    case "finding": return request.phase === "finding" || request.phase === "offered";
+    case "finding": return (request.phase === "finding" || request.phase === "offered") && !searchEnded(request);
     case "moving": return request.phase === "accepted" || request.phase === "on_the_way" || request.phase === "towing";
     case "working": return request.phase === "arrived" || request.phase === "working";
     case "payment": return request.phase === "payment_due";

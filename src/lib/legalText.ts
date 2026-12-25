@@ -137,7 +137,7 @@ export const DELETE_ACCOUNT: LegalSection[] = [
   {
     title: "What we delete",
     points: [
-      { name: "Customers", text: "your name, phone number, email and other details, saved vehicles, requests with their places and photos, reviews, invoices, our payment records, and anything Thozhan saved." },
+      { name: "Customers", text: "your name, phone number, email and other details, saved vehicles, the addresses, notes, photos and voice messages of your requests, and anything Thozhan saved." },
       { name: "Technicians and fleet owners", text: "your name, phone number, email, photo and documents, services and prices, location history, reviews, and wallet and payout records." },
     ],
   },
@@ -146,7 +146,9 @@ export const DELETE_ACCOUNT: LegalSection[] = [
     points: [
       { text: "Jobs a technician did stay in the customer’s history, no longer linked to the technician’s account." },
       { text: "Razorpay, the company that handles online payments, keeps its own payment records under its own rules." },
-      { text: "If a job is still running, we delete the account after it ends." },
+      { name: "Customers", text: "your past jobs, bills, payments and reviews stay without your name, because the law asks us to keep bills. The place of a job is kept only to about one kilometre." },
+      { name: "Customers", text: "a request that is still open has to be finished or cancelled first, and a finished one paid." },
+      { name: "Technicians and fleet owners", text: "if a job is still running, we delete the account after it ends." },
     ],
   },
   {

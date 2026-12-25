@@ -1313,6 +1313,8 @@ export const mockApi = (url: URL, method: string, body: AnyRecord, requestHeader
   if (path === "/api/technicians/earnings-history" && method === "GET") return json([{ date: "Mon", amount: 1200 }, { date: "Tue", amount: 1800 }, { date: "Wed", amount: 900 }, { date: "Thu", amount: 2200 }, { date: "Fri", amount: 1500 }]);
   if (path === "/api/technicians/me/reviews" && method === "GET") return json([{ id: 1, rating: 5, comment: "Quick and professional service." }]);
   if (path === "/api/technicians/me/notifications" && method === "GET") return json([]);
+  if (path === "/api/technicians/me/notifications/read" && method === "POST") return json({ success: true, marked: 0 });
+  if (path === "/api/technicians/me/offers" && method === "GET") return json({ offers: [] });
   if (path === "/api/technicians/me/financials" && method === "GET") return json({ total_earnings: getRequests().reduce((sum, item) => sum + Number(item.amount || 0), 0), pending_dues: getMockPendingDues() });
   if (path === "/api/technicians/me/dues" && method === "GET") return json({ total: getMockPendingDues() });
   if (path === "/api/technicians/me/active-job" && method === "GET") return json(withTechnician(getRequests().find((item) => ["assigned", "accepted", "en-route", "arrived", "in-progress", "awaiting_payment", "payment_pending"].includes(String(item.status).toLowerCase())) || null));

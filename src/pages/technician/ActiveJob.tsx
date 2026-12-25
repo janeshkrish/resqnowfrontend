@@ -12,6 +12,7 @@ import TechnicianJobCompletion from '@/components/technician/TechnicianJobComple
 import CashReceiptConfirmation from '@/components/technician/CashReceiptConfirmation';
 import { readCashReceiptIntent } from '@/lib/cashReceipt';
 import CancelledJobCard, { CancelledJobDetails } from '@/components/technician/CancelledJobCard';
+import JobReasonSheet from '@/components/technician/JobReasonSheet';
 import { apiUrl } from '@/lib/api';
 import { logLiveTrackingDiagnostic } from '@/lib/liveTrackingDiagnostics';
 import {
@@ -37,6 +38,9 @@ import { JobKeyStrip, JobLocationBox, JobSays, JobVehicleRow } from '@/component
 import { NavigationJobPanel, type NavigationArriveAction } from '@/components/technician/NavigationJobPanel';
 import { formatKm, formatMinutes, formatRupees, sentenceCase } from '@/lib/technicianJobCard';
 import { readJobDetails } from '@/lib/technicianJobDetails';
+import { canHandJobOver, isArrivalStep, jobStepBody, tooFarAsk, type ReasonAsk } from '@/lib/technicianJobSteps';
+import { useTechText } from '@/lib/technicianLanguage';
+import { SUPPORT_PHONE } from '@/lib/support';
 import { fetchTechnicianOffer } from '@/lib/technicianJobOffer';
 import {
   getTechnicianActiveJobPath,
@@ -134,7 +138,8 @@ const ActiveJob = () => {
   const navigate = useNavigate();
   const { socket, isConnected: isSocketConnected } = useSocket();
   const { token, technician } = useTechnicianAuth();
-  const { acceptedJobId, acceptJob, pendingAcceptanceId, acceptanceMessage, canRetryAcceptance, retryAcceptance } = useTechnicianJob();
+  const { acceptedJobId, clearAcceptedJobId, acceptJob, pendingAcceptanceId, acceptanceMessage, canRetryAcceptance, retryAcceptance } = useTechnicianJob();
+  const { t } = useTechText();
 
   const { activeJob, dues, setDues, refreshActiveJob, refreshDues } = useTechnicianActiveJob(technician?.id, 15000);
   const trafficArrival = useTechnicianLiveEta({
@@ -145,6 +150,7 @@ const ActiveJob = () => {
   const shouldAutoOpenNavigationRef = useRef(Boolean(state?.openNavigation));
   const [status, setStatus] = useState(normalizeTechnicianStatus(stateJob?.status || 'accepted'));
   const [isLoading, setIsLoading] = useState(false);
+  const [reasonAsk, setReasonAsk] = useState<ReasonAsk | null>(null);
   const [currentLocation, setCurrentLocation] = useState<TechnicianLocationFix | null>(null);
   const [locationNow, setLocationNow] = useState(() => Date.now());
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -792,13 +798,15 @@ const ActiveJob = () => {
   }, [activeRequestId, technician?.id, token, trackingEnded]);
 
   // 4. Update Status Logic
-  const updateStatus = async (newStatus: string) => {
+  const updateStatus = async (newStatus: string, reason?: string) => {
     if (!job) return false;
     const normalizedNextStatus = normalizeTechnicianStatus(newStatus);
     setIsLoading(true);
     const previousStatus = status;
+    const leavesJob = normalizedNextStatus === 'cancelled' || normalizedNextStatus === 'rejected';
 
-    setStatus(normalizedNextStatus);
+    // The server may refuse these, so the page does not run ahead of its answer.
+    if (!leavesJob && !isArrivalStep(normalizedNextStatus)) setStatus(normalizedNextStatus);
 
     try {
       const idToUse = job.requestId || job.id;
@@ -810,11 +818,20 @@ const ActiveJob = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ status: normalizedNextStatus, ...(normalizedNextStatus === 'accepted' ? { offerId: job.offerId ?? job.offer_id } : {}) })
+        body: JSON.stringify({ ...jobStepBody(normalizedNextStatus, reason), ...(normalizedNextStatus === 'accepted' ? { offerId: job.offerId ?? job.offer_id } : {}) })
       });
 
       const data = await response.json();
+      if (leavesJob && response.ok) {
+        setReasonAsk(null);
+        clearAcceptedJobId();
+        if (normalizedNextStatus === 'cancelled') toast.success(t('why.handedOver'));
+        void refreshActiveJob();
+        navigate('/technician/dashboard', { replace: true });
+        return true;
+      }
       if (data.success || response.ok) {
+        setReasonAsk(null);
         const resolvedStatus = normalizeTechnicianStatus(data?.status ?? normalizedNextStatus);
         setStatus(resolvedStatus);
         if (isTechnicianCompletionStatus(resolvedStatus)) {
@@ -827,7 +844,9 @@ const ActiveJob = () => {
         return true;
       } else {
         setStatus(previousStatus);
-        toast.error(data.error || 'Failed to update status');
+        const farAway = tooFarAsk(normalizedNextStatus, data);
+        setReasonAsk(farAway);
+        if (!farAway) toast.error(data.error || 'Failed to update status', data.code === 'job_paid' ? { action: { label: 'Call', onClick: () => window.location.assign(`tel:${SUPPORT_PHONE}`) } } : undefined);
         return false;
       }
     } catch (error) {
@@ -1026,6 +1045,15 @@ const ActiveJob = () => {
     ? null
     : 'Live tracking pauses while Google Maps is open';
 
+  const reasonSheet = (
+    <JobReasonSheet
+      ask={reasonAsk}
+      busy={isLoading}
+      onClose={() => setReasonAsk(null)}
+      onSend={(reason) => void updateStatus(reasonAsk?.kind === 'too-far' ? reasonAsk.status : 'cancelled', reason)}
+    />
+  );
+
   if (isNavigationActive) {
     // A loaded tow is heading for the drop point; everything else for the customer.
     const isDropLeg = Boolean(
@@ -1072,6 +1100,7 @@ const ActiveJob = () => {
           onRouteStateChange={handleRouteStateChange}
           onExitNavigation={() => setIsNavigationActive(false)}
         />
+        {reasonSheet}
       </div>
     );
   }
@@ -1209,12 +1238,17 @@ const ActiveJob = () => {
               <b>{formatRupees(displayDue)}</b>
             </button>
 
-            {!['payment_pending', 'completed', 'paid', 'closed'].includes(status) && (
-              <button type="button" className="tj-ghost is-danger" onClick={() => updateStatus('cancelled')}>
+            {status === 'assigned' ? (
+              <button type="button" className="tj-ghost is-danger" disabled={isLoading || Boolean(pendingAcceptanceId)} onClick={() => void updateStatus('rejected')}>
                 <MaterialSymbol name="close" />
-                Cancel Job
+                Reject job
               </button>
-            )}
+            ) : canHandJobOver(status) && !pendingAcceptanceId ? (
+              <button type="button" className="tj-ghost is-danger" disabled={isLoading} onClick={() => setReasonAsk({ kind: 'hand-over' })}>
+                <MaterialSymbol name="close" />
+                {t('why.cannot')}
+              </button>
+            ) : null}
           </div>
 
           <div className="tj-foot is-sticky">
@@ -1323,6 +1357,7 @@ const ActiveJob = () => {
         </section>
       </div>
       {completionOutro}
+      {reasonSheet}
     </div>
   );
 };

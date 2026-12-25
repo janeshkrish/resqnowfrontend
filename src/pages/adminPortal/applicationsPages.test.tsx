@@ -6,6 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ApplicationsPage from "./pages/ApplicationsPage";
 import { rootApi } from "./api/portalApi";
 
+vi.mock("@/lib/mapProvider/PlatformMapSurface", () => ({ PlatformMapSurface: ({ onMapClick }: { onMapClick: (at: { lat: number; lng: number }) => void }) => <button type="button" onClick={() => onMapClick({ lat: 11.0251, lng: 77.0012 })}>the map</button> }));
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<object>()), apiFetch: async () => new Response(JSON.stringify({ address: { suburb: "Peelamedu", county: "Coimbatore", state: "Tamil Nadu" }, display_name: "Peelamedu, Coimbatore" })) }));
+
 // LOAD-024: the office's list of applications read every technician there is, once a minute.
 
 const calls = vi.hoisted(() => ({ joinRequests: vi.fn(), get: vi.fn(), decide: vi.fn() }));
@@ -93,4 +96,26 @@ it("opens an application by its address when it is not on the first page", async
 it("says so when there is no such application", async () => {
   open(`/admin/applications/${uuid(7777)}`);
   expect(await screen.findByText("This application could not be found")).toBeTruthy();
+});
+
+// T-55: a garage without a place on the map was approved, and could never get a job.
+it("asks for the shop pin instead of approving a garage that has none, and saves only the pin", async () => {
+  const patch = vi.spyOn(rootApi, "patch").mockResolvedValue({ data: {} });
+  const put = vi.spyOn(rootApi, "put").mockResolvedValue({ data: {} });
+  open();
+  const detail = within(await screen.findByTestId("application"));
+  expect(detail.getByText("No shop location.")).toBeTruthy();
+  fireEvent.click(detail.getByRole("button", { name: "Approve" }));
+  const dialog = within(await screen.findByTestId("shop-pin-dialog"));
+  expect(patch).not.toHaveBeenCalled();
+  expect((dialog.getByRole("button", { name: "Save the pin" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(dialog.getByRole("button", { name: "the map" }));
+  await dialog.findByText("Peelamedu");
+  fireEvent.click(dialog.getByRole("button", { name: "Save the pin" }));
+  await waitFor(() => expect(screen.queryByTestId("shop-pin-dialog")).toBeNull());
+  const [path, body] = put.mock.calls[0];
+  expect(path).toBe(`/technicians/${uuid(1)}/profile`);
+  expect(body).toMatchObject({ name: "Shop 1", latitude: 11.0251, longitude: 77.0012, locality: "Peelamedu", state: "Tamil Nadu" });
+  // Prices, photos and the password are not sent, so the server leaves them as they are.
+  expect(Object.keys(body as object).sort()).toEqual(["address", "district", "latitude", "locality", "longitude", "name", "phone", "state"]);
 });

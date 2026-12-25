@@ -47,7 +47,7 @@ export default function CustomerPage() {
         </div>
       </div>
       {c.live ? (
-        <div className="pp-livebar"><Icon name="radar" /><span>On a live request now: <b>#{shortId(c.live.id)} {service(c.live.service)}</b>{c.live.technician ? ` · ${c.live.technician}` : " · finding a technician"}</span>
+        <div className="pp-livebar"><Icon name="radar" /><span>On a live request now: <b>#{shortId(c.live.id)} {service(c.live.service)}</b>{c.live.technician ? ` · ${c.live.technician}` : c.live.searchEndedAt ? " · no technician found" : " · finding a technician"}</span>
           <Btn size="sm" variant="dark" icon="monitoring" onClick={() => navigate(`/admin/live?open=${c.live?.id}`)}>Monitor</Btn></div>
       ) : null}
       <UnderTabs<Tab> label="Customer" value={tab} onChange={setTab} items={[
@@ -91,7 +91,7 @@ function Requests({ c, onOpen, limit }: { c: CustomerDetail; onOpen: (id: Record
     <Table label={`${c.name || "Customer"}'s requests`} testId="customer-requests" cols={cols} minWidth={620} head={["Request", "Service", "Technician", { label: "Fare", right: true }, "Status"]}
       foot={limit && c.requests.length > limit ? <span>Showing {limit} of {c.requests.length} · see the Requests tab</span> : undefined}>
       {rows.map((row) => {
-        const state = statusOf(row.phase, row.status);
+        const state = statusOf(row.phase, row.status, row.searchEndedAt);
         return (
           <Row key={row.id} cols={cols} label={`Request ${shortId(row.id)}`} onClick={() => onOpen(row.id)}>
             <Cell><Two top={`#${shortId(row.id)}`} bottom={row.createdAt ? `${day(row.createdAt)} ${clock(row.createdAt)}` : "—"} /></Cell>

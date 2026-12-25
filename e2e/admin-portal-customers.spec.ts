@@ -62,12 +62,16 @@ test("add a customer, edit one, and deleting is refused during a live request", 
   await add.getByLabel("Email *").fill("lakshmi.n@example.test");
   await add.getByLabel("Password *", { exact: true }).fill("short");
   await add.getByRole("button", { name: "Create customer" }).click();
+  // A technician calls this number, so it is asked for (T-56).
+  await expect(add).toContainText("Write their 10-digit mobile number.");
+  await add.getByLabel("Mobile number *").fill("98431 22760");
+  await add.getByRole("button", { name: "Create customer" }).click();
   await expect(add).toContainText("Use a password of 8 or more characters.");
   await add.getByLabel("Password *", { exact: true }).fill("welcome123");
   await add.getByLabel("Confirm password *").fill("welcome123");
   await add.getByRole("button", { name: "Create customer" }).click();
   await expect(page).toHaveURL(/\/admin\/customers\/99$/);
-  expect(w.calls.find((call) => call.path === "/api/admin/users" && call.method === "POST")?.body).toEqual({ name: "Lakshmi Narayanan", email: "lakshmi.n@example.test", password: "welcome123" });
+  expect(w.calls.find((call) => call.path === "/api/admin/users" && call.method === "POST")?.body).toEqual({ name: "Lakshmi Narayanan", email: "lakshmi.n@example.test", phone: "9843122760", password: "welcome123" });
 
   await page.goto("/admin/customers/41");
   await page.getByTestId("customer-page").getByRole("button", { name: "Edit" }).click();

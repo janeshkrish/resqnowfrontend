@@ -10,6 +10,7 @@ type Options = {
   settings?: Record<string, Json>;
   failSettings?: boolean;
   path?: string;
+  plans?: Json[];
 };
 
 const ME = { id: 41, name: "Asha Raman", email: "asha@example.test", phone: "9876543210", birthday: "1994-03-12", gender: "female", isVerified: true, subscription: "free", googleId: null };
@@ -17,7 +18,7 @@ const VEHICLES = [
   { id: 1, type: "car", make: "Maruti Suzuki", model: "Swift", license_plate: "TN37AB1234", status: "ready", created_at: "2026-09-01T07:30:00Z" },
   { id: 2, type: "bike", make: "Honda", model: "Activa 6G", license_plate: "TN38CD5678", status: "ready", created_at: "2026-09-03T07:30:00Z" },
 ];
-// The plans on sale, as the server has them.
+// A paid plan, as the server has it while the office sells one. Without it only the free plan is there (T-06).
 const PLANS = [
   { id: "free", name: "PAY-AS-YOU-GO", amount: 0, period: "per month", description: "Use only when you need it", features: ["Live technician tracking"], active: true, display_order: 0 },
   { id: "basic", name: "SMART CARE", amount: 99, period: "per month", description: "Save money. Get priority.", features: ["Zero platform fee on all services"], recommended: true, active: true, display_order: 1 },
@@ -35,7 +36,7 @@ const requests = () => [
   { id: 5431, service_type: "battery", vehicle_type: "car", vehicle_model: "Hyundai i20", status: "completed", created_at: "2021-01-15T07:30:00Z" },
 ];
 
-async function openAccount(page: Page, { me = {}, settings = {}, failSettings = false, path = "/settings" }: Options = {}) {
+async function openAccount(page: Page, { me = {}, settings = {}, failSettings = false, path = "/settings", plans = PLANS.slice(0, 1) }: Options = {}) {
   const calls: string[] = [];
   const errors: string[] = [];
   let account: Json = { ...ME, ...me };
@@ -62,7 +63,7 @@ async function openAccount(page: Page, { me = {}, settings = {}, failSettings = 
     if (url.pathname === "/api/auth/logout") return reply(200, { success: true });
     if (url.pathname === "/api/vehicles") return reply(200, VEHICLES);
     if (url.pathname === "/api/public/site") return reply(200, SITE);
-    if (url.pathname === "/api/payments/config") return reply(200, { subscription_plans: PLANS });
+    if (url.pathname === "/api/payments/config") return reply(200, { subscription_plans: plans });
     if (url.pathname === "/api/service-requests") return reply(200, requests());
     if (url.pathname === "/api/users/41" && method === "PUT") {
       account = { ...account, ...JSON.parse(request.postData() || "{}") };
@@ -103,11 +104,9 @@ test("Account: who you are, the three shortcuts, the plan and the settings list"
   await expect(page.getByRole("button", { name: "Requests 5 so far" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Help Call or chat" })).toBeVisible();
 
-  // The plan on sale, named and priced as the app's own plan list has it.
-  const plan = page.locator(".rq-ac-plan");
-  await expect(plan.locator(".rq-ac-plan-tag")).toHaveText(/^workspace_premiumSmart Care · ₹99\/month$/);
-  await expect(plan.getByText("Priority help, zero fees")).toBeVisible();
-  await expect(plan.getByRole("link", { name: "View plan" })).toHaveAttribute("href", "/subscription");
+  // The office sells no paid plan, so none is offered.
+  await expect(page.locator(".rq-ac-plan")).toHaveCount(0);
+  await expect(page.locator('a[href="/subscription"]')).toHaveCount(0);
 
   // The settings list, with what is chosen now.
   const list = page.locator(".rq-ac-list");
@@ -407,9 +406,28 @@ test("old addresses of the retired fake pages open My requests", async ({ page }
   expect(errors).toEqual([]);
 });
 
+test("a plan is offered only while the office sells one, with the server's name, price and words", async ({ page }) => {
+  await openAccount(page, { plans: PLANS });
+  if (onPhone()) {
+    const plan = page.locator(".rq-ac-plan");
+    await expect(plan.locator(".rq-ac-plan-tag")).toHaveText(/^workspace_premiumSmart Care · ₹99\/month$/);
+    await expect(plan.getByText("Save money. Get priority.")).toBeVisible();
+    await expect(plan.getByRole("link", { name: "View plan" })).toHaveAttribute("href", "/subscription");
+    await shot(page, "plan-on-sale");
+  } else {
+    await expect(nav(page).getByRole("link", { name: "Subscription" })).toHaveAttribute("href", "/subscription");
+  }
+});
+
+test("without a plan on sale, an old link to the plans opens Settings", async ({ page }) => {
+  await openAccount(page, { path: "/subscription" });
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { name: onPhone() ? "Asha Raman" : "Settings", level: 1 })).toBeVisible();
+});
+
 test("a member sees their plan, and the old garage link still opens My garage", async ({ page }) => {
   if (!onPhone()) return onComputer.member(page);
-  await openAccount(page, { me: { subscription: "basic" }, path: "/settings?tab=garage" });
+  await openAccount(page, { me: { subscription: "basic" }, path: "/settings?tab=garage", plans: PLANS });
 
   // /settings?tab=garage is where My garage used to live.
   await expect(page).toHaveURL(/\/my-garage$/);
@@ -418,7 +436,7 @@ test("a member sees their plan, and the old garage link still opens My garage", 
   await page.goto("/settings");
   await expect(page.locator(".rq-ac-pill")).toHaveText(/^workspace_premiumSmart Care member$/);
   await expect(page.locator(".rq-ac-plan-tag")).toHaveText(/^workspace_premiumSmart Care$/);
-  await expect(page.locator(".rq-ac-plan").getByText("You’re covered")).toBeVisible();
+  await expect(page.locator(".rq-ac-plan").getByText("Your plan")).toBeVisible();
   await expect(page.getByRole("link", { name: "Manage plan" })).toHaveAttribute("href", "/subscription");
   await shot(page, "member");
 });
@@ -441,7 +459,7 @@ const onComputer = {
     const { calls, errors } = await openAccount(page);
     await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
     await expect(nav(page)).toContainText("Asha Raman");
-    await expect(nav(page).getByRole("link")).toHaveText(["My requests", "My garage", "Profile", "Subscription", "Settings"]);
+    await expect(nav(page).getByRole("link")).toHaveText(["My requests", "My garage", "Profile", "Settings"]);
     await expect(nav(page).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("switch", { name: "Alerts" })).toBeChecked();
     await expect(page.getByRole("link", { name: "Reset password" })).toHaveAttribute("href", "/forgot-password");
@@ -450,9 +468,10 @@ const onComputer = {
     await page.getByRole("button", { name: "Your account" }).click();
     const menu = page.locator("header .mnu");
     await expect(menu).toContainText("asha@example.test");
-    for (const [name, href] of [["My requests", "/my-requests"], ["Profile", "/profile"], ["My garage", "/my-garage"], ["Subscription", "/subscription"], ["Settings", "/settings"]]) {
+    for (const [name, href] of [["My requests", "/my-requests"], ["Profile", "/profile"], ["My garage", "/my-garage"], ["Settings", "/settings"]]) {
       await expect(menu.getByRole("link", { name })).toHaveAttribute("href", href);
     }
+    await expect(page.locator('a[href="/subscription"]')).toHaveCount(0);
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, "main");
     expect(calls).toEqual([]);
@@ -601,7 +620,7 @@ const onComputer = {
   },
 
   async member(page: Page) {
-    await openAccount(page, { me: { subscription: "basic" }, path: "/settings?tab=garage" });
+    await openAccount(page, { me: { subscription: "basic" }, path: "/settings?tab=garage", plans: PLANS });
     await expect(page).toHaveURL(/\/my-garage$/);
     await expect(page.getByRole("heading", { name: "My garage", level: 1 })).toBeVisible();
     // The plans and their prices are the server's.

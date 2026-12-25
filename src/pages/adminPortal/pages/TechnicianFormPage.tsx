@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -7,14 +7,13 @@ import type { PricingRow, PricingTemplate as SignupTemplate } from "@/components
 import { canonicalizeServiceKey, canonicalizeVehicleKey, normalizeSpecialtiesForApi, normalizeVehicleTypesForApi } from "@/config/technicianNormalization";
 import { apiFetch, apiUrl } from "@/lib/api";
 import { recordId, type RecordId } from "@/lib/recordId";
-import { isBusiness, placeDetail, useShopSearch } from "@/lib/mapProvider/useShopSearch";
-import { PlatformMapSurface as MapSurface } from "@/lib/mapProvider/PlatformMapSurface";
 import { MAX_UPLOAD_BYTES, PAPER_SIDE, smallerPhoto } from "@/lib/smallerPhoto";
 import { technicianSchema, technicianWithShopPinSchema } from "@/services/technicianSignupSchema";
 import { buildTechnicianSignupPayload } from "@/utils/technicianSignupPayload";
 import { filterSignupPricing, getSelectedSignupVehicleTypes, getSignupPricingError, SIGNUP_EV_CONNECTORS, SIGNUP_SERVICES, SIGNUP_SUBTYPES, SIGNUP_VEHICLES, signupCsvTokens, type SignupVehicle } from "@/utils/technicianSignupPricing";
 import { createTechnician, getPriceMedians, getPricingTemplate, getTechnicianProfile, getTechnicianServicePricing, updateTechnicianProfile } from "../api/portalApi";
 import { rupees } from "../format";
+import { ShopPinPicker } from "../ShopPin";
 import { Btn, Check, Empty, ErrorState, Icon, Loading, Note, Pill, Radio, usePortalHeader } from "../ui";
 
 // Add or edit a technician with the same steps, fields, checks and saved shape as the app's technician sign-up.
@@ -309,35 +308,7 @@ const Input = ({ id, value, onChange, ...rest }: { id: string; value: string | n
 function Personal({ form, set, err, editing }: StepProps & { editing: boolean }) {
   const loc = form.location;
   const setLoc = (patch: Partial<FormState["location"]>) => set("location", { ...loc, ...patch });
-  const [query, setQuery] = useState("");
-  // Shops by name ("MS Towing") or by address, nearest to the pin (or Coimbatore) first.
-  const shopSearch = useShopSearch(query, loc.latitude != null && loc.longitude != null ? { lat: loc.latitude, lng: loc.longitude } : null);
-  const results = shopSearch.results;
-  const [mapDown, setMapDown] = useState(false);
   const [readAgreement, setReadAgreement] = useState(false);
-  const pin = async (lat: number, lng: number, label?: string) => {
-    const point = { latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) };
-    setLoc(point);
-    setQuery("");
-    try {
-      const response = await apiFetch(`/api/public/reverse-geocode?lat=${point.latitude}&lng=${point.longitude}`);
-      const data = await response.json();
-      const addr = (data?.address || {}) as Record<string, string>;
-      set("location", {
-        ...loc, ...point,
-        locality: addr.suburb || addr.neighbourhood || addr.village || loc.locality,
-        city: addr.city || addr.town || addr.municipality || loc.city,
-        district: addr.county || addr.district || addr.state_district || loc.district,
-        state: addr.state || loc.state,
-        pincode: addr.postcode || loc.pincode,
-        address: loc.address || label || data?.display_name || "",
-      });
-    } catch {
-      set("location", { ...loc, ...point, address: loc.address || label || "" });
-    }
-  };
-  const markers = useMemo(() => (loc.latitude != null && loc.longitude != null ? [{ id: "shop", position: { lat: loc.latitude, lng: loc.longitude }, html: '<span class="cm-pin is-hot"><span class="rq-symbol" aria-hidden="true">storefront</span></span>', visual: { kind: 'shop' as const, accessibleLabel: 'Shop location' }, width: 30, height: 30 }] : []), [loc.latitude, loc.longitude]);
-  const camera = useMemo(() => ({ mode: "fit" as const, points: loc.latitude != null && loc.longitude != null ? [{ lat: loc.latitude, lng: loc.longitude }] : [{ lat: 11.0168, lng: 76.9558 }], padding: { top: 40, right: 40, bottom: 40, left: 40 }, maxZoom: 15, revision: (loc.latitude || 0) + (loc.longitude || 0) }), [loc.latitude, loc.longitude]);
   return (
     <>
       <div className="ad-cols">
@@ -356,40 +327,9 @@ function Personal({ form, set, err, editing }: StepProps & { editing: boolean })
           <p className="ad-hint"><Icon name="info" />{editing ? "Leave the password blank to keep the current one." : "An email is optional. Once one is entered, a password of 8 or more characters is needed."}</p>
         </Card>
         <Card icon="location_on" title="Operating area *" sub={editing ? "Search the shop by its name or address, or tap the map to add a pin." : "The shop's pin is needed. Search the shop by its name or address, or tap the map. Locality, district and pincode fill in from it."}>
-          <div className="ad-field">
-            <label htmlFor="t-where">Find the shop</label>
-            <input id="t-where" className="ad-in" type="search" autoComplete="off" value={query} placeholder="Shop name or address, for example MS Towing" onChange={(event) => setQuery(event.target.value)} />
-            {shopSearch.searching ? <small className="ap-faint">Searching…</small> : null}
-            {results.length ? (
-              <div className="ad-results" role="listbox" aria-label="Places found">
-                {results.map((result) => (
-                  <button key={result.id} type="button" role="option" aria-selected={false} onClick={() => {
-                    setQuery("");
-                    // A shop picked by its name fills the shop name, if it is still empty.
-                    if (isBusiness(result) && !form.name.trim()) set("name", result.name);
-                    void pin(result.lat, result.lng, result.address);
-                  }}><Icon name={isBusiness(result) ? "storefront" : "location_on"} /><span><b>{result.name}</b><small>{placeDetail(result)}</small></span></button>
-                ))}
-              </div>
-            ) : null}
-            {results.length && shopSearch.source === "google" ? <small className="ap-faint" data-testid="google-credit">Powered by Google</small> : null}
-            {!shopSearch.searching && shopSearch.done && !results.length ? (
-              <small className="ap-faint">{shopSearch.failed ? "Search is not working just now. Tap the map to place the pin." : "Nothing found. Try the shop's area or town, or tap the map to place the pin."}</small>
-            ) : null}
-          </div>
-          <div className="ad-map" style={{ height: 180 }}>
-            {mapDown ? <div className="ap-state"><Icon name="map" /><span>The map could not load. Search for the place instead.</span></div> : (
-              <MapSurface ariaLabel="The shop's location. Tap the map to move the pin." className="h-full w-full" markers={markers} polylines={[]} circles={[]} camera={camera}
-                onMapClick={(position) => void pin(position.lat, position.lng)} onUnavailable={() => setMapDown(true)} fallbackDescription="The map could not load. Search for the shop's address instead." />
-            )}
-          </div>
-          <div className="ad-found" data-testid="pin-found">
-            <span><Icon name="pin_drop" />{loc.latitude != null && loc.longitude != null ? `${loc.latitude}, ${loc.longitude}` : "No pin yet"}</span>
-            {loc.locality ? <><b>{loc.locality}</b><i>locality</i></> : null}
-            {loc.district ? <><b>{loc.district}</b><i>district</i></> : null}
-            {loc.pincode ? <><b>{loc.pincode}</b><i>pincode</i></> : null}
-          </div>
-          {err("location.latitude") ? <small className="ad-err" role="alert">Place the shop's pin: search for it, or tap the map.</small> : null}
+          <ShopPinPicker loc={loc} onChange={(next) => set("location", next)} missing={Boolean(err("location.latitude"))}
+            // A shop picked by its name fills the shop name, if it is still empty.
+            onShop={(name) => { if (!form.name.trim()) set("name", name); }} />
           <div className="ad-row2">
             <Field id="t-city" label="City / town"><Input id="t-city" value={loc.city} onChange={(value) => setLoc({ city: value })} /></Field>
             <Field id="t-state" label="State" need error={err("location.state")}><Input id="t-state" value={loc.state} onChange={(value) => setLoc({ state: value })} /></Field>

@@ -60,7 +60,7 @@ export function Settings() {
         <ul className="sw3">
           <Password key={user?.id} />
           <Row name="Privacy policy" say="How your words, your voice and your place are used">{go("Read it", to.privacy)}</Row>
-          <Row name="Delete my account" say="Removes your details, vehicles and request history. We ask you to confirm first"><Link className="lnk red" to={to.leave} aria-label="Delete my account">Delete</Link></Row>
+          <Row name="Delete my account" say="Removes your details, vehicles and addresses for good. We ask you to confirm first"><Link className="lnk red" to={to.leave} aria-label="Delete my account">Delete</Link></Row>
         </ul>
       </div>
       <AppAnalyticsConsent />

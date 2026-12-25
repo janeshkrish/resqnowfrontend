@@ -103,7 +103,7 @@ export const getToday = async () => (await adminApi.get<Today>("/portal/today"))
 
 export type SearchResults = {
   query: string;
-  requests: { id: RecordId; status: string; phase: string; service: string | null; vehicleType: string | null; vehicleModel: string | null; area: string | null; createdAt: string | null; fare: number | null; customer: string | null; technician: string | null }[];
+  requests: { id: RecordId; status: string; phase: string; searchEndedAt?: string | null; service: string | null; vehicleType: string | null; vehicleModel: string | null; area: string | null; createdAt: string | null; fare: number | null; customer: string | null; technician: string | null }[];
   customers: { id: RecordId; name: string | null; email: string | null; phoneMasked: string | null; joinedAt: string | null; plan: string | null; requests: number }[];
   technicians: { id: RecordId; name: string; owner: string | null; phoneMasked: string | null; status: string; onDuty: boolean; currentJobId: RecordId | null; service: string | null }[];
   payments: { kind: "payment" | "payout"; id: RecordId; requestId?: RecordId; technicianId?: RecordId; technician?: string | null; method?: string; status: string; amount: number | null; reference: string | null; at: string | null }[];
@@ -111,7 +111,7 @@ export type SearchResults = {
 export const searchEverything = async (q: string) => (await adminApi.get<SearchResults>("/portal/search", { params: { q } })).data;
 
 export type RequestRow = {
-  id: RecordId; status: string; phase: string; createdAt: string | null; completedAt: string | null;
+  id: RecordId; status: string; phase: string; searchEndedAt?: string | null; createdAt: string | null; completedAt: string | null;
   service: string | null; vehicleType: string | null; vehicleModel: string | null; area: string | null; drop: string | null;
   customer: { id: RecordId; name: string | null } | null;
   technician: { id: RecordId; name: string | null; rating: number | null } | null;
@@ -178,9 +178,9 @@ export const listCustomers = async (params: CustomerQuery) =>
 export type CustomerDetail = {
   id: RecordId; name: string | null; email: string | null; phoneMasked: string | null; phone: string | null; joinedAt: string | null; plan: string | null; status: string | null;
   signsInWith: "phone" | "email" | "google";
-  live: { id: RecordId; status: string; phase: string; service: string | null; technician: string | null } | null;
+  live: { id: RecordId; status: string; phase: string; searchEndedAt?: string | null; service: string | null; technician: string | null } | null;
   totals: { requests: number; cancelled: number; spent: number; paidJobs: number; ratingGiven: number | null; ratings: number };
-  requests: { id: RecordId; status: string; phase: string; service: string | null; vehicleType: string | null; vehicleModel: string | null; createdAt: string | null; fare: number | null; technician: { id: RecordId; name: string } | null; rating: number | null }[];
+  requests: { id: RecordId; status: string; phase: string; searchEndedAt?: string | null; service: string | null; vehicleType: string | null; vehicleModel: string | null; createdAt: string | null; fare: number | null; technician: { id: RecordId; name: string } | null; rating: number | null }[];
   payments: { id: RecordId; requestId: RecordId | null; method: string | null; status: string; amount: number | null; refunded: number; reference: string | null; at: string | null }[];
   vehicles: { id: RecordId; type: string; make: string | null; model: string | null; plate: string | null }[];
   notes: { id: RecordId; by: string; text: string; at: string | null }[];
@@ -282,7 +282,7 @@ export type PricingTemplate = {
 };
 export const getPricingTemplate = async () => (await rootApi.get<PricingTemplate>("/technicians/pricing-template")).data;
 export type ServicePricingRow = { id?: RecordId; service_id: RecordId; vehicle_category_id: RecordId; vehicle_subcategory_id?: RecordId | null; pricing_json: Record<string, string | number> | string };
-export type AdminNote = { id: RecordId; adminId: string; noteType: string; note: string; metadata: Record<string, unknown> | null; createdAt: string | null };
+export type AdminNote = { id: RecordId; adminId: string; /** The admin's name. */ by?: string | null; noteType: string; note: string; metadata: Record<string, unknown> | null; createdAt: string | null };
 export const getTechnicianNotes = async (id: RecordId) => (await rootApi.get<{ notes: AdminNote[] }>(`/admin-extended/technicians/${id}/admin-notes`)).data.notes;
 export const deleteTechnician = async (id: RecordId) => (await adminApi.delete(`/technicians/${id}`)).data;
 
@@ -323,7 +323,7 @@ export const getAssignCandidates = async (requestId: RecordId, search = "") =>
   (await adminApi.get<{ requestId: RecordId; data: Candidate[] }>(`/requests/${requestId}/candidates`, { params: { search: search || undefined, limit: 30 } })).data.data;
 
 // --- Customer accounts (the old portal's add, edit and delete) ---
-export const createCustomer = async (payload: { name: string; email: string; password: string }) => (await adminApi.post<{ id: RecordId; message: string }>("/users", payload)).data;
+export const createCustomer = async (payload: { name: string; email: string; phone: string; password: string }) => (await adminApi.post<{ id: RecordId; message: string }>("/users", payload)).data;
 export const updateCustomer = async (id: RecordId, payload: { name: string; password?: string }) => (await adminApi.put(`/users/${id}`, payload)).data;
 export const deleteCustomer = async (id: RecordId) => (await adminApi.delete(`/users/${id}`)).data;
 
@@ -367,6 +367,15 @@ export type Payout = { id: RecordId; technicianId: RecordId; technicianName: str
 export const listPayouts = async () => (await adminApi.get<PagedData<Payout>>("/finance/payouts", { params: { page: 1, limit: 100 } })).data;
 export type UnsettledPayment = { transactionId: RecordId; requestId: RecordId | null; user: string | null; technician: string | null; upiId: string | null; amount: number; technicianAmount: number; platformFee: number; paymentToTechnicianStatus: string; status: string; date: string | null };
 export const listUnsettled = async () => (await adminApi.get<PagedData<UnsettledPayment>>("/finance/transactions", { params: { status: "payment_pending", page: 1, limit: 100 } })).data;
+/** The payment as it stands now, or null when nothing is due for it any more: asked again before the admin sends money (T-52). */
+export const findUnsettled = async (transactionId: RecordId): Promise<UnsettledPayment | null> => {
+  for (let page = 1; ; page += 1) {
+    const { data, pagination } = (await adminApi.get<PagedData<UnsettledPayment>>("/finance/transactions", { params: { status: "payment_pending", page, limit: 100 } })).data;
+    const row = data.find((item) => String(item.transactionId) === String(transactionId));
+    if (row) return row;
+    if (page >= pagination.totalPages) return null;
+  }
+};
 export const settleOnePayment = async (transactionId: RecordId, body: { externalReference: string; notes?: string }) => (await adminApi.post(`/pay-technician/${transactionId}`, { ...body, idempotencyKey: `portal-settle-${transactionId}` })).data;
 export const downloadPayoutCsv = async () => (await adminApi.get<Blob>("/finance/payout-queue/export", { responseType: "blob" })).data;
 

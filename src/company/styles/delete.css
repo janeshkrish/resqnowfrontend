@@ -6,6 +6,7 @@
 :where(.pg-delete) .dl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 :where(.pg-delete) .dl-who { display: grid; gap: 4px; overflow-wrap: anywhere; }
 :where(.pg-delete) .dl-who b { font-size: 27px; font-weight: 600; letter-spacing: -.028em; line-height: 1.28; }
+.pg-delete .bad .lnk { font-weight: 600; text-decoration: underline; }
 :where(.pg-delete) .dl-sure { font-size: 19px; font-weight: 600; line-height: 1.4; }
 :where(.pg-delete) .dl-ask .p b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 :where(.pg-delete) article { padding: 36px 0; border-top: 1px solid var(--line); }

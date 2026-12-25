@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useSocket } from '@/contexts/SocketContext';
 import { useTechnicianAuth } from '@/contexts/TechnicianAuthContext';
 import { useTechnicianJob } from '@/contexts/TechnicianJobContext';
+import { useOpenJobOffers } from '@/hooks/useOpenJobOffers';
 import { apiFetch, readJsonSafely } from '@/lib/api';
 import { createJobAlertSiren } from '@/lib/jobAlertSound';
 import { offerRequestId, onClosedJobOffer, onPushedJobOffer } from '@/lib/jobOfferEvents';
@@ -21,7 +22,7 @@ const FREE_STATUSES = ['pending', 'completed', 'closed', 'cancelled', 'rejected'
  * card itself. Offers come from the socket, or from a push while the app is open.
  */
 const JobNotificationModal = () => {
-  const { socket } = useSocket();
+  const { socket, isConnected } = useSocket();
   const { token } = useTechnicianAuth();
   const { acceptedJobId, setAcceptedJobId, acceptJob, pendingAcceptanceId, acceptanceMessage, checkAcceptance, canRetryAcceptance, retryAcceptance } = useTechnicianJob();
   const navigate = useNavigate();
@@ -135,6 +136,13 @@ const JobNotificationModal = () => {
       stopClosed();
     };
   }, [isDashboardRoute, token, showOffer, markClosed]);
+
+  // An offer that came while the app was closed or without signal (T-07).
+  useOpenJobOffers({
+    enabled: !isDashboardRoute && Boolean(token),
+    live: Boolean(isConnected),
+    busy: () => Boolean((jobRef.current && !unavailableRef.current) || pendingAcceptanceRef.current),
+  });
 
   // Leaving for the dashboard hands the offer to its own card.
   useEffect(() => {

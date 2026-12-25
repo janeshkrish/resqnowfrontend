@@ -42,6 +42,21 @@ test("check an application, ask for documents, approve it, then reject the next 
   await expect(app).toContainText("Joseph D · QuickFix Auto");
   await expect(app.locator(".pp-check")).toContainText("missing");
   await expect(app.locator(".pp-check")).toContainText("no pin");
+  // Without a pin no job could ever reach this shop: Approve asks for it first (T-55).
+  await expect(app).toContainText("No shop location.");
+  await app.getByRole("button", { name: "Approve" }).click();
+  const pin = page.getByTestId("shop-pin-dialog");
+  await expect(pin).toContainText("Where is QuickFix Auto?");
+  await expect(pin.getByRole("button", { name: "Save the pin" })).toBeDisabled();
+  await shot(page, "applications-pin", info.project.name);
+  await pin.getByLabel("Find the shop").fill("Singanallur");
+  await pin.getByRole("option", { name: /Singanallur/ }).click();
+  await expect(pin.getByTestId("pin-found")).toContainText("10.9989, 77.027");
+  await pin.getByRole("button", { name: "Save the pin" }).click();
+  await expect(pin).toHaveCount(0);
+  expect(w.calls.find((call) => call.path === "/api/technicians/91/profile")?.body).toMatchObject({ name: "QuickFix Auto", latitude: 10.9989, longitude: 77.027 });
+  expect(w.calls.some((call) => call.path === "/api/technicians/91/approve")).toBe(false);
+  await expect(app).not.toContainText("No shop location.");
   await app.getByLabel("Note for the record").fill("Could not verify the shop address.");
   await app.getByRole("button", { name: "Reject" }).click();
   await expect.poll(() => w.calls.find((call) => call.path === "/api/technicians/91/reject")?.body).toMatchObject({ reason: "Could not verify the shop address." });

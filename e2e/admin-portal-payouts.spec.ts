@@ -53,6 +53,7 @@ test("wallets, one payment at a time, and reminding about cash dues", async ({ p
   await tabs.getByRole("button", { name: /^By payment/ }).click();
   await page.getByTestId("by-payment").getByRole("button", { name: "Settle this payment" }).click();
   await expect(page.getByTestId("pay-dialog")).toContainText("their share of #5496");
+  await expect(page.getByTestId("pay-dialog")).toContainText("Pay from the company account");
   await page.getByTestId("pay-dialog").getByLabel("Paste the UTR from the bank").fill("429115306800");
   await page.getByTestId("pay-dialog").getByRole("button", { name: "Mark ₹383 paid" }).click();
   expect(w.calls.find((call) => call.path === "/api/admin/pay-technician/910")?.body).toMatchObject({ externalReference: "429115306800" });
@@ -62,5 +63,21 @@ test("wallets, one payment at a time, and reminding about cash dues", async ({ p
   await expect(page.getByTestId("cash-dues").getByRole("row").filter({ hasText: "Dinesh M" }).locator(".ap-warn")).toHaveText("₹1,240");
   await page.getByTestId("cash-dues").getByRole("button", { name: "Remind all" }).click();
   await expect.poll(() => w.calls.find((call) => call.path === "/api/admin-extended/notifications/technician-broadcast")?.body).toMatchObject({ technicianIds: [22, 23] });
+  expect(errors).toEqual([]);
+});
+
+test("a payment that was settled a moment ago is not paid again", async ({ page }, info) => {
+  const { w, errors } = await openPortal(page, "/admin/payouts");
+  await page.getByRole("navigation", { name: "Payouts" }).getByRole("button", { name: /^By payment/ }).click();
+  const settle = page.getByTestId("by-payment").getByRole("button", { name: "Settle this payment" });
+  await expect(settle).toBeVisible();
+  // Somebody else settles it while this page is open.
+  w.unsettled = [];
+  await settle.click();
+  const dialog = page.getByTestId("pay-dialog");
+  await expect(dialog).toContainText("Do not send any money.");
+  await expect(dialog).not.toContainText("Pay from the company account");
+  await expect(dialog.getByRole("button", { name: "Mark ₹383 paid" })).toBeDisabled();
+  await shot(page, "payouts-nothing-due", info.project.name);
   expect(errors).toEqual([]);
 });

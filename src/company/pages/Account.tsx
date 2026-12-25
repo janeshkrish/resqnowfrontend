@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import "../styles/account.css";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePlansOnSale } from "@/hooks/usePricingConfig";
 import { Garage } from "../account/Garage";
 import { Plans } from "../account/Plans";
 import { Profile } from "../account/Profile";
@@ -25,6 +26,7 @@ export type AccountPane = keyof typeof PANES;
 export default function Account({ pane }: { pane: AccountPane }) {
   const ui = useStage();
   const { user } = useAuth();
+  const selling = usePlansOnSale().plans.length > 0;
   const { name, Pane } = PANES[pane];
   return (
     <Page name="account" ui={ui} title={`${name}, ResQNow`} sky>
@@ -33,7 +35,7 @@ export default function Account({ pane }: { pane: AccountPane }) {
           <div className="g">
             <nav className="sdn" aria-label="Your account">
               <p className="who2">{user?.name?.trim() || "Your account"}</p>
-              {Object.entries(PANES).map(([id, each]) => <Link key={id} to={each.path} className={id === pane ? "on" : undefined} aria-current={id === pane ? "page" : undefined}>{each.name}</Link>)}
+              {Object.entries(PANES).filter(([id]) => id !== "plans" || selling).map(([id, each]) => <Link key={id} to={each.path} className={id === pane ? "on" : undefined} aria-current={id === pane ? "page" : undefined}>{each.name}</Link>)}
               {user && !user.phone && <p className="ask">Add your mobile number so your technician can call you. <Link to={to.profile}>Add it</Link></p>}
             </nav>
             <div className="pg" data-testid={`account-${pane}`}><Pane /></div>
